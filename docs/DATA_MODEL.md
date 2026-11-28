@@ -203,6 +203,30 @@ A listing can start with Cove or with the community, and the business can claim 
 
 The owner portal is a web app first, backed by `cove-directory`. Quick tasks can come to iOS later.
 
+### Verification levels
+
+Every business, place and item page shows one of three levels, in its header badge and its Verification section. A level says how sure Cove is that the page's facts are right. It says nothing about values: trust signals do that.
+
+| Level | Means | Reached by |
+|---|---|---|
+| **Community added** | Someone submitted it, and Cove's review found it real and local | A member's submission, approved by Cove |
+| **Community verified** | Several other people independently say it's right, recently | Confirmations (below) |
+| **Business verified** | The business claimed it and manages it | A claim |
+
+**Community added becomes Community verified at 3 confirmations within 6 months, with no unresolved flags.**
+
+- **A confirmation** is someone answering "Is this still right?" with yes, through "Confirm details" on the page. Visit-backed actions also count: a check-in or a photo taken there.
+- **Only independent confirmations count.** Not from whoever added the page, not from the business's own members, and not from accounts under 7 days old. A person counts once per page.
+- **The bar is low on purpose.** Most local pages will never collect dozens of confirmations. The detail line shows the count ("Confirmed by 23 people · 2 days ago"), so busy places still read as stronger. Below the bar it shows progress instead ("Added by a Cove member · Confirmed by 2 people").
+- **It can fall back.** With no confirmation for 6 months, or after an upheld report that the place closed or a fact is wrong, the page returns to Community added. Verified means true now, not true once.
+- **A claim replaces both levels.** A claimed page shows Business verified. Confirmations keep coming as the community's voice, but no longer set the level.
+
+What each page confirms:
+
+- **A place:** it exists and is open, and its address and hours. Each place counts its own confirmations, since they're facts about one address, so two locations of the same business can sit at different levels.
+- **A business:** it's real and what it does. It's community verified once any of its places is, because confirming a place confirms the business that runs it. A business with no places, such as a maker who sells only through others, needs 3 confirmations of its own. Its detail line counts the distinct people across its places.
+- **An item:** its name, price and maker, from people who bought or saw it. Whether it's at a given place is the place card's availability line ([Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)).
+
 ### Rollout
 
 1. Seed Denver and build the internal admin and moderation tool. Its review queue covers submissions, edits, claims and disputes, and ships before anything public can be submitted.
@@ -222,6 +246,7 @@ These changes are additive, and all of them live in `directory` so `cove-directo
 - **Individuals on `producers`:** a flag recording that the person opted in. Without it, only the name renders, and only on the place it is attached to.
 - **`directory.suggestions`:** proposed new listings and edits, with their status and reviewer.
 - **`directory.claims`:** claim requests, how each was verified, and the outcome.
+- **`directory.confirmations`:** one row per person per page (`user_id`, and exactly one of `producer_id`, `place_id` or `item_id`), with `confirmed_at` and how it was confirmed. The [verification level](#verification-levels) is computed from these, the claim and any upheld reports.
 
 Memberships link a user to a listing with a named role:
 
@@ -359,7 +384,6 @@ Discovering "Purist Clean Lager" at the taproom yields **B Corp (from the maker,
 | 1% for the Planet | Cross-reference member directory | producer |
 | Colorado Proud | CO Dept. of Agriculture (location-tied) | producer / item |
 | Living Wage Certified | Cross-reference Living Wage directory | business |
-| Community Verified | Community vouching (softer signal) | business |
 | Resale / secondhand | Declared by the business | business |
 | Colorado-grown (market sourcing rule) | Published market rules | business (a market's operator) |
 | DUNS-verified ("Verified Business" tier) | DUNS number lookup | producer (drives `tier`) |
@@ -954,7 +978,7 @@ See [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md) for cluster topology and
 - **pgvector / semantic search** — Postgres full-text (`tsvector`/GIN) is sufficient for v1 keyword discovery; vector embeddings become relevant when AI-assisted discovery is scoped (leave room, don't build now)
 - **Hours and schedules** (market days, gallery hours, studio pop-up dates) — brief v3; `availability` carries only the item↔place link, schedule metadata comes later
 - **Events** — something happening at a place on a date, featuring producers (shows, openings, pop-ups, festivals). Brief v3; the entity is not modeled yet. A recurring market at a fixed spot is a `market` place, not an event.
-- **Community contributions** (visits, what people ordered, photos, reviews) — brief v3. Contributions will order items within trusted places and feed the Community Verified signal; they never decide which places surface
+- **Community contributions** (visits, what people ordered, photos, reviews) — brief v3. Contributions will order items within trusted places and feed the [verification level](#verification-levels); they never decide which places surface
 - **Values signals beyond certifications** (LGBTQ+-owned, worker-owned, ...) and how each was established (certified, declared, community-confirmed) — brief v1.1 amendment A3; the source will extend `entity_signals.status`
 - **Multi-currency, historical pricing** — `price_cents` is informational USD
 - **Community listings, claims and admin roles** — v1 data is seeded manually. The planned model is in [Listings and ownership](#listings-and-ownership).
