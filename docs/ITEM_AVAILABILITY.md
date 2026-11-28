@@ -74,7 +74,7 @@ An item is listed in one of two places, and that decides where it shows:
 | **Where it can be** | The producer's own places and any place that carries it, new or secondhand | Only places its producer runs: every location by default, or only some | One place at a time, until it sells |
 | **Place list** | "Find it nearby", or "Also nearby" when opened from a place. Empty state asks people to add a place. | "Where to get it", or "All 5 Call Your Mother locations" with the nearest first. Hidden when there's only one place and you're on it. No "add a place" prompt. | None. "Where it is" shows the one place and when it was last seen. |
 | **Price line** | "List price", or "$24 at Thump" when opened from a place. With no list price, "From $450". | "$5 at Thump" | "$1,200 at Gallery 12", or "Sold" |
-| **Main button** | Find it nearby | Add the place to a visit list when there's one place, otherwise Find it nearby | Add the place to a visit list. Once sold: follow the artist. |
+| **Main button** | Add to visit list | Add to visit list | Add to visit list. Once sold: follow the artist. |
 | **Community prompt** | "Bought this lately? Help others by confirming the details." For secondhand: "Seen one lately? Let others know where it is." | "Had this lately? Let others know it's still on the menu." | "Seen it lately? Let others know it's still there." |
 
 Goods have "Similar to this" below the place list. House-made and one-of-a-kind items show "More from" the producer instead, because the producer's other things are the better next step.
@@ -207,7 +207,7 @@ Whether community-started pages cover individual makers is still open. Today an 
   - The price line uses that place's price and names it ("$18 at Englewood").
   - The place list leaves that place out and becomes "Also nearby", or "Other Mango Tree Coffee locations" when the operator runs others. It's hidden when that place is the only one, as for a secondhand item.
   - "More at this location" replaces "More from" (or "More at"), and lists the place's other items.
-  - The main button saves that place.
+  - "Add to visit list" saves that place.
 - **No list price** (common for secondhand): the price line starts from the cheapest place, "From $450".
 - **Availability line:** each card says who confirmed the item is there and how long ago ("Recently seen here · 2d ago"). See [Who confirms availability](#who-confirms-availability).
 - **Distances come from the area being browsed.** Onboarding asks for location services, and by default distances and ranking use where the person is. Someone can browse another area instead, like New York while planning a trip, and distances follow that area. Items, places and producers don't show a "Local" tag: being local is expressed through distance and ranking, not a badge.
@@ -236,12 +236,25 @@ The place's operator outranks a sighting, because they know what they stock. A c
 
 ## Visit lists
 
-The main button on Item Details saves a place to a visit list. People can make as many lists as they want, like one for a trip to San Francisco.
+Visit lists hold places people want to go. People can make as many lists as they want, like one for a trip to San Francisco.
 
 - Everyone starts with one list, **Want to visit**.
-- With one list, the button saves straight to it. With more, it opens a picker. A list can have a city, and the list for the place's city is suggested first, so a San Francisco bakery suggests the San Francisco trip.
+- **The bookmark always saves to Want to visit.** It's on place views and place cards, and it never opens a picker, so saving a place is one tap. Tapping it again removes the place.
+- **"Add to visit list" picks the list.** It opens a picker of the person's lists and "+ New list". A list can have a city, and the list for the place's city is suggested first, so a San Francisco bakery suggests the San Francisco trip. A place can be in several lists.
 - Saving from Item Details remembers the item, so the list says why: "Sunset Bakery · for the Country Sourdough".
-- Visit lists hold places you want to go. Favorites (`profile.favorites`) stay for items, and following a producer or place (`profile.follows`) keeps you up to date with it.
+- Favorites (`profile.favorites`) stay for items, and following a producer or place (`profile.follows`) keeps you up to date with it.
+
+### Buttons on each view
+
+| View | Top right | Bottom bar |
+|---|---|---|
+| Business | Share | None |
+| Place | Share | Bookmark, then "Add to visit list" |
+| Item | Share | Favorite, then "Add to visit list" |
+
+- Both bottom buttons are 44 pt tall, and "Add to visit list" fills the rest of the bar.
+- On Item Details, "Add to visit list" saves the place you opened the item from, or the item's only place. Which place it saves when several have the item is still open (see [Decisions and open questions](#decisions-and-open-questions)).
+- Directions are on the place's address under "More details": tapping the address opens directions in Maps, so the bottom bar has no directions button.
 
 Lists work for any city, not only where someone is: browsing New York to plan a trip shows distances from New York, and the places save to the New York list.
 
@@ -332,4 +345,5 @@ Rules that a column can't express:
 | **Open** | Browsing another area | How someone picks the area they're browsing, and whether a visit list's city sets it automatically. |
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
+| **Open** | Which place an item's "Add to visit list" saves | When several places have the item and it wasn't opened from one: the nearest, or a place picker before the list picker. |
 | **Decided** | Who confirms availability | Only the place's operator ("Verified by owner") or people who visited ("Recently seen here", "Seen here"). The operator outranks a sighting. An item's verification covers its details, not where it is, and makers don't list their stockists. See [Who confirms availability](#who-confirms-availability). |

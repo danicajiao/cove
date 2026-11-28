@@ -522,7 +522,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td>Any place: the producer's own places and any place that carries it, new or secondhand</td>
             <td>"Find it nearby", or "Also nearby" from a place. Places more than 25 mi away still show, under a divider with their distance. Empty state asks people to add a place.</td>
             <td>"List price", or "$24 at Thump" when opened from a place</td>
-            <td>Find it nearby</td>
+            <td>Add to visit list</td>
             <td>Bought this lately? Help others by confirming the details.</td>
           </tr>
           <tr>
@@ -531,7 +531,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td>Only places its producer runs. Every location by default, new ones included, or only some locations.</td>
             <td>"Where to get it" lists the producer's places, or sums them up ("All 5 Call Your Mother locations") with the nearest first. Hidden when there's only one and you're on it. No "add a place" prompt.</td>
             <td>"$5 at Thump"</td>
-            <td>Add Thump to visit list (one place), or Find it nearby (several)</td>
+            <td>Add to visit list</td>
             <td>Had this lately? Let others know it's still on the menu.</td>
           </tr>
           <tr>
@@ -540,7 +540,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td>One place at a time, until it sells</td>
             <td>None. "Where it is" shows the one place and when it was last seen.</td>
             <td>"$1,200 at Gallery 12", or "Sold"</td>
-            <td>Add Gallery 12 to visit list. Once sold: Follow the artist.</td>
+            <td>Add to visit list. Once sold: Follow the artist.</td>
             <td>Seen it lately? Let others know it's still there.</td>
           </tr>
         </tbody>
@@ -618,14 +618,15 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     <div class="section-head">
       <p class="eyebrow">Saving places</p>
       <h2 id="lists-h">Visit lists</h2>
-      <p class="muted" style="max-width:66ch">The main button on Item Details saves a place to a visit list. People can make as many lists as they want, like one for a trip to San Francisco.</p>
+      <p class="muted" style="max-width:66ch">Visit lists hold places people want to go. People can make as many lists as they want, like one for a trip to San Francisco.</p>
     </div>
     <div class="lists">
       <div class="lists-text">
         <h3>How it works</h3>
         <ul class="plain">
           <li>Everyone starts with one list, <b>Want to visit</b>.</li>
-          <li>With one list, the button saves straight to it. With more, it opens a picker. A list can have a city, and the list for the place's city goes first, so a San Francisco bakery suggests the San Francisco trip.</li>
+          <li>The bookmark on place views and place cards always saves to Want to visit, with no picker. Tapping it again removes the place.</li>
+          <li>"Add to visit list" opens a picker of the person's lists. A list can have a city, and the list for the place's city goes first, so a San Francisco bakery suggests the San Francisco trip. A place can be in several lists.</li>
           <li>Saving from Item Details remembers the item, so the list says why: "Sunset Bakery · for the Country Sourdough".</li>
           <li>Visit lists hold places you want to go. Favorites stay for items, and following a producer or place keeps you up to date with it.</li>
         </ul>
