@@ -161,7 +161,7 @@ An item's **kind** says how it's sold, and so which places can have it:
 Every item has a producer:
 
 - **Brands are producers.** Levi's and DWR get producer pages like any other maker. The community can start one, and the business claims it later ([Listings and ownership](#listings-and-ownership)). A page doesn't mean a boost: a brand with no trust signals adds nothing to the ranking. Vintage Levi's at a family-owned consignment shop has Levi's as its producer, and the shop is still what Cove promotes. Resale is itself a values signal on the place.
-- **Unknown makers share one fallback producer:** Unknown maker (slug `unknown-maker`). It has no page and stays out of producer listings and trust scoring. Item Details shows "Maker unknown" as plain text, and "More at" the place instead of "More from" the producer.
+- **Unknown makers share one fallback producer, Other** (slug `other`). It has no page and stays out of producer listings and trust scoring. Whoever adds the item picks "Other" as the maker; item cards and Item Details show "Other" as plain text, and "More at" the place instead of "More from" the producer.
 
 Once brands are backfilled as producers, `producer_id` becomes `NOT NULL` and `brand` is dropped. Whether the community can start a page for an individual maker is still open ([Open items](#open-items)).
 

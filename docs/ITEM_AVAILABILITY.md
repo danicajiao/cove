@@ -31,7 +31,7 @@ The kind decides what Item Details shows: the list of places, the price line, th
 
 Most of the schema already exists. The plan adds:
 - `items.kind`, `items.at_every_location` and `items.sold_at`;
-- a required `items.producer_id`, with community-started pages for brands and one shared Unknown maker;
+- a required `items.producer_id`, with community-started pages for brands and one shared Other producer for unknown makers;
 - per-place price, sightings and condition on `availability`;
 - visit lists in `profile`.
 
@@ -45,7 +45,7 @@ See [Schema changes](#schema-changes).
 |---|---|---|
 | **Producer** | `directory.producers` | Makes things: Thump, Onyx, a soda maker, an artist, a brand like DWR. Trust signals like B Corp attach here and show on everything it makes. The community can start a producer's page, and the producer claims it later. |
 | **Place** | `directory.places` | Somewhere you can go. A producer can run it (`run_by_producer_id`), or no producer does (a gallery, a consignment shop). |
-| **Item** | `catalog.items` | One thing a producer makes. Every item has one, even if it's the shared Unknown maker (see [Brands and unknown makers](#brands-and-unknown-makers)). It has one kind. |
+| **Item** | `catalog.items` | One thing a producer makes. Every item has one, even if it's the shared Other producer (see [Brands and unknown makers](#brands-and-unknown-makers)). It has one kind. |
 | **Availability** | `catalog.availability` | Links an item to a place that has it, with that place's price, whether it's new or secondhand, and when locals last saw it there. |
 
 A business that both makes and sells is two records: Thump the producer and Thump the café. That's what lets Thump open a second café, lets Onyx run eight, and fits places that make nothing (a gallery) and producers with no place (an artist). [Data Model](DATA_MODEL.md#businesses-places-and-vendors) explains the same split with New Belgium, and how every place has one operating business.
@@ -96,7 +96,7 @@ Edge cases:
 | Prints of that painting | The artist | Goods | The gallery and anywhere else that carries them |
 | A 1996 Toto Cube Lamp | DWR, a community-started page | Goods | Each shop with copies, its row marked secondhand |
 | A pair of 90s Levi's 501s | Levi's, a community-started page | Goods | Each shop with a pair, its row marked secondhand |
-| A hand-carved chair, maker unknown | Unknown maker | One of a kind | The shop that has it, until it sells |
+| A hand-carved chair, maker unknown | Other | One of a kind | The shop that has it, until it sells |
 
 Onyx is in Arizona. Its places illustrate how this works once Cove covers more than one city. In v1, every place is in the Denver metro area ([Geospatial gate](DATA_MODEL.md#geospatial-the-local-availability-gate)).
 
@@ -179,7 +179,7 @@ A shop with three pairs in different sizes is still one row ("W30–W34, from $6
 Every item has a producer:
 
 - **Brands are producers.** DWR and Levi's get producer pages like any other maker. The community can start a page, and the business claims it later, using the provenance and claim fields planned in [Listings and ownership](DATA_MODEL.md#listings-and-ownership). Until a claim, Cove verifies any trust signals on the page, as it does for every listing.
-- **Unknown makers share one fallback producer, Unknown maker.** It has no page and stays out of producer listings and trust scoring. On Item Details the producer line shows "Maker unknown" as plain text.
+- **Unknown makers share one fallback producer, Other.** Whoever adds the item picks "Other" as the maker when the brand isn't known. It has no page and stays out of producer listings and trust scoring. Item cards and Item Details show "Other" as plain text, with no link.
 - **With no producer page**, "More at" the place replaces "More from" ("More at Loft 54"). Trust signals come from the place, and the top verification level is "Verified by" a place that has the item.
 
 Whether community-started pages cover individual makers is still open. Today an individual appears only as a name attached to a place until they opt in, because a producer can be one person working from home.
@@ -266,7 +266,7 @@ ALTER TABLE catalog.availability
 -- cove-directory: one shared producer for items whose maker isn't known.
 -- Identified by its slug; it has no page and stays out of producer listings
 -- and trust scoring.
-INSERT INTO directory.producers (name, slug) VALUES ('Unknown maker', 'unknown-maker');
+INSERT INTO directory.producers (name, slug) VALUES ('Other', 'other');
 
 -- cove-catalog, after brands are backfilled as producers and items with an
 -- unknown maker point at the row above:
@@ -309,7 +309,7 @@ Rules that a column can't express:
 | **Decided** | Visit lists live in `cove-user`, as many as you want | See [Visit lists](#visit-lists). |
 | **Decided** | Vintage isn't one of a kind | Secondhand copies of a design are Goods, with the condition on each shop's row. Still open: the exact stale window, and when an era deserves its own item. |
 | **Decided** | Location-based, with no Local tag | Onboarding asks for location services. Distances and ranking use the area being browsed, which is where the person is by default, so trip planning works. No Local tag on items, places or producers. See [The place list on Item Details](#the-place-list-on-item-details). |
-| **Decided** | Every item has a producer | Brands get community-started producer pages that the business can claim; unknown makers share one Unknown maker with no page, and "More at" the place replaces "More from". See [Brands and unknown makers](#brands-and-unknown-makers). |
+| **Decided** | Every item has a producer | Brands get community-started producer pages that the business can claim; unknown makers share one Other producer with no page, and "More at" the place replaces "More from". See [Brands and unknown makers](#brands-and-unknown-makers). |
 | **Open** | Community pages for individual makers | Today an individual appears only as a name until they opt in. Decide whether the community can start a page for one. |
 | **Open** | Browsing another area | How someone picks the area they're browsing, and whether a visit list's city sets it automatically. |
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |

@@ -398,7 +398,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       <div class="ent">
         <span class="tag">catalog.items</span>
         <h3>Item</h3>
-        <p>One thing a producer makes. Every item has one, even if it's the shared Unknown maker. It has one kind: <span class="kind k-goods">Goods</span> <span class="kind k-house">House-made</span> <span class="kind k-original">One of a kind</span></p>
+        <p>One thing a producer makes. Every item has one, even if it's the shared Other producer. It has one kind: <span class="kind k-goods">Goods</span> <span class="kind k-house">House-made</span> <span class="kind k-original">One of a kind</span></p>
       </div>
       <div class="ent link">
         <span class="tag">catalog.availability</span>
@@ -601,7 +601,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         <span class="status add">To add</span>
         <dl>
           <div><dt>catalog.items.kind<br>goods | house_made | original</dt><dd>Defaults to goods. Drives the nearby section, price line, button and community prompt.</dd></div>
-          <div><dt>catalog.items.producer_id becomes required</dt><dd>Every item has a producer. Brands get producer pages the community can start, and the <code>brand</code> column folds into them. Items with an unknown maker point at one shared Unknown maker row, which has no page and stays out of producer listings and trust scoring.</dd></div>
+          <div><dt>catalog.items.producer_id becomes required</dt><dd>Every item has a producer. Brands get producer pages the community can start, and the <code>brand</code> column folds into them. Items with an unknown maker point at one shared Other row, which has no page and stays out of producer listings and trust scoring.</dd></div>
           <div><dt>catalog.items.at_every_location</dt><dd>For house-made items; defaults to true. True means the item counts as available at every place its producer runs, worked out when read, so a new location needs no copying. False means it's only where an availability row lists it.</dd></div>
           <div><dt>catalog.availability.price_cents</dt><dd>Per-place price ("$24 at Thump"). <code>items.price_cents</code> stays as the list price.</dd></div>
           <div><dt>catalog.availability.last_seen_at, seen_count</dt><dd>Backs "Seen here by 6 locals · 2 days ago" and the freshness sort.</dd></div>
@@ -681,7 +681,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         <div class="hd"><span class="st decided">Decided</span><strong>Every item has a producer</strong></div>
         <ul>
           <li><b>Brands are producers.</b> The community can start a producer's page, like DWR's for the Toto lamp, and the business claims it later. Try the lamp in the explorer.</li>
-          <li><b>Unknown makers</b> share one fallback producer, Unknown maker, which has no page. Item Details shows "Maker unknown" as plain text. Try the hand-carved chair.</li>
+          <li><b>Unknown makers</b> share one fallback producer, Other, which has no page. Item Details shows "Other" as plain text. Try the hand-carved chair.</li>
           <li><b>With no producer page</b>, "More at" the place replaces "More from".</li>
         </ul>
         <p>Still open: whether community pages cover individual makers, who today appear only as a name until they opt in.</p>
@@ -710,7 +710,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     // A brand's page the community started; DWR can claim it later.
     dwr:    { name: "DWR", short: "DWR", base: "Community page · unclaimed", signals: [], community: true },
     // One shared fallback for items whose maker isn't known. It has no page.
-    unknown: { name: "Unknown maker", short: "Unknown maker", base: "Shared fallback · no page", signals: [], placeholder: true }
+    unknown: { name: "Other", short: "Other", base: "Shared fallback · no page", signals: [], placeholder: true }
   };
   const CITY = { denver: "Denver", phoenix: "Phoenix" };
   const PLACES = {
@@ -939,7 +939,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     const sigs = prod.signals.slice();
     if (prod.signals.length) why.push(`${prod.signals.join(", ")} comes from the producer, so it shows on everything ${prod.short} makes.`);
     if (prod.community) why.push(`${prod.short}'s page was started by the community and hasn't been claimed. ${prod.short} can claim it later.`);
-    if (prod.placeholder) why.push(`The maker isn't known, so the item uses the shared Unknown maker: "Maker unknown" as plain text, with no page to link to.`);
+    if (prod.placeholder) why.push(`The maker isn't known, so the item uses the shared Other producer: "Other" as plain text, with no page to link to.`);
     why.push(`Distances are from the area you're browsing (${CITY[state.city]}). Switch it to plan a trip somewhere else.`);
 
     // Price line
@@ -1026,7 +1026,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       `<div class="hero-img ${K.cls}">${esc(K.label + (used ? " · secondhand" : ""))}</div>` +
       `<div class="scr">` +
         `<div><div class="m-name">${esc(it.name)}</div>` +
-        (prod.placeholder ? `<div class="m-prod plain">Maker unknown</div>` : `<div class="m-prod">${esc(prod.name)} ›</div>`) +
+        (prod.placeholder ? `<div class="m-prod plain">Other</div>` : `<div class="m-prod">${esc(prod.name)} ›</div>`) +
         `<div class="m-cat">${esc(it.cat)}</div>` +
         (sigHtml ? `<div class="m-sig">${sigHtml}</div>` : "") + `</div>` +
         `<div class="m-price"><b class="${sold ? "sold" : ""}">${price}</b><span>${esc(priceNote)}</span></div>` +
