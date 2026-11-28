@@ -103,7 +103,7 @@ eat_drink
 ├── cafes                — espresso drinks, pour-over, tea and matcha, boba  ← leaf at level 2
 ├── juices               — fresh juice, smoothies, agua fresca  ← leaf at level 2
 ├── bars                 — house cocktails, mocktails, zero-proof drinks  ← leaf at level 2
-├── american             — burgers, diners, BBQ, Southern, soul food  ← leaf at level 2
+├── american             — burgers, diners, BBQ, Southern, soul food, Tex-Mex  ← leaf at level 2
 ├── latin                — Mexican, Salvadoran, Peruvian, Caribbean  ← leaf at level 2
 ├── european             — Italian, French, Greek, Spanish  ← leaf at level 2
 ├── mideast              — falafel, shawarma, mezze  ← leaf at level 2
