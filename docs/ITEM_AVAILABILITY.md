@@ -50,6 +50,20 @@ See [Schema changes](#schema-changes).
 
 A business that both makes and sells is two records: Thump the producer and Thump the café. That's what lets Thump open a second café, lets Onyx run eight, and fits places that make nothing (a gallery) and producers with no place (an artist). [Data Model](DATA_MODEL.md#businesses-places-and-vendors) explains the same split with New Belgium, and how every place has one operating business.
 
+### Where an item is listed
+
+An item is listed in one of two places, and that decides where it shows:
+
+| Listing | Mapping | Example | Shows on |
+|---|---|---|---|
+| **Business-level** | One-to-many: listed once by the business, stocked at any of its locations | Mango Tree's Mafafas beans, at Englewood and Littleton. Garage Sale's own stickers, if it made some, at every location. | The business view ("From Mango Tree Coffee"), and each stocking place's "Available here" |
+| **Place-level** | One-to-one: exists only in one location's stock list | The Serena Lace Trim Cami, only at Garage Sale's Larimer Square store | Only that place's "Available here" |
+
+- **A business-level item is one the business makes** (`items.producer_id` is the business). Each location that stocks it gets an `availability` row, and a location can add any item its operator has listed. A house-made item is at every location by default ([House-made items and locations](#house-made-items-and-locations)).
+- **A place-level item belongs to the place's stock list.** It's made by someone else, or by Other, and has a single `availability` row. Secondhand and one-of-a-kind items are always place-level: the copy is in one store.
+- **Other businesses' items are place-level too.** Monarch is Onyx's business-level item, but Mango Tree carrying it is an entry in each Mango Tree location's stock list, not a listing on Mango Tree's business view.
+- **The business view lists only business-level items.** A business with none, like Garage Sale today, shows no item section, and its stock appears on each location's "Available here".
+
 ---
 
 ## Item kinds
@@ -189,7 +203,11 @@ Whether community-started pages cover individual makers is still open. Today an 
 ## The place list on Item Details
 
 - **Every place shows, nearest first.** Places within 25 mi come first. Places farther away still show as cards, but below a "More than 25 mi away" divider, with dashed borders and their distance highlighted. The list shows up to 2 far places and ends in "See all" when there are more.
-- **Opened from a place:** the price line uses that place's price ("$24 at Thump"), the list becomes "Also nearby" or "Other Onyx locations" and leaves out the place you came from, and the main button saves that place.
+- **Opened from a place:** the screen keeps the place you came from in view.
+  - The price line uses that place's price and names it ("$18 at Englewood").
+  - The place list leaves that place out and becomes "Also nearby", or "Other Mango Tree Coffee locations" when the operator runs others. It's hidden when that place is the only one, as for a secondhand item.
+  - "More at this location" replaces "More from" (or "More at"), and lists the place's other items.
+  - The main button saves that place.
 - **No list price** (common for secondhand): the price line starts from the cheapest place, "From $450".
 - **Availability line:** each card says who confirmed the item is there and how long ago ("Recently seen here · 2d ago"). See [Who confirms availability](#who-confirms-availability).
 - **Distances come from the area being browsed.** Onboarding asks for location services, and by default distances and ranking use where the person is. Someone can browse another area instead, like New York while planning a trip, and distances follow that area. Items, places and producers don't show a "Local" tag: being local is expressed through distance and ranking, not a badge.
