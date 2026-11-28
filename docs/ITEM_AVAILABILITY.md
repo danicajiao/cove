@@ -168,7 +168,7 @@ Availability gets three fields for this:
 
 A shop with three pairs in different sizes is still one row ("W30–W34, from $68"), which keeps the one-row-per-item-per-place key. These fields record what a listing or a local reported, not live stock: Cove doesn't track inventory or model SKUs ([what's not modeled](DATA_MODEL.md#what-is-deliberately-not-modeled)).
 
-**Secondhand sightings go stale faster.** Vintage stock turns over in days. A secondhand sighting older than about **2 weeks** shows "May have sold · last seen 3 weeks ago". A new-stock sighting waits about **4 weeks** before it shows as "Last seen here".
+**Secondhand sightings go stale faster.** Vintage stock turns over in days. A secondhand sighting older than about **2 weeks** shows "May have sold · last seen 3 weeks ago". A new-stock sighting waits about **4 weeks** before it shows as "Seen here".
 
 **Matching:** when someone adds the lamp at a second shop, "Add a place" should find the existing item, so the shop is added as a new row instead of creating a duplicate item.
 
@@ -191,10 +191,28 @@ Whether community-started pages cover individual makers is still open. Today an 
 - **Every place shows, nearest first.** Places within 25 mi come first. Places farther away still show as cards, but below a "More than 25 mi away" divider, with dashed borders and their distance highlighted. The list shows up to 2 far places and ends in "See all" when there are more.
 - **Opened from a place:** the price line uses that place's price ("$24 at Thump"), the list becomes "Also nearby" or "Other Onyx locations" and leaves out the place you came from, and the main button saves that place.
 - **No list price** (common for secondhand): the price line starts from the cheapest place, "From $450".
-- **Sightings:** each card says how fresh its information is ("Seen here by 6 locals · 2 days ago"), using the stale windows above. Sightings depend on community contributions, which are planned for v3 ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)). Until then, cards show what the listing says.
+- **Availability line:** each card says who confirmed the item is there and how long ago ("Recently seen here · 2d ago"). See [Who confirms availability](#who-confirms-availability).
 - **Distances come from the area being browsed.** Onboarding asks for location services, and by default distances and ranking use where the person is. Someone can browse another area instead, like New York while planning a trip, and distances follow that area. Items, places and producers don't show a "Local" tag: being local is expressed through distance and ranking, not a badge.
 
 In v1 all places are in the Denver metro area, so the far divider mostly matters for places at its edges, like Boulder or Castle Rock. It matters more once Cove covers several cities, which is also when browsing another city becomes useful.
+
+### Who confirms availability
+
+An item's verification and its availability are separate. When a producer claims its page and verifies an item, it vouches for the item's details: name, price, description and signals. It doesn't vouch for what's on a stockist's shelf today. That's the availability line's job, on each place card, so a verified item can still show "Recently seen here" at a stockist.
+
+The line is fixed per status, and the time always follows:
+
+| Status | Line | Who confirmed it |
+|---|---|---|
+| Business verified | "Verified by owner · 1d ago" | The place's operator. "Owner" always means the business that runs the place, not the item's maker. They're the same business only at the maker's own places. |
+| Recent | "Recently seen here · 2d ago" | People who visited, within the stale window: about 4 weeks for new stock, 2 for secondhand |
+| Stale | "Seen here · 5w ago" | People who visited, but outside the stale window, or only one person |
+
+The place's operator outranks a sighting, because they know what they stock. A card shows the strongest current source, and the time of that source.
+
+**Makers don't list their stockists.** Onyx can't add Mango Tree as a place that carries Monarch: only Mango Tree's operator or people who visited can say an item is at Mango Tree. A maker's wholesale list says who ordered, not what's on the shelf, and none of the three lines would describe it honestly. This can be revisited if makers ask for it.
+
+**In v1 there are no sightings.** Community contributions are planned for v3 ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)), so until then only "Verified by owner" can appear. A place Cove added that its operator hasn't claimed shows no availability line. "Recently seen here" and "Seen here" appear once sightings ship.
 
 ---
 
@@ -296,3 +314,4 @@ Rules that a column can't express:
 | **Open** | Browsing another area | How someone picks the area they're browsing, and whether a visit list's city sets it automatically. |
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
+| **Decided** | Who confirms availability | Only the place's operator ("Verified by owner") or people who visited ("Recently seen here", "Seen here"). The operator outranks a sighting. An item's verification covers its details, not where it is, and makers don't list their stockists. See [Who confirms availability](#who-confirms-availability). |

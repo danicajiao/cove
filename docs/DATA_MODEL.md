@@ -122,10 +122,10 @@ Place: South Pearl Street Market (type: market, Sundays May–Nov)
 ```
 
 - **The market lists its vendors from the "sells at" link,** so a vendor appears as soon as it joins, before any of its items are listed. Makers whose items are available at the place but who have no "sells at" link are listed after them.
-- **A vendor picks what it brings.** A market booth carries a reduced selection, so joining a market selects nothing. The vendor ticks the items it brings, and each one gets an `availability` row at the market. Seasonal items can carry a date range, or are unticked when the season ends, and the Availability Line's "Last seen" state covers items that stop being confirmed.
+- **A vendor picks what it brings.** A market booth carries a reduced selection, so joining a market selects nothing. The vendor ticks the items it brings, and each one gets an `availability` row at the market. Seasonal items can carry a date range, or are unticked when the season ends, and the Availability Line's Stale state ("Seen here · 5w ago") covers items that stop being confirmed.
 - **Items sold only at the market** are ordinary items whose only availability is the market.
 - **Before a vendor claims its page,** the market's operator or the community can add the vendor and its items, and the vendor takes them over when it claims ([Listings and ownership](#listings-and-ownership)).
-- **On the vendor's own page,** the market appears under "Other places with their items" with just the items brought there, next to the vendor's own locations under "Find them nearby".
+- **On the vendor's own page,** the market appears under "Also available at" with just the items brought there, next to the vendor's own locations under "Their locations".
 
 #### Schema direction
 
