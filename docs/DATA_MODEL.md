@@ -227,6 +227,16 @@ What each page confirms:
 - **A business:** it's real and what it does. It's community verified once any of its places is, because confirming a place confirms the business that runs it. A business with no places, such as a maker who sells only through others, needs 3 confirmations of its own. Its detail line counts the distinct people across its places.
 - **An item:** its name, price and maker, from people who bought or saw it. Whether it's at a given place is the place card's availability line ([Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)).
 
+What the Verification section asks for:
+
+| Page | Unclaimed (Community added or verified) | Claimed (Business verified) |
+|---|---|---|
+| **Business** | "Confirm details" for visitors ("Been to Bonfire Burritos? Help others by confirming the details."), then a quieter "Claim this page" for the business ("Run Bonfire Burritos? Claim this page to manage it.") | "Report an issue" |
+| **Place** | "Confirm details" ("Been to this location? Help others by confirming the address and hours."), then "Claim this page". The claim names the operator, since claiming a place claims the business that runs it. | "Report an issue" |
+| **Item** | "Confirm details" only ("Bought or seen this lately? Help others by confirming the details."). Items are claimed through their business, so there's no claim prompt. | "Report an issue" |
+
+Confirming stays open after a page is verified: confirmations are what keep it from falling back after 6 months.
+
 ### Rollout
 
 1. Seed Denver and build the internal admin and moderation tool. Its review queue covers submissions, edits, claims and disputes, and ships before anything public can be submitted.
