@@ -253,7 +253,7 @@ Visit lists hold places people want to go. People can make as many lists as they
 | Item | Share | Favorite, then "Add to visit list" |
 
 - Both bottom buttons are 44 pt tall, and "Add to visit list" fills the rest of the bar.
-- On Item Details, "Add to visit list" saves the place you opened the item from, or the item's only place. Which place it saves when several have the item is still open (see [Decisions and open questions](#decisions-and-open-questions)).
+- On Item Details, "Add to visit list" saves the place you opened the item from, or the item's only place. When several places have the item and you didn't open it from one, it first asks which place, nearest first, then shows the lists.
 - Directions are on the place's address under "More details": tapping the address opens directions in Maps, so the bottom bar has no directions button.
 
 Lists work for any city, not only where someone is: browsing New York to plan a trip shows distances from New York, and the places save to the New York list.
@@ -345,5 +345,5 @@ Rules that a column can't express:
 | **Open** | Browsing another area | How someone picks the area they're browsing, and whether a visit list's city sets it automatically. |
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
-| **Open** | Which place an item's "Add to visit list" saves | When several places have the item and it wasn't opened from one: the nearest, or a place picker before the list picker. |
+| **Decided** | Which place an item's "Add to visit list" saves | The place it was opened from, or the only place. With several, a place picker (nearest first) comes before the list picker. See [Buttons on each view](#buttons-on-each-view). |
 | **Decided** | Who confirms availability | Only the place's operator ("Verified by owner") or people who visited ("Recently seen here", "Seen here"). The operator outranks a sighting. An item's verification covers its details, not where it is, and makers don't list their stockists. See [Who confirms availability](#who-confirms-availability). |
