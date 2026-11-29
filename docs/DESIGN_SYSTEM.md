@@ -299,7 +299,7 @@ Whether a section header shows a link depends on what the section holds:
 |---|---|---|
 | A list of places | Always "Map", even for one place | Their locations, Other {business} locations, Find it nearby, Also available at |
 | A grid of items | "See all" when there are more items than it shows. No link when it shows everything or is empty | Available here, From {business} |
-| A horizontal scroll row | None: scrolling shows the rest | More from {business}, More at this location |
+| A horizontal scroll row | Always "See all", since the row shows only the first few | More from {business}, More at this location |
 
 ---
 
