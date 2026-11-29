@@ -73,7 +73,7 @@ An item is listed in one of two places, and that decides where it shows:
 | **Examples** | Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's | Thump's cold brew, an Onyx latte, a Call Your Mother bagel | A painting, a one-off handmade chair |
 | **Where it can be** | The producer's own places and any place that carries it, new or secondhand | Only places its producer runs: every location by default, or only some | One place at a time, until it sells |
 | **Place list** | "Find it nearby", or "Also nearby" when opened from a place. Empty state asks people to add a place. | "Where to get it", or "All 5 Call Your Mother locations" with the nearest first. Hidden when there's only one place and you're on it. No "add a place" prompt. | None. "Where it is" shows the one place and when it was last seen. |
-| **Price line** | "List price", or "$24 at Thump" when opened from a place. With no list price, "From $450". | "$5 at Thump" | "$1,200 at Gallery 12", or "Sold" |
+| **Price line** | "List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it. With no list price and several places, "From $450". | "$5 at Thump · Denver, CO" | "$1,200 at Gallery 12 · Denver, CO", or "Sold" |
 | **Main button** | Add to visit list | Add to visit list | Add to visit list. Once sold: follow the artist. |
 | **Community prompt** | "Bought this lately? Help others by confirming the details." For secondhand: "Seen one lately? Let others know where it is." | "Had this lately? Let others know it's still on the menu." | "Seen it lately? Let others know it's still there." |
 
@@ -204,11 +204,13 @@ Whether community-started pages cover individual makers is still open. Today an 
 
 - **Every place shows, nearest first.** Places within 25 mi come first. Places farther away still show as cards, but below a "More than 25 mi away" divider, with dashed borders and their distance highlighted. The list shows up to 2 far places and ends in "See all" when there are more.
 - **Opened from a place:** the screen keeps the place you came from in view.
-  - The price line uses that place's price and names it ("$18 at Englewood").
+  - The price line uses that place's price and names it ("$18 at Mango Tree Coffee · Englewood, CO").
   - The place list leaves that place out and becomes "Also nearby", or "Other Mango Tree Coffee locations" when the operator runs others. It's hidden when that place is the only one, as for a secondhand item.
   - "More at this location" replaces "More from" (or "More at"), and lists the place's other items.
   - "Add to visit list" saves that place.
-- **No list price** (common for secondhand): the price line starts from the cheapest place, "From $450".
+- **Naming a place in the price line:** the place's name, then its city, as on its card: "$39 at Garage Sale Vintage · Denver, CO".
+- **Only one place has it** (common for secondhand): the price line names that place wherever the item is opened from, never "From". "Find it nearby" shows its one card, and is hidden when opened from that place.
+- **No list price and several places:** the price line starts from the cheapest place, "From $450".
 - **Availability line:** each card says who confirmed the item is there and how long ago ("Recently seen here · 2d ago"). See [Who confirms availability](#who-confirms-availability).
 - **Distances come from the area being browsed.** Onboarding asks for location services, and by default distances and ranking use where the person is. Someone can browse another area instead, like New York while planning a trip, and distances follow that area. Items, places and producers don't show a "Local" tag: being local is expressed through distance and ranking, not a badge.
 

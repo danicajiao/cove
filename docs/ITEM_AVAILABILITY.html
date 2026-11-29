@@ -521,7 +521,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td>Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's</td>
             <td>Any place: the producer's own places and any place that carries it, new or secondhand</td>
             <td>"Find it nearby", or "Also nearby" from a place. Places more than 25 mi away still show, under a divider with their distance. Empty state asks people to add a place.</td>
-            <td>"List price", or "$24 at Thump" when opened from a place</td>
+            <td>"List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it</td>
             <td>Add to visit list</td>
             <td>Bought this lately? Help others by confirming the details.</td>
           </tr>
@@ -530,7 +530,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td>Thump's cold brew, an Onyx latte, a Call Your Mother bagel</td>
             <td>Only places its producer runs. Every location by default, new ones included, or only some locations.</td>
             <td>"Where to get it" lists the producer's places, or sums them up ("All 5 Call Your Mother locations") with the nearest first. Hidden when there's only one and you're on it. No "add a place" prompt.</td>
-            <td>"$5 at Thump"</td>
+            <td>"$5 at Thump · Denver, CO"</td>
             <td>Add to visit list</td>
             <td>Had this lately? Let others know it's still on the menu.</td>
           </tr>
@@ -539,7 +539,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td>A painting, a one-off handmade chair</td>
             <td>One place at a time, until it sells</td>
             <td>None. "Where it is" shows the one place and when it was last seen.</td>
-            <td>"$1,200 at Gallery 12", or "Sold"</td>
+            <td>"$1,200 at Gallery 12 · Denver, CO", or "Sold"</td>
             <td>Add to visit list. Once sold: Follow the artist.</td>
             <td>Seen it lately? Let others know it's still there.</td>
           </tr>
@@ -948,12 +948,17 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     if (sold) { price = "Sold"; priceNote = `was ${money(it.price)} at ${PLACES[rows[0].place].short}`; why.push("Sold: the item stays viewable but nothing is for sale."); }
     else if (ctxRow) {
       price = money(ctxRow.price);
-      priceNote = `at ${ctxPlace.short}` + (ctxRow.cond === "secondhand" ? (ctxRow.qty > 1 ? " · each, secondhand" : " · secondhand") : "");
+      priceNote = `at ${ctxPlace.short}` + (ctxRow.qty > 1 ? " · each" : "");
       why.push(`Opened from ${ctxPlace.short}, so the price is that place's price.`);
+    }
+    else if (it.kind === "goods" && it.list == null && rows.length === 1) {
+      price = money(rows[0].price);
+      priceNote = `at ${PLACES[rows[0].place].short}`;
+      why.push("Only one place has it, so the price line names that place instead of saying \"From\".");
     }
     else if (it.kind === "goods" && it.list == null) {
       price = (rows.length > 1 ? "From " : "") + money(Math.min(...rows.map((r) => r.price)));
-      priceNote = used ? "Secondhand · no list price" : "No list price";
+      priceNote = "No list price";
       why.push("There's no list price, so the price line starts from the cheapest place.");
     }
     else if (it.kind === "goods") { price = money(it.list); priceNote = "List price"; }
