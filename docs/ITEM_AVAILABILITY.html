@@ -520,7 +520,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td><span class="kind k-goods">Goods</span><br><em>default</em></td>
             <td>Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's</td>
             <td>Any place: the producer's own places and any place that carries it, new or secondhand</td>
-            <td>"Find it nearby", or "Also nearby" from a place. Places more than 25 mi away still show, under a divider with their distance. Empty state asks people to add a place.</td>
+            <td>"Find it nearby", or "Available here" then "Also nearby" from a place. Places more than 25 mi away still show, under a divider with their distance. Empty state asks people to add a place.</td>
             <td>"List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it</td>
             <td>Add to visit list</td>
             <td>Bought this lately? Help others by confirming the details.</td>
@@ -529,7 +529,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td><span class="kind k-house">House-made</span></td>
             <td>Thump's cold brew, an Onyx latte, a Call Your Mother bagel</td>
             <td>Only places its producer runs. Every location by default, new ones included, or only some locations.</td>
-            <td>"Where to get it" lists the producer's places, or sums them up ("All 5 Call Your Mother locations") with the nearest first. Hidden when there's only one and you're on it. No "add a place" prompt.</td>
+            <td>"Where to get it" lists the producer's places, or sums them up ("All 5 Call Your Mother locations") with the nearest first. From a place, "Available here" shows it and the list shows only the others. No "add a place" prompt.</td>
             <td>"$5 at Thump · Denver, CO"</td>
             <td>Add to visit list</td>
             <td>Had this lately? Let others know it's still on the menu.</td>
@@ -967,12 +967,16 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       priceNote = runsCount(it.producer) === 1 ? `at ${PLACES[rows[0].place].short}` : `at ${prod.short} (${runsCount(it.producer)} locations)`;
     } else { price = money(rows[0].price); priceNote = `at ${PLACES[rows[0].place].short}`; }
 
-    // Nearby section
+    // Nearby section. Opened from a place, "Available here" shows just that place first.
+    const here = ctxRow ? `<div class="m-sec"><h4>Available here</h4>${placeCard(it, ctxRow)}</div>` : "";
     let nearby = "";
+    if (ctxRow) why.push(`Opened from ${PLACES[state.ctx].short}, so "Available here" shows just that place, before any other places.`);
     const others = rows.filter((r) => r.place !== state.ctx);
     const near = others.filter((r) => PLACES_MI(r.place) <= RADIUS).sort((a, b) => PLACES_MI(a.place) - PLACES_MI(b.place));
     const far = others.filter((r) => PLACES_MI(r.place) > RADIUS);
-    if (it.kind === "goods") {
+    if (it.kind === "goods" && ctxRow && !others.length) {
+      why.push("No other place has it, so there's no \"Also nearby\" section.");
+    } else if (it.kind === "goods") {
       const title = ctxRow ? "Also nearby" : "Find it nearby";
       let body = placeList(it, near, far, "places");
       if (!near.length && !far.length) {
@@ -985,14 +989,14 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       if (rows.some((r) => r.cond === "secondhand" && agoDays(r.seen[1]) > STALE_DAYS.secondhand && r.place !== state.ctx)) {
         why.push(`Secondhand stock moves fast, so a sighting older than ${STALE_DAYS.secondhand / 7} weeks is marked "May have sold". New stock waits ${STALE_DAYS.new / 7} weeks.`);
       }
-      nearby = `<div class="m-sec"><h4>${title}<small>Map →</small></h4>${body}</div>`;
+      nearby += `<div class="m-sec"><h4>${title}<small>Map →</small></h4>${body}</div>`;
     } else if (it.kind === "house") {
       if (!others.length && !prod.extra) {
         why.push(ctxRow ? `${prod.short} runs only this place, so there's no "where to get it" section.` : "");
         if (!ctxRow) nearby = `<div class="m-sec"><h4>Where to get it</h4>${rows.map((r) => placeCard(it, r)).join("")}</div>`;
       } else {
         const title = ctxRow ? `Other ${prod.short} locations` : "Where to get it";
-        nearby = `<div class="m-sec"><h4>${title}</h4>${placeList(it, near, far, prod.short + " locations")}</div>`;
+        nearby += `<div class="m-sec"><h4>${title}</h4>${placeList(it, near, far, prod.short + " locations")}</div>`;
         if (far.length) why.push(`Locations more than ${RADIUS} mi away still show, under a divider with their distance.`);
         if (state.second && it.producer === "thump") why.push("The Highlands café was added and the cold brew followed it automatically.");
       }
@@ -1028,6 +1032,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     else if (it.kind === "house" && rows.length === 1) why.push(`Only one place has it, so the button saves that place instead of searching.`);
 
     const sigHtml = sigs.map((s) => `<span>${esc(s)}</span>`).join("");
+    const moreHtml = `<div class="m-sec"><h4>${esc(more)}</h4><div class="tiles"><div></div><div></div><div></div></div></div>`;
     $("mock").innerHTML =
       `<div class="hero-img ${K.cls}">${esc(K.label + (used ? " · secondhand" : ""))}</div>` +
       `<div class="scr">` +
@@ -1036,8 +1041,8 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         `<div class="m-cat">${esc(it.cat)}</div>` +
         (sigHtml ? `<div class="m-sig">${sigHtml}</div>` : "") + `</div>` +
         `<div class="m-price"><b class="${sold ? "sold" : ""}">${price}</b><span>${esc(priceNote)}</span></div>` +
-        nearby +
-        `<div class="m-sec"><h4>${esc(more)}</h4><div class="tiles"><div></div><div></div><div></div></div></div>` +
+        here +
+        (ctxRow ? moreHtml + nearby : nearby + moreHtml) + // from a place, other places come after its items
         (prompt ? `<div class="verif"><span class="h">Verification · if still Community added</span><span class="p">${prompt}</span><b>Confirm details</b></div>` : "") +
       `</div>` +
       `<div class="m-btn">${esc(btn)}</div>`;

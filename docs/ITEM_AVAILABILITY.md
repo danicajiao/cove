@@ -72,7 +72,7 @@ An item is listed in one of two places, and that decides where it shows:
 |---|---|---|---|
 | **Examples** | Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's | Thump's cold brew, an Onyx latte, a Call Your Mother bagel | A painting, a one-off handmade chair |
 | **Where it can be** | The producer's own places and any place that carries it, new or secondhand | Only places its producer runs: every location by default, or only some | One place at a time, until it sells |
-| **Place list** | "Find it nearby", or "Also nearby" when opened from a place. Empty state asks people to add a place. | "Where to get it", or "All 5 Call Your Mother locations" with the nearest first. Hidden when there's only one place and you're on it. No "add a place" prompt. | None. "Where it is" shows the one place and when it was last seen. |
+| **Place list** | "Find it nearby", or "Available here" then "Also nearby" when opened from a place. Empty state asks people to add a place. | "Where to get it", or "All 5 Call Your Mother locations" with the nearest first. Opened from a place: "Available here", then "Other Call Your Mother locations" when there are others. No "add a place" prompt. | None. "Where it is" shows the one place and when it was last seen. |
 | **Price line** | "List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it. With no list price and several places, "From $450". | "$5 at Thump · Denver, CO" | "$1,200 at Gallery 12 · Denver, CO", or "Sold" |
 | **Main button** | Add to visit list | Add to visit list | Add to visit list. Once sold: follow the artist. |
 | **Community prompt** | "Bought this lately? Help others by confirming the details." For secondhand: "Seen one lately? Let others know where it is." | "Had this lately? Let others know it's still on the menu." | "Seen it lately? Let others know it's still there." |
@@ -202,14 +202,16 @@ Whether community-started pages cover individual makers is still open. Today an 
 
 ## The place list on Item Details
 
+- **Which view opens:** an item opened from a place's view ("Available here" or "More at this location") is tied to that place. Opened from anywhere else (Home, Category, search, Favorites, a business view), it's the generic view, with "Find it nearby" listing every place that has it.
 - **Every place shows, nearest first.** Places within 25 mi come first. Places farther away still show as cards, but below a "More than 25 mi away" divider, with dashed borders and their distance highlighted. The list shows up to 2 far places and ends in "See all" when there are more.
 - **Opened from a place:** the screen keeps the place you came from in view.
   - The price line uses that place's price and names it ("$18 at Mango Tree Coffee · Englewood, CO").
-  - The place list leaves that place out and becomes "Also nearby", or "Other Mango Tree Coffee locations" when the operator runs others. It's hidden when that place is the only one, as for a secondhand item.
-  - "More at this location" replaces "More from" (or "More at"), and lists the place's other items.
+  - "Available here" comes first, right after the reviews, and always shows just that place's card, with no Map link.
+  - "More at this location" follows, replacing "More from" (or "More at"), and lists the place's other items.
+  - The place list comes after those items, since the person already chose a place. It leaves that place out and becomes "Also nearby", or "Other Mango Tree Coffee locations" when the operator runs others. It's hidden when that place is the only one, as for a secondhand item.
   - "Add to visit list" saves that place.
 - **Naming a place in the price line:** the place's name, then its city, as on its card: "$39 at Garage Sale Vintage · Denver, CO".
-- **Only one place has it** (common for secondhand): the price line names that place wherever the item is opened from, never "From". "Find it nearby" shows its one card, and is hidden when opened from that place.
+- **Only one place has it** (common for secondhand): the price line names that place wherever the item is opened from, never "From". From anywhere else, "Find it nearby" shows its one card. Opened from that place, the card moves to "Available here" and "Find it nearby" is hidden.
 - **No list price and several places:** the price line starts from the cheapest place, "From $450".
 - **Availability line:** each card says who confirmed the item is there and how long ago ("Recently seen here · 2d ago"). See [Who confirms availability](#who-confirms-availability).
 - **Distances come from the area being browsed.** Onboarding asks for location services, and by default distances and ranking use where the person is. Someone can browse another area instead, like New York while planning a trip, and distances follow that area. Items, places and producers don't show a "Local" tag: being local is expressed through distance and ranking, not a badge.
@@ -255,7 +257,8 @@ Visit lists hold places people want to go. People can make as many lists as they
 | Item | Share | Favorite, then "Add to visit list" |
 
 - Both bottom buttons are 44 pt tall, and "Add to visit list" fills the rest of the bar.
-- On Item Details, "Add to visit list" saves the place you opened the item from, or the item's only place. When several places have the item and you didn't open it from one, it first asks which place, nearest first, then shows the lists.
+- On Item Details, "Add to visit list" saves the place you opened the item from, or the item's only place. When several places have the item and you didn't open it from one, it first asks which place, then shows the lists.
+- **The place picker** is a sheet titled "Which location?" listing every place that has the item, nearest first, as the same compact cards and far divider as "Find it nearby". Its header has a "Map" link that switches the sheet to a map of those places; tapping a pin picks that place. Picking a place opens the list picker.
 - Directions are on the place's address under "More details": tapping the address opens directions in Maps, so the bottom bar has no directions button.
 
 Lists work for any city, not only where someone is: browsing New York to plan a trip shows distances from New York, and the places save to the New York list.
@@ -347,5 +350,5 @@ Rules that a column can't express:
 | **Open** | Browsing another area | How someone picks the area they're browsing, and whether a visit list's city sets it automatically. |
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
-| **Decided** | Which place an item's "Add to visit list" saves | The place it was opened from, or the only place. With several, a place picker (nearest first) comes before the list picker. See [Buttons on each view](#buttons-on-each-view). |
+| **Decided** | Which place an item's "Add to visit list" saves | The place it was opened from, or the only place. With several, a place picker (nearest first, with a Map link) comes before the list picker. Items open the generic view from everywhere except a place's view. See [Buttons on each view](#buttons-on-each-view). |
 | **Decided** | Who confirms availability | Only the place's operator ("Verified by owner") or people who visited ("Recently seen here", "Seen here"). The operator outranks a sighting. An item's verification covers its details, not where it is, and makers don't list their stockists. See [Who confirms availability](#who-confirms-availability). |
