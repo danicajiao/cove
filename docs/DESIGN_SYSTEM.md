@@ -277,7 +277,7 @@ All components are defined in the **Components page** of the Figma file. Views s
 | Buttons / Secondary | `apps/ios/Cove/Styles/SecondaryButton.swift` | Outlined style, uses `strokes/primary`. Dims to 40% when disabled |
 | Buttons / Social Login | `apps/ios/Cove/Components/SmallSocialButton.swift` | Google, Facebook, Apple variants. Apple sign-in isn't implemented: its button only logs the tap |
 | Text Field | `apps/ios/Cove/Components/CustomTextField.swift` | `State` Empty (placeholder) or Filled (`Value` in `text/primary`); Label, Placeholder, Leading Icon (off by default), Secure (eye toggle), Helper. Helper text lives in the view |
-| Section Header | `apps/ios/Cove/Components/SectionHeader.swift` | Title (Body LG) + optional "See all →" link (Body MD) in `brand/accent` |
+| Section Header | `apps/ios/Cove/Components/SectionHeader.swift` | Title (Body LG) + optional link (Body MD) in `brand/accent`: "See all →" or "Map →". See [Section header links](#section-header-links) |
 | Wordmark | `apps/ios/Cove/Components/Wordmark.swift` | The "Cove." logo in Gazpacho Heavy: `.large` (60/66) on Welcome and `.regular` (40/44) above the auth and onboarding forms, both at -5%. Not a text style |
 | Divider | `apps/ios/Cove/Components/OrDivider.swift` | Plain line and "OR" variants. `OrDivider` is the "OR" variant (Caption in `text/quaternary` between two `fills/quaternary` rules), used in the sign-up sheet |
 | Item | `apps/ios/Cove/Components/ItemCard.swift` | Name (Heading XS), producer (Caption), price (Body SM Bold). The `On Sale` variant is design-only for now |
@@ -290,6 +290,16 @@ All components are defined in the **Components page** of the Figma file. Views s
 | Hero Art | `apps/ios/Cove/Resources/` | Illustrative identity tiles — fixed colors by design |
 | Tiles | `apps/ios/Cove/Resources/` | Decorative loading indicator tiles — fixed colors by design |
 | Icons | `apps/ios/Cove/Resources/` | Social auth icons — third-party brand colors, intentionally fixed |
+
+### Section header links
+
+Whether a section header shows a link depends on what the section holds:
+
+| Section holds | Link | Examples |
+|---|---|---|
+| A list of places | Always "Map", even for one place | Their locations, Other {business} locations, Find it nearby, Also available at |
+| A grid of items | "See all" when there are more items than it shows. No link when it shows everything or is empty | Available here, From {business} |
+| A horizontal scroll row | None: scrolling shows the rest | More from {business}, More at this location |
 
 ---
 
