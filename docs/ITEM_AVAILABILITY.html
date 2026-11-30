@@ -231,9 +231,6 @@ select {
 .pc .av { font-size: 12px; color: var(--ok); }
 .pc .av.stale { color: var(--muted); }
 .far { font-size: 12px; color: var(--muted); padding: 2px 2px 0; }
-.far-h { display: flex; align-items: center; gap: 8px; margin-top: 4px; font: 700 10px/1 var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.far-h::after { content: ""; flex: 1; border-top: 1px dashed var(--edge); }
-.pc.farc { border-style: dashed; background: none; }
 .pc .meta b { color: var(--accent-ink); }
 .empty { border: 1px dashed var(--edge); border-radius: 12px; padding: 12px; font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
 .empty b { color: var(--accent-ink); font-size: 13px; }
@@ -520,7 +517,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td><span class="kind k-goods">Goods</span><br><em>default</em></td>
             <td>Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's</td>
             <td>Any place: the producer's own places and any place that carries it, new or secondhand</td>
-            <td>"Find it nearby", or "Available here" then "Also nearby" from a place. Places more than 25 mi away still show, under a divider with their distance. Empty state asks people to add a place.</td>
+            <td>"Find it nearby", or "Available here" then "Also nearby" from a place. Places more than 25 mi away still show last, with their distance highlighted. Empty state asks people to add a place.</td>
             <td>"List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it</td>
             <td>Add to visit list</td>
             <td>Bought this lately? Help others by confirming the details.</td>
@@ -664,7 +661,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       </li>
       <li>
         <div class="hd"><span class="st decided">Decided</span><strong>Far places still show</strong></div>
-        <p>Item Details lists every place that has it. Places more than 25 mi away sit under a divider with their distance, and long lists end in "See all". Still open: the exact cutoff, and whether people can set it themselves.</p>
+        <p>Item Details lists every place that has it. Places more than 25 mi away come last with their distance highlighted, and long lists end in "See all". Still open: the exact cutoff, and whether people can set it themselves.</p>
       </li>
       <li>
         <div class="hd"><span class="st decided">Decided</span><strong>Visit lists live in cove-user, as many as you want</strong></div>
@@ -897,13 +894,13 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     else if (stale) av = used ? `May have sold · last seen ${ago}` : `Last seen here ${ago}`;
     else av = `Seen here by ${n} local${n > 1 ? "s" : ""} · ${ago}`;
     const cond = used ? `<span class="cond">Secondhand${r.qty ? ` · ${r.qty} available` : ""}${r.note ? " · " + esc(r.note) : ""}</span>` : "";
-    return `<div class="pc${isFar ? " farc" : ""}"><div class="t"><span class="nm">${esc(pl.name)} <span class="m-cat">${esc(pl.sub)}</span></span>` +
+    return `<div class="pc"><div class="t"><span class="nm">${esc(pl.name)} <span class="m-cat">${esc(pl.sub)}</span></span>` +
       `<span class="own">${own ? "Their own place" : "Carries it"}</span></div>` +
       `<span class="meta">${pl.type} · ${isFar ? `<b>${miles(mi)} away</b>` : miles(mi)} · ${money(r.price)}${r.qty > 1 ? " each" : ""}</span>` + cond +
       `<span class="av ${stale || isSold(it) ? "stale" : ""}">${av}</span></div>`;
   }
 
-  // Far places still show as cards, nearest first, under a divider.
+  // Far places still show as cards after the near ones, with their distance highlighted. No divider.
   // The list shows every near place and up to 2 far ones; "See all" covers the rest,
   // including a chain's locations that aren't drawn in the graph.
   const FAR_SHOWN = 2;
@@ -913,7 +910,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     const total = near.length + far.length + extra;
     const shown = near.length + Math.min(far.length, FAR_SHOWN);
     return near.map((r) => placeCard(it, r)).join("") +
-      (far.length ? `<p class="far-h">More than ${RADIUS} mi away</p>` + farSorted.slice(0, FAR_SHOWN).map((r) => placeCard(it, r, true)).join("") : "") +
+      (far.length ? farSorted.slice(0, FAR_SHOWN).map((r) => placeCard(it, r, true)).join("") : "") +
       (total > shown ? `<span class="see-all">See all ${total} ${esc(label)} →</span>` : "");
   }
   const PLACES_MI = (id) => PLACE_MI[state.city][id];
@@ -984,8 +981,8 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         why.push("No other places carry it yet, so the section asks people to add one.");
       } else if (!near.length) {
         body = `<div class="empty"><span>Nothing within ${RADIUS} mi yet.</span><b>Add a place</b></div>` + placeList(it, near, far, "places");
-        why.push(`Nothing carries it within ${RADIUS} mi of you. Farther places still show, under a divider with their distance.`);
-      } else if (far.length) why.push(`Places more than ${RADIUS} mi away still show, under a divider with their distance.`);
+        why.push(`Nothing carries it within ${RADIUS} mi of you. Farther places still show, with their distance highlighted.`);
+      } else if (far.length) why.push(`Places more than ${RADIUS} mi away still show last, with their distance highlighted.`);
       if (rows.some((r) => r.cond === "secondhand" && agoDays(r.seen[1]) > STALE_DAYS.secondhand && r.place !== state.ctx)) {
         why.push(`Secondhand stock moves fast, so a sighting older than ${STALE_DAYS.secondhand / 7} weeks is marked "May have sold". New stock waits ${STALE_DAYS.new / 7} weeks.`);
       }
@@ -997,7 +994,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       } else {
         const title = ctxRow ? `Other ${prod.short} locations` : "Where to get it";
         nearby += `<div class="m-sec"><h4>${title}</h4>${placeList(it, near, far, prod.short + " locations")}</div>`;
-        if (far.length) why.push(`Locations more than ${RADIUS} mi away still show, under a divider with their distance.`);
+        if (far.length) why.push(`Locations more than ${RADIUS} mi away still show last, with their distance highlighted.`);
         if (state.second && it.producer === "thump") why.push("The Highlands café was added and the cold brew followed it automatically.");
       }
     } else {

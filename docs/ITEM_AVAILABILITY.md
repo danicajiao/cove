@@ -203,7 +203,7 @@ Whether community-started pages cover individual makers is still open. Today an 
 ## The place list on Item Details
 
 - **Which view opens:** an item opened from a place's view ("Available here" or "More at this location") is tied to that place. Opened from anywhere else (Home, Category, search, Favorites, a business view), it's the generic view, with "Find it nearby" listing every place that has it.
-- **Every place shows, nearest first.** Places within 25 mi come first. Places farther away still show as cards, but below a "More than 25 mi away" divider, with dashed borders and their distance highlighted. The list shows up to 2 far places and ends in "See all" when there are more.
+- **Every place shows, nearest first.** Places within 25 mi come first. Places farther away still show as cards after them, with their distance chip in the accent colour. There's no divider: place lists scroll sideways, where a divider would only peek in at the edge. The list shows up to 2 far places and ends in "See all" when there are more.
 - **Opened from a place:** the screen keeps the place you came from in view.
   - The price line uses that place's price and names it ("$18 at Mango Tree Coffee · Englewood, CO").
   - "Available here" comes first, right after the reviews, and always shows just that place's card, with no Map link.
@@ -216,7 +216,7 @@ Whether community-started pages cover individual makers is still open. Today an 
 - **Availability line:** each card says who confirmed the item is there and how long ago ("Recently seen here · 2d ago"). See [Who confirms availability](#who-confirms-availability).
 - **Distances come from the area being browsed.** Onboarding asks for location services, and by default distances and ranking use where the person is. Someone can browse another area instead, like New York while planning a trip, and distances follow that area. Items, places and producers don't show a "Local" tag: being local is expressed through distance and ranking, not a badge.
 
-In v1 all places are in the Denver metro area, so the far divider mostly matters for places at its edges, like Boulder or Castle Rock. It matters more once Cove covers several cities, which is also when browsing another city becomes useful.
+In v1 all places are in the Denver metro area, so far places mostly matter for places at its edges, like Boulder or Castle Rock. It matters more once Cove covers several cities, which is also when browsing another city becomes useful.
 
 ### Who confirms availability
 
@@ -258,7 +258,7 @@ Visit lists hold places people want to go. People can make as many lists as they
 
 - Both bottom buttons are 44 pt tall, and "Add to visit list" fills the rest of the bar.
 - On Item Details, "Add to visit list" saves the place you opened the item from, or the item's only place. When several places have the item and you didn't open it from one, it first asks which place, then shows the lists.
-- **The place picker** is a sheet titled "Which location?" listing every place that has the item, nearest first, as the same compact cards and far divider as "Find it nearby". Its header has a "Map" link that switches the sheet to a map of those places; tapping a pin picks that place. Picking a place opens the list picker.
+- **The place picker** is a sheet titled "Which location?" listing every place that has the item, nearest first, as the same compact cards as "Find it nearby". Its header has a "Map" link that switches the sheet to a map of those places; tapping a pin picks that place. Picking a place opens the list picker.
 - Directions are on the place's address under "More details": tapping the address opens directions in Maps, so the bottom bar has no directions button.
 
 Lists work for any city, not only where someone is: browsing New York to plan a trip shows distances from New York, and the places save to the New York list.
@@ -341,7 +341,7 @@ Rules that a column can't express:
 | Status | Topic | Notes |
 |---|---|---|
 | **Decided** | Every location by default | Every house item is at every place its producer runs unless it's turned off at one. "Only some" covers a location's own specials. |
-| **Decided** | Far places still show | Item Details lists every place that has it; places more than 25 mi away sit below a divider with their distance. Still open: the exact cutoff, and whether people can set it themselves. |
+| **Decided** | Far places still show | Item Details lists every place that has it; places more than 25 mi away come last, with their distance chip in the accent colour. Still open: the exact cutoff, and whether people can set it themselves. |
 | **Decided** | Visit lists live in `cove-user`, as many as you want | See [Visit lists](#visit-lists). |
 | **Decided** | Vintage isn't one of a kind | Secondhand copies of a design are Goods, with the condition on each shop's row. Still open: the exact stale window, and when an era deserves its own item. |
 | **Decided** | Location-based, with no Local tag | Onboarding asks for location services. Distances and ranking use the area being browsed, which is where the person is by default, so trip planning works. No Local tag on items, places or producers. See [The place list on Item Details](#the-place-list-on-item-details). |
