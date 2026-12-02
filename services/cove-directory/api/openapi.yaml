@@ -4,9 +4,13 @@ info:
   title: cove-directory
   version: "0.1.0"
   description: |
-    Producers and places for the Cove platform.
-    Handles producer detail (the places it runs) and place detail (the items
-    sold there). Reads trust signals, items and images from the catalog schema.
+    Businesses and places for the Cove platform.
+    Handles business detail (the places it operates) and place detail (its
+    operator and the items sold there). Reads trust signals, items and images
+    from the catalog schema.
+
+    Every place is operated by exactly one business, and a place's signals
+    and trust are its operator's.
 
     Authentication: this service does NOT validate Firebase tokens directly.
     It trusts the X-Cove-Uid header injected by the upstream cove-api gateway.
@@ -39,13 +43,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
 
-  /producers/{id}:
+  /businesses/{id}:
     get:
-      operationId: getProducer
-      summary: Get producer detail
+      operationId: getBusiness
+      summary: Get business detail
       description: |
-        Returns producer detail including: profile fields, trust signals,
-        and the list of places run by this producer.
+        Returns business detail including: profile fields, trust signals,
+        and the list of places this business operates.
+
+        The fallback business "Other" (slug `other`), used for items whose
+        maker is unknown, has no page: this returns 404 for it.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -55,17 +62,17 @@ paths:
         - name: id
           in: path
           required: true
-          description: Producer UUID.
+          description: Business UUID.
           schema:
             type: string
             format: uuid
       responses:
         "200":
-          description: Producer detail
+          description: Business detail
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ProducerDetail"
+                $ref: "#/components/schemas/BusinessDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -73,7 +80,48 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Producer not found or inactive
+          description: Business not found, inactive, or the fallback business "Other"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /producers/{id}:
+    get:
+      operationId: getProducer
+      deprecated: true
+      summary: Get business detail (deprecated alias)
+      description: |
+        Deprecated alias of `GET /businesses/{id}`, kept until an iOS build
+        that calls `/businesses/{id}` has shipped. Same response.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          description: Business UUID.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Business detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessDetail"
+        "401":
+          description: Missing or empty X-Cove-Uid header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Business not found, inactive, or the fallback business "Other"
           content:
             application/json:
               schema:
@@ -84,8 +132,9 @@ paths:
       operationId: getPlace
       summary: Get place detail
       description: |
-        Returns place detail including: location, trust signals,
-        and the list of items sold at this place.
+        Returns place detail including: location, the business that operates
+        it, that business's trust signals, and the list of items sold at
+        this place.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -171,7 +220,7 @@ components:
           description: 800×800 crop — detail hero (1×) / list views (3× Pro).
 
     Signal:
-      description: A trust signal attached to a producer, place, or item.
+      description: A trust signal attached to a business or item.
       required: [code, name, weight, status]
       properties:
         code:
@@ -196,9 +245,10 @@ components:
         cert_number:
           type: string
 
-    # ── Producer detail ─────────────────────────────────────────────────────────
+    # ── Business detail ─────────────────────────────────────────────────────────
 
-    ProducerPlace:
+    BusinessPlace:
+      description: A place the business operates.
       required: [id, name, type]
       properties:
         id:
@@ -211,7 +261,7 @@ components:
         slug:
           type: string
 
-    ProducerDetail:
+    BusinessDetail:
       required: [id, name, tier, trust_score, signals, places]
       properties:
         id:
@@ -220,6 +270,9 @@ components:
         name:
           type: string
           example: Onyx Coffee Lab
+        slug:
+          type: string
+          example: onyx-coffee-lab
         description:
           type: string
         tier:
@@ -241,8 +294,9 @@ components:
             $ref: "#/components/schemas/Signal"
         places:
           type: array
+          description: The places this business operates.
           items:
-            $ref: "#/components/schemas/ProducerPlace"
+            $ref: "#/components/schemas/BusinessPlace"
 
     # ── Place detail ────────────────────────────────────────────────────
 
@@ -262,8 +316,19 @@ components:
         image:
           $ref: "#/components/schemas/ImageVariants"
 
+    PlaceOperator:
+      description: The business that operates a place.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Onyx Coffee Lab
+
     PlaceDetail:
-      required: [id, name, type, trust_score, signals, items]
+      required: [id, name, type, trust_score, operated_by, signals, items]
       properties:
         id:
           type: string
@@ -277,6 +342,7 @@ components:
           enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
         trust_score:
           type: number
+          description: The operator's trust score. A place has no trust of its own.
         city:
           type: string
         state:
@@ -286,14 +352,11 @@ components:
         website_url:
           type: string
           format: uri
-        producer_id:
-          type: string
-          format: uuid
-          description: The producer that runs this place, if any.
-        producer_name:
-          type: string
+        operated_by:
+          $ref: "#/components/schemas/PlaceOperator"
         signals:
           type: array
+          description: The operator's signals.
           items:
             $ref: "#/components/schemas/Signal"
         items:

@@ -1,30 +1,27 @@
 // Package handler implements the HTTP handlers for cove-directory endpoints.
-// All handlers share a Deps struct that holds the database pool, imgproxy
+// All handlers share a Deps struct that holds the directory store, imgproxy
 // signer, and build metadata.
 package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/danicajiao/cove/packages/imgproxy"
 )
 
 // Deps holds the shared dependencies injected into every handler.
 type Deps struct {
-	DB        *pgxpool.Pool
+	Store     Store
 	Signer    *imgproxy.Signer
 	CommitSHA string
 }
 
-// Signal is a trust signal attached to a producer, place, or item.
+// Signal is a trust signal attached to a business or item.
 type Signal struct {
 	Code        string     `json:"code"`
 	Name        string     `json:"name"`
@@ -79,41 +76,4 @@ func (d *Deps) signListVariants(mediaKey string, width, height int) *ImageVarian
 		Sm:     urls["sm"],
 		Md:     urls["md"],
 	}
-}
-
-// isNotFound returns true when err is a pgx "no rows" sentinel.
-func isNotFound(err error) bool {
-	return errors.Is(err, pgx.ErrNoRows)
-}
-
-// querySignals runs a signals SELECT that takes a single $1 entity-ID argument
-// and returns the results as []Signal. The caller provides the full SQL and the
-// id value for $1.
-func querySignals(d *Deps, r *http.Request, sql, id string) ([]Signal, error) {
-	rows, err := d.DB.Query(r.Context(), sql, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var signals []Signal
-	for rows.Next() {
-		var code, name, status string
-		var description, certNumber *string
-		var verifiedAt *time.Time
-		var weight float64
-		if err := rows.Scan(&code, &name, &description, &weight, &status, &verifiedAt, &certNumber); err != nil {
-			return nil, err
-		}
-		signals = append(signals, Signal{
-			Code:        code,
-			Name:        name,
-			Description: description,
-			Weight:      weight,
-			Status:      status,
-			VerifiedAt:  verifiedAt,
-			CertNumber:  certNumber,
-		})
-	}
-	return signals, rows.Err()
 }

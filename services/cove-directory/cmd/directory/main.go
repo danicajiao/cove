@@ -60,7 +60,7 @@ func main() {
 
 	// ── Deps ─────────────────────────────────────────────────────────────────
 	deps := &handler.Deps{
-		DB:        pool,
+		Store:     handler.NewPGStore(pool),
 		Signer:    signer,
 		CommitSHA: commitSHA,
 	}
@@ -74,7 +74,11 @@ func main() {
 	// All other routes require X-Cove-Uid (injected by cove-api upstream).
 	r.Group(func(r chi.Router) {
 		r.Use(uidMiddleware)
-		r.Get("/producers/{id}", deps.ProducerHandler)
+		r.Get("/businesses/{id}", deps.BusinessHandler)
+		// Deprecated alias: the gateway forwards /producers/{id} as-is, and
+		// shipped iOS builds call it. Remove once an iOS build that calls
+		// /businesses/{id} has shipped.
+		r.Get("/producers/{id}", deps.BusinessHandler)
 		r.Get("/places/{id}", deps.PlaceHandler)
 	})
 
