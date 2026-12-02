@@ -894,7 +894,7 @@ CREATE INDEX ON profile.activity (user_id, item_id)     WHERE item_id     IS NOT
 
 **Guest profiles** (cove-user migrations `000002_guest_profiles` and `000003_guest_last_seen`). A guest is a Firebase anonymous user with a `profile.users` row that has `is_guest = true` and no username; `UNIQUE` allows any number of `NULL` usernames. Guests can save interests and activity but not favorites or follows (cove-user returns 403 `account_required`). Signing up links a real login to the same Firebase UID, so the row carries over: `is_guest` is cleared and the username is set with `PATCH /users/me`. Guests with no username and a `last_seen_at` more than 30 days old are deleted daily, and their flags, interests and activity cascade with them. See [Guest identity](BACKEND_INFRASTRUCTURE.md#guest-identity).
 
-Planned ([Visit lists](ITEM_AVAILABILITY.md#visit-lists)): `profile.visit_lists` and `profile.visit_list_places`. People can make as many visit lists as they want, each with an optional city, and a saved place remembers the item it was saved from. Favorites stay for items, and follows for keeping up with a producer or place.
+Planned ([Visit lists](ITEM_AVAILABILITY.md#visit-lists)): `profile.visit_lists`, `profile.visit_list_places` and `profile.visit_list_items`. People can make as many visit lists as they want, each with an optional city, and a saved place remembers the items it was saved from, shown as rows inside its card. Favorites stay for items, and follows for keeping up with a producer or place.
 
 ---
 

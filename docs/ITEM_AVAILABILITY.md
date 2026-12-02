@@ -245,7 +245,7 @@ Visit lists hold places people want to go. People can make as many lists as they
 - Everyone starts with one list, **Want to visit**.
 - **The bookmark always saves to Want to visit.** It's on place views and place cards, and it never opens a picker, so saving a place is one tap. Tapping it again removes the place.
 - **"Add to visit list" picks the list.** It opens a picker of the person's lists and "+ New list". A list can have a city, and the list for the place's city is suggested first, so a San Francisco bakery suggests the San Francisco trip. A place can be in several lists.
-- Saving from Item Details remembers the item, so the list says why: "Sunset Bakery · for the Country Sourdough".
+- **Saving from Item Details remembers the item.** In the list, the place's card shows each item saved with it as a row inside the card (photo, name, maker, price), so the list says why. Saving the same place from another item adds that item under it. Places saved with the bookmark or from the place view have no rows.
 - Favorites (`profile.favorites`) stay for items, and following a producer or place (`profile.follows`) keeps you up to date with it.
 
 ### Buttons on each view
@@ -322,9 +322,18 @@ CREATE INDEX ON profile.visit_lists (user_id);
 CREATE TABLE profile.visit_list_places (
     list_id  uuid        NOT NULL REFERENCES profile.visit_lists(id) ON DELETE CASCADE,
     place_id uuid        NOT NULL REFERENCES directory.places(id)    ON DELETE CASCADE,
-    item_id  uuid        REFERENCES catalog.items(id)                ON DELETE SET NULL,  -- the item it was saved from
     added_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (list_id, place_id)
+);
+
+-- The items a place was saved from, shown as rows inside its card in the list.
+CREATE TABLE profile.visit_list_items (
+    list_id  uuid        NOT NULL,
+    place_id uuid        NOT NULL,
+    item_id  uuid        NOT NULL REFERENCES catalog.items(id) ON DELETE CASCADE,
+    added_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (list_id, place_id, item_id),
+    FOREIGN KEY (list_id, place_id) REFERENCES profile.visit_list_places (list_id, place_id) ON DELETE CASCADE
 );
 ```
 
