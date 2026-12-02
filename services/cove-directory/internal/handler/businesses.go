@@ -8,9 +8,11 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// OtherBusinessSlug is the slug of the fallback business for items whose maker
-// is unknown. It has no page, so GET /businesses/{id} returns 404 for it.
-const OtherBusinessSlug = "other"
+// OtherBusinessID is the fixed ID of the fallback business "Other", the maker
+// of items whose maker is unknown (migration 000005_businesses). It has no
+// page: GET /businesses/{id} returns 404 for it and place pages never show it
+// as an operator.
+const OtherBusinessID = "f1000001-c0ff-0000-0000-000000000000"
 
 // businessDetail is the GET /businesses/{id} response body.
 type businessDetail struct {
@@ -39,9 +41,10 @@ type BusinessPlace struct {
 // GET /producers/{id} alias). Returns the business with its signals and the
 // places it operates.
 func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if id == "" {
-		writeError(w, http.StatusBadRequest, "missing business id")
+	// A malformed ID can't match a business. The fallback business has no page.
+	id, ok := parseID(chi.URLParam(r, "id"))
+	if !ok || id == OtherBusinessID {
+		writeError(w, http.StatusNotFound, "business not found")
 		return
 	}
 	ctx := r.Context()
@@ -56,12 +59,6 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "business query failed")
 		return
 	}
-	// The fallback business for unknown makers has no page.
-	if b.Slug != nil && *b.Slug == OtherBusinessSlug {
-		writeError(w, http.StatusNotFound, "business not found")
-		return
-	}
-
 	signals, err := d.Store.BusinessSignals(ctx, id)
 	if err != nil {
 		log.Printf("ERROR business signals id=%s: %v", id, err)
@@ -86,7 +83,7 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		City:        b.City,
 		State:       b.State,
 		WebsiteURL:  b.WebsiteURL,
-		Signals:     signals,
-		Places:      places,
+		Signals:     nonNil(signals),
+		Places:      nonNil(places),
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -51,6 +52,32 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // writeError writes a JSON error body with the given HTTP status code.
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// parseID canonicalizes a UUID path parameter (lowercase, hyphenated). ok is
+// false when it isn't a UUID; handlers answer that with 404, since no row can
+// have that ID.
+func parseID(raw string) (id string, ok bool) {
+	var u pgtype.UUID
+	if err := u.Scan(raw); err != nil || !u.Valid {
+		return "", false
+	}
+	// Scan accepts 32 hex digits and doesn't check where the hyphens are;
+	// require the hyphenated form.
+	id = formatUUID(u)
+	if id != strings.ToLower(raw) {
+		return "", false
+	}
+	return id, true
+}
+
+// nonNil returns s, or an empty slice when s is nil, so required arrays
+// serialize as [] instead of null.
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }
 
 // formatUUID converts a pgtype.UUID to its standard hyphenated hex string.

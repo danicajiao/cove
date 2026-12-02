@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +73,9 @@ const (
 	cafeID    = "a0000000-0000-0000-0000-000000000001"
 	marketID  = "a0000000-0000-0000-0000-000000000002"
 	missingID = "00000000-0000-0000-0000-000000000000"
+	emptyID   = "b0000000-0000-0000-0000-000000000002"
+	hiddenOp  = "a0000000-0000-0000-0000-000000000003"
+	otherOp   = "a0000000-0000-0000-0000-000000000004"
 )
 
 func newTestStore() *fakeStore {
@@ -81,9 +86,11 @@ func newTestStore() *fakeStore {
 				ID: mangoID, Name: "Mango Tree Coffee", Slug: strPtr("mango-tree-coffee"),
 				Tier: "verified_business", TrustScore: 3, City: strPtr("Englewood"), State: strPtr("CO"),
 			},
-			otherID: {ID: otherID, Name: "Other", Slug: strPtr(OtherBusinessSlug), Tier: "individual_lister"},
+			emptyID: {ID: emptyID, Name: "Jarman and Co", Tier: "individual_lister"},
+			otherID: {ID: otherID, Name: "Other", Slug: strPtr("other"), Tier: "individual_lister"},
 		},
 		signals: map[string][]Signal{
+			otherID: {{Code: "should_not_show", Name: "Hidden", Weight: 1, Status: "verified"}},
 			mangoID: {{Code: "b_corp", Name: "B Corp Certified", Weight: 3, Status: "verified", VerifiedAt: &verified}},
 		},
 		places: map[string]PlaceRow{
@@ -91,8 +98,17 @@ func newTestStore() *fakeStore {
 				ID: cafeID, Name: "Mango Tree Englewood", Type: "cafe",
 				OperatorID: mangoID, OperatorName: "Mango Tree Coffee", OperatorTrustScore: 3,
 			},
+			// The store hides an inactive operator by returning no operator.
+			hiddenOp: {ID: hiddenOp, Name: "Closed Co Shop", Type: "shop"},
+			// Defense in depth: even if the store returned Other, the handler hides it.
+			otherOp: {
+				ID: otherOp, Name: "Unknown Stall", Type: "shop",
+				OperatorID: otherID, OperatorName: "Other", OperatorTrustScore: 1,
+			},
 		},
 		opPlaces: map[string][]BusinessPlace{
+			// Must never be read for Other: the handler 404s first.
+			otherID: {{ID: otherOp, Name: "Should not show", Type: "shop"}},
 			mangoID: {
 				{ID: cafeID, Name: "Mango Tree Englewood", Type: "cafe", Slug: "mango-tree-englewood"},
 				{ID: marketID, Name: "Mango Tree Littleton", Type: "cafe"},
@@ -226,5 +242,77 @@ func TestPlaceHandler_MissingIsNotFound(t *testing.T) {
 	rec := serve(t, newTestStore(), "/places/"+missingID)
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestBusinessHandler_EmptyListsAreArrays(t *testing.T) {
+	rec := serve(t, newTestStore(), "/businesses/"+emptyID)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"signals", "places"} {
+		if string(got[key]) != "[]" {
+			t.Errorf("%s = %s, want []", key, got[key])
+		}
+	}
+}
+
+func TestBusinessHandler_OtherIsNotFoundInAnyCase(t *testing.T) {
+	rec := serve(t, newTestStore(), "/businesses/"+strings.ToUpper(otherID))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want 404: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestHandlers_MalformedIDIsNotFound(t *testing.T) {
+	bad := []string{
+		"not-a-uuid",
+		"1234",
+		"f1000001c0ff00000000000000000000",     // 32 hex digits, no hyphens
+		"f1000001xc0ffx0000x0000x000000000000", // hyphens replaced
+		"' OR 1=1 --",
+	}
+	routes := map[string]string{
+		"/businesses/": "business not found",
+		"/producers/":  "business not found",
+		"/places/":     "place not found",
+	}
+	for prefix, msg := range routes {
+		for _, id := range bad {
+			store := newTestStore()
+			store.err = errors.New("store must not be called")
+			rec := serve(t, store, prefix+url.PathEscape(id))
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("%s%q: status = %d, want 404: %s", prefix, id, rec.Code, rec.Body)
+				continue
+			}
+			var body map[string]string
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] != msg {
+				t.Errorf("%s%q: body = %s, want error %q", prefix, id, rec.Body, msg)
+			}
+		}
+	}
+}
+
+func TestPlaceHandler_HiddenOperator(t *testing.T) {
+	for name, id := range map[string]string{"inactive operator": hiddenOp, "operated by Other": otherOp} {
+		rec := serve(t, newTestStore(), "/places/"+id)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200: %s", name, rec.Code, rec.Body)
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{"operated_by": "null", "signals": "[]", "items": "[]", "trust_score": "0"}
+		for key, v := range want {
+			if string(got[key]) != v {
+				t.Errorf("%s: %s = %s, want %s", name, key, got[key], v)
+			}
+		}
 	}
 }

@@ -80,7 +80,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Business not found, inactive, or the fallback business "Other"
+          description: Business not found or inactive, the fallback business "Other", or an ID that isn't a UUID
           content:
             application/json:
               schema:
@@ -121,7 +121,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Business not found, inactive, or the fallback business "Other"
+          description: Business not found or inactive, the fallback business "Other", or an ID that isn't a UUID
           content:
             application/json:
               schema:
@@ -162,7 +162,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Place not found or inactive
+          description: Place not found or inactive, or an ID that isn't a UUID
           content:
             application/json:
               schema:
@@ -342,7 +342,9 @@ components:
           enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
         trust_score:
           type: number
-          description: The operator's trust score. A place has no trust of its own.
+          description: |
+            The operator's trust score. A place has no trust of its own.
+            0 when `operated_by` is null.
         city:
           type: string
         state:
@@ -353,10 +355,15 @@ components:
           type: string
           format: uri
         operated_by:
-          $ref: "#/components/schemas/PlaceOperator"
+          description: |
+            The business that operates this place. Null when the operator has
+            no page (it is inactive, or it is the fallback business "Other").
+          oneOf:
+            - $ref: "#/components/schemas/PlaceOperator"
+            - type: "null"
         signals:
           type: array
-          description: The operator's signals.
+          description: The operator's signals. Empty when `operated_by` is null.
           items:
             $ref: "#/components/schemas/Signal"
         items:

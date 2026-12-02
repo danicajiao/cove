@@ -23,13 +23,28 @@ ALTER INDEX directory.producers_trust_score_idx RENAME TO businesses_trust_score
 ALTER INDEX directory.producers_is_active_idx   RENAME TO businesses_is_active_idx;
 
 -- ── The fallback business for unknown makers ───────────────────────────────
--- "Other" has no page (GET /businesses/{id} returns 404 for it) and stays out of
+-- "Other" has no page (GET /businesses/{id} returns 404 for it, and place pages
+-- never show it as an operator) and stays out of
 -- business listings and trust scoring. It must stay active: discovery hides
 -- items whose maker is inactive. Inserted before the operator backfill below so
 -- it keeps the slug "other" even if a place uses that slug.
+--
+-- Services identify Other by its fixed ID, so a different business already
+-- holding the slug "other" stops the migration instead of being skipped.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM directory.businesses
+        WHERE  slug = 'other' AND id <> 'f1000001-c0ff-0000-0000-000000000000'
+    ) THEN
+        RAISE EXCEPTION 'directory.businesses already has slug ''other'' on a business other than the fallback (f1000001-c0ff-0000-0000-000000000000); rename it, then rerun';
+    END IF;
+END
+$$;
+
 INSERT INTO directory.businesses (id, name, slug)
 VALUES ('f1000001-c0ff-0000-0000-000000000000', 'Other', 'other')
-ON CONFLICT (slug) DO NOTHING;
+ON CONFLICT (id) DO NOTHING;
 
 -- ── places.run_by_producer_id → operated_by ────────────────────────────────
 ALTER TABLE directory.places RENAME COLUMN run_by_producer_id TO operated_by;

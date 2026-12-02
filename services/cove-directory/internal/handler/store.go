@@ -23,6 +23,8 @@ type Store interface {
 	// BusinessPlaces returns the active places a business operates, by name.
 	BusinessPlaces(ctx context.Context, businessID string) ([]BusinessPlace, error)
 	// Place returns an active place by ID, with its operator's ID and name.
+	// The operator fields are empty when the operator is inactive or is the
+	// fallback business Other, since neither has a page.
 	Place(ctx context.Context, id string) (PlaceRow, error)
 	// PlaceItems returns the active items available at a place, by name.
 	PlaceItems(ctx context.Context, placeID string) ([]PlaceItemRow, error)
@@ -43,18 +45,19 @@ type BusinessRow struct {
 
 // PlaceRow is a row of directory.places joined to its operator.
 type PlaceRow struct {
-	ID           string
-	Name         string
-	Description  *string
-	Type         string
-	City         *string
-	State        *string
-	Address      *string
-	WebsiteURL   *string
+	ID          string
+	Name        string
+	Description *string
+	Type        string
+	City        *string
+	State       *string
+	Address     *string
+	WebsiteURL  *string
+	// OperatorID is "" when the operator is hidden (inactive, or Other).
 	OperatorID   string
 	OperatorName string
 	// OperatorTrustScore is the operator's materialized trust score, which is
-	// the place's trust score.
+	// the place's trust score. 0 when the operator is hidden.
 	OperatorTrustScore float64
 }
 
@@ -167,15 +170,18 @@ SELECT
     pl.city, pl.state, pl.address, pl.website_url,
     b.id, b.name, b.trust_score
 FROM directory.places pl
-JOIN directory.businesses b ON b.id = pl.operated_by
+LEFT JOIN directory.businesses b
+       ON b.id = pl.operated_by AND b.is_active AND b.id <> $2
 WHERE pl.id = $1 AND pl.is_active`
 
 	var p PlaceRow
 	var plID, opID pgtype.UUID
-	err := s.DB.QueryRow(ctx, q, id).Scan(
+	var opName *string
+	var opTrust *float64
+	err := s.DB.QueryRow(ctx, q, id, OtherBusinessID).Scan(
 		&plID, &p.Name, &p.Description, &p.Type,
 		&p.City, &p.State, &p.Address, &p.WebsiteURL,
-		&opID, &p.OperatorName, &p.OperatorTrustScore,
+		&opID, &opName, &opTrust,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PlaceRow{}, ErrNotFound
@@ -185,6 +191,12 @@ WHERE pl.id = $1 AND pl.is_active`
 	}
 	p.ID = formatUUID(plID)
 	p.OperatorID = formatUUID(opID)
+	if opName != nil {
+		p.OperatorName = *opName
+	}
+	if opTrust != nil {
+		p.OperatorTrustScore = *opTrust
+	}
 	return p, nil
 }
 
