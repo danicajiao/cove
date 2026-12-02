@@ -299,10 +299,10 @@ ALTER TABLE catalog.availability
     ADD COLUMN last_seen_at timestamptz,
     ADD COLUMN seen_count   integer NOT NULL DEFAULT 0;
 
--- cove-directory: one shared producer for items whose maker isn't known.
--- Identified by its slug; it has no page and stays out of producer listings
--- and trust scoring.
-INSERT INTO directory.producers (name, slug) VALUES ('Other', 'other');
+-- cove-directory: the shared maker for items whose maker isn't known,
+-- business 'Other' (slug 'other'), is added with the businesses rename
+-- (danicajiao/cove#460). It has no page and stays out of listings and
+-- trust scoring.
 
 -- cove-catalog, after brands are backfilled as producers and items with an
 -- unknown maker point at the row above:
