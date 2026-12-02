@@ -31,7 +31,7 @@ The kind decides what Item Details shows: the list of places, the price line, th
 
 Most of the schema already exists. The plan adds:
 - `items.kind`, `items.at_every_location` and `items.sold_at`;
-- a required `items.producer_id`, with community-started pages for brands and one shared Unknown maker;
+- a required `items.producer_id`, with community-started pages for brands and one shared Other producer for unknown makers;
 - per-place price, sightings and condition on `availability`;
 - visit lists in `profile`.
 
@@ -45,10 +45,24 @@ See [Schema changes](#schema-changes).
 |---|---|---|
 | **Producer** | `directory.producers` | Makes things: Thump, Onyx, a soda maker, an artist, a brand like DWR. Trust signals like B Corp attach here and show on everything it makes. The community can start a producer's page, and the producer claims it later. |
 | **Place** | `directory.places` | Somewhere you can go. A producer can run it (`run_by_producer_id`), or no producer does (a gallery, a consignment shop). |
-| **Item** | `catalog.items` | One thing a producer makes. Every item has one, even if it's the shared Unknown maker (see [Brands and unknown makers](#brands-and-unknown-makers)). It has one kind. |
+| **Item** | `catalog.items` | One thing a producer makes. Every item has one, even if it's the shared Other producer (see [Brands and unknown makers](#brands-and-unknown-makers)). It has one kind. |
 | **Availability** | `catalog.availability` | Links an item to a place that has it, with that place's price, whether it's new or secondhand, and when locals last saw it there. |
 
-A business that both makes and sells is two records: Thump the producer and Thump the café. That's what lets Thump open a second café, lets Onyx run eight, and fits places that make nothing (a gallery) and producers with no place (an artist). [Data Model](DATA_MODEL.md#producer-run-places) explains the same split with New Belgium.
+A business that both makes and sells is two records: Thump the producer and Thump the café. That's what lets Thump open a second café, lets Onyx run eight, and fits places that make nothing (a gallery) and producers with no place (an artist). [Data Model](DATA_MODEL.md#businesses-places-and-vendors) explains the same split with New Belgium, and how every place has one operating business.
+
+### Where an item is listed
+
+An item is listed in one of two places, and that decides where it shows:
+
+| Listing | Mapping | Example | Shows on |
+|---|---|---|---|
+| **Business-level** | One-to-many: listed once by the business, stocked at any of its locations | Mango Tree's Mafafas beans, at Englewood and Littleton. Garage Sale's own stickers, if it made some, at every location. | The business view ("From Mango Tree Coffee"), and each stocking place's "Available here" |
+| **Place-level** | One-to-one: exists only in one location's stock list | The Serena Lace Trim Cami, only at Garage Sale's Larimer Square store | Only that place's "Available here" |
+
+- **A business-level item is one the business makes** (`items.producer_id` is the business). Each location that stocks it gets an `availability` row, and a location can add any item its operator has listed. A house-made item is at every location by default ([House-made items and locations](#house-made-items-and-locations)).
+- **A place-level item belongs to the place's stock list.** It's made by someone else, or by Other, and has a single `availability` row. Secondhand and one-of-a-kind items are always place-level: the copy is in one store.
+- **Other businesses' items are place-level too.** Monarch is Onyx's business-level item, but Mango Tree carrying it is an entry in each Mango Tree location's stock list, not a listing on Mango Tree's business view.
+- **The business view lists only business-level items.** A business with none, like Garage Sale today, shows no item section, and its stock appears on each location's "Available here".
 
 ---
 
@@ -58,9 +72,9 @@ A business that both makes and sells is two records: Thump the producer and Thum
 |---|---|---|---|
 | **Examples** | Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's | Thump's cold brew, an Onyx latte, a Call Your Mother bagel | A painting, a one-off handmade chair |
 | **Where it can be** | The producer's own places and any place that carries it, new or secondhand | Only places its producer runs: every location by default, or only some | One place at a time, until it sells |
-| **Place list** | "Find it nearby", or "Also nearby" when opened from a place. Empty state asks people to add a place. | "Where to get it", or "All 5 Call Your Mother locations" with the nearest first. Hidden when there's only one place and you're on it. No "add a place" prompt. | None. "Where it is" shows the one place and when it was last seen. |
-| **Price line** | "List price", or "$24 at Thump" when opened from a place. With no list price, "From $450". | "$5 at Thump" | "$1,200 at Gallery 12", or "Sold" |
-| **Main button** | Find it nearby | Add the place to a visit list when there's one place, otherwise Find it nearby | Add the place to a visit list. Once sold: follow the artist. |
+| **Place list** | "Find it nearby", or "Available here" then "Also nearby" when opened from a place. Empty state asks people to add a place. | "Where to get it", or "All 5 Call Your Mother locations" with the nearest first. Opened from a place: "Available here", then "Other Call Your Mother locations" when there are others. No "add a place" prompt. | None. "Where it is" shows the one place and when it was last seen. |
+| **Price line** | "List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it. With no list price and several places, "From $450". | "$5 at Thump · Denver, CO" | "$1,200 at Gallery 12 · Denver, CO", or "Sold" |
+| **Main button** | Add to visit list | Add to visit list | Add to visit list. Once sold: follow the artist. |
 | **Community prompt** | "Bought this lately? Help others by confirming the details." For secondhand: "Seen one lately? Let others know where it is." | "Had this lately? Let others know it's still on the menu." | "Seen it lately? Let others know it's still there." |
 
 Goods have "Similar to this" below the place list. House-made and one-of-a-kind items show "More from" the producer instead, because the producer's other things are the better next step.
@@ -96,7 +110,7 @@ Edge cases:
 | Prints of that painting | The artist | Goods | The gallery and anywhere else that carries them |
 | A 1996 Toto Cube Lamp | DWR, a community-started page | Goods | Each shop with copies, its row marked secondhand |
 | A pair of 90s Levi's 501s | Levi's, a community-started page | Goods | Each shop with a pair, its row marked secondhand |
-| A hand-carved chair, maker unknown | Unknown maker | One of a kind | The shop that has it, until it sells |
+| A hand-carved chair, maker unknown | Other | One of a kind | The shop that has it, until it sells |
 
 Onyx is in Arizona. Its places illustrate how this works once Cove covers more than one city. In v1, every place is in the Denver metro area ([Geospatial gate](DATA_MODEL.md#geospatial-the-local-availability-gate)).
 
@@ -168,7 +182,7 @@ Availability gets three fields for this:
 
 A shop with three pairs in different sizes is still one row ("W30–W34, from $68"), which keeps the one-row-per-item-per-place key. These fields record what a listing or a local reported, not live stock: Cove doesn't track inventory or model SKUs ([what's not modeled](DATA_MODEL.md#what-is-deliberately-not-modeled)).
 
-**Secondhand sightings go stale faster.** Vintage stock turns over in days. A secondhand sighting older than about **2 weeks** shows "May have sold · last seen 3 weeks ago". A new-stock sighting waits about **4 weeks** before it shows as "Last seen here".
+**Secondhand sightings go stale faster.** Vintage stock turns over in days. A secondhand sighting older than about **2 weeks** shows "May have sold · last seen 3 weeks ago". A new-stock sighting waits about **4 weeks** before it shows as "Seen here".
 
 **Matching:** when someone adds the lamp at a second shop, "Add a place" should find the existing item, so the shop is added as a new row instead of creating a duplicate item.
 
@@ -179,7 +193,7 @@ A shop with three pairs in different sizes is still one row ("W30–W34, from $6
 Every item has a producer:
 
 - **Brands are producers.** DWR and Levi's get producer pages like any other maker. The community can start a page, and the business claims it later, using the provenance and claim fields planned in [Listings and ownership](DATA_MODEL.md#listings-and-ownership). Until a claim, Cove verifies any trust signals on the page, as it does for every listing.
-- **Unknown makers share one fallback producer, Unknown maker.** It has no page and stays out of producer listings and trust scoring. On Item Details the producer line shows "Maker unknown" as plain text.
+- **Unknown makers share one fallback producer, Other.** Whoever adds the item picks "Other" as the maker when the brand isn't known. It has no page and stays out of producer listings and trust scoring. Item cards and Item Details show "Other" as plain text, with no link.
 - **With no producer page**, "More at" the place replaces "More from" ("More at Loft 54"). Trust signals come from the place, and the top verification level is "Verified by" a place that has the item.
 
 Whether community-started pages cover individual makers is still open. Today an individual appears only as a name attached to a place until they opt in, because a producer can be one person working from home.
@@ -188,24 +202,64 @@ Whether community-started pages cover individual makers is still open. Today an 
 
 ## The place list on Item Details
 
-- **Every place shows, nearest first.** Places within 25 mi come first. Places farther away still show as cards, but below a "More than 25 mi away" divider, with dashed borders and their distance highlighted. The list shows up to 2 far places and ends in "See all" when there are more.
-- **Opened from a place:** the price line uses that place's price ("$24 at Thump"), the list becomes "Also nearby" or "Other Onyx locations" and leaves out the place you came from, and the main button saves that place.
-- **No list price** (common for secondhand): the price line starts from the cheapest place, "From $450".
-- **Sightings:** each card says how fresh its information is ("Seen here by 6 locals · 2 days ago"), using the stale windows above. Sightings depend on community contributions, which are planned for v3 ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)). Until then, cards show what the listing says.
+- **Which view opens:** an item opened from a place's view ("Available here" or "More at this location") is tied to that place. Opened from anywhere else (Home, Category, search, Favorites, a business view), it's the generic view, with "Find it nearby" listing every place that has it.
+- **Every place shows, nearest first.** Places within 25 mi come first. Places farther away still show as cards after them, with their distance chip in the accent colour. There's no divider: place lists scroll sideways, where a divider would only peek in at the edge. The list shows up to 2 far places and ends in "See all" when there are more.
+- **Opened from a place:** the screen keeps the place you came from in view.
+  - The price line uses that place's price and names it ("$18 at Mango Tree Coffee · Englewood, CO").
+  - "Available here" comes first, right after the reviews, and always shows just that place's card, with no Map link.
+  - "More at this location" follows, replacing "More from" (or "More at"), and lists the place's other items.
+  - The place list comes after those items, since the person already chose a place. It leaves that place out and becomes "Also nearby", or "Other Mango Tree Coffee locations" when the operator runs others. It's hidden when that place is the only one, as for a secondhand item.
+  - "Add to visit list" saves that place.
+- **Naming a place in the price line:** the place's name, then its city, as on its card: "$39 at Garage Sale Vintage · Denver, CO".
+- **Only one place has it** (common for secondhand): the price line names that place wherever the item is opened from, never "From". From anywhere else, "Find it nearby" shows its one card. Opened from that place, the card moves to "Available here" and "Find it nearby" is hidden.
+- **No list price and several places:** the price line starts from the cheapest place, "From $450".
+- **Availability line:** each card says who confirmed the item is there and how long ago ("Recently seen here · 2d ago"). See [Who confirms availability](#who-confirms-availability).
 - **Distances come from the area being browsed.** Onboarding asks for location services, and by default distances and ranking use where the person is. Someone can browse another area instead, like New York while planning a trip, and distances follow that area. Items, places and producers don't show a "Local" tag: being local is expressed through distance and ranking, not a badge.
 
-In v1 all places are in the Denver metro area, so the far divider mostly matters for places at its edges, like Boulder or Castle Rock. It matters more once Cove covers several cities, which is also when browsing another city becomes useful.
+In v1 all places are in the Denver metro area, so far places mostly matter for places at its edges, like Boulder or Castle Rock. It matters more once Cove covers several cities, which is also when browsing another city becomes useful.
+
+### Who confirms availability
+
+An item's verification and its availability are separate. When a producer claims its page and verifies an item, it vouches for the item's details: name, price, description and signals. It doesn't vouch for what's on a stockist's shelf today. That's the availability line's job, on each place card, so a verified item can still show "Recently seen here" at a stockist.
+
+The line is fixed per status, and the time always follows:
+
+| Status | Line | Who confirmed it |
+|---|---|---|
+| Business verified | "Verified by owner · 1d ago" | The place's operator. "Owner" always means the business that runs the place, not the item's maker. They're the same business only at the maker's own places. |
+| Recent | "Recently seen here · 2d ago" | People who visited, within the stale window: about 4 weeks for new stock, 2 for secondhand |
+| Stale | "Seen here · 5w ago" | People who visited, but outside the stale window, or only one person |
+
+The place's operator outranks a sighting, because they know what they stock. A card shows the strongest current source, and the time of that source.
+
+**Makers don't list their stockists.** Onyx can't add Mango Tree as a place that carries Monarch: only Mango Tree's operator or people who visited can say an item is at Mango Tree. A maker's wholesale list says who ordered, not what's on the shelf, and none of the three lines would describe it honestly. This can be revisited if makers ask for it.
+
+**In v1 there are no sightings.** Community contributions are planned for v3 ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)), so until then only "Verified by owner" can appear. A place Cove added that its operator hasn't claimed shows no availability line. "Recently seen here" and "Seen here" appear once sightings ship.
 
 ---
 
 ## Visit lists
 
-The main button on Item Details saves a place to a visit list. People can make as many lists as they want, like one for a trip to San Francisco.
+Visit lists hold places people want to go. People can make as many lists as they want, like one for a trip to San Francisco.
 
 - Everyone starts with one list, **Want to visit**.
-- With one list, the button saves straight to it. With more, it opens a picker. A list can have a city, and the list for the place's city is suggested first, so a San Francisco bakery suggests the San Francisco trip.
-- Saving from Item Details remembers the item, so the list says why: "Sunset Bakery · for the Country Sourdough".
-- Visit lists hold places you want to go. Favorites (`profile.favorites`) stay for items, and following a producer or place (`profile.follows`) keeps you up to date with it.
+- **The bookmark always saves to Want to visit.** It's on place views and place cards, and it never opens a picker, so saving a place is one tap. Tapping it again removes the place.
+- **"Add to visit list" picks the list.** It opens a picker of the person's lists and "+ New list". A list can have a city, and the list for the place's city is suggested first, so a San Francisco bakery suggests the San Francisco trip. A place can be in several lists.
+- **Saving from Item Details remembers the item.** In the list, the place's card shows each item saved with it as a row inside the card (photo, name, maker, price), so the list says why. Saving the same place from another item adds that item under it. Places saved with the bookmark or from the place view have no rows.
+- Favorites (`profile.favorites`) stay for items, and following a producer or place (`profile.follows`) keeps you up to date with it.
+
+### Buttons on each view
+
+| View | Top right | Bottom bar |
+|---|---|---|
+| Business | Share | None |
+| Place | Share | Bookmark, then "Add to visit list" |
+| Item | Share | Favorite, then "Add to visit list" |
+
+- Both bottom buttons are 44 pt tall, and "Add to visit list" fills the rest of the bar.
+- On Item Details, "Add to visit list" saves the place you opened the item from, or the item's only place. When several places have the item and you didn't open it from one, it first asks which place, then shows the lists.
+- **The place picker** is a sheet titled "Which location?" listing every place that has the item, nearest first, as the same compact cards as "Find it nearby". Its header has a "Map" link that switches the sheet to a map of those places; tapping a pin picks that place. Picking a place opens the list picker.
+- Directions are on the place's address under "More details": tapping the address opens directions in Maps, so the bottom bar has no directions button.
 
 Lists work for any city, not only where someone is: browsing New York to plan a trip shows distances from New York, and the places save to the New York list.
 
@@ -245,10 +299,10 @@ ALTER TABLE catalog.availability
     ADD COLUMN last_seen_at timestamptz,
     ADD COLUMN seen_count   integer NOT NULL DEFAULT 0;
 
--- cove-directory: one shared producer for items whose maker isn't known.
--- Identified by its slug; it has no page and stays out of producer listings
--- and trust scoring.
-INSERT INTO directory.producers (name, slug) VALUES ('Unknown maker', 'unknown-maker');
+-- cove-directory: the shared maker for items whose maker isn't known,
+-- business 'Other' (slug 'other'), is added with the businesses rename
+-- (danicajiao/cove#460). It has no page and stays out of listings and
+-- trust scoring.
 
 -- cove-catalog, after brands are backfilled as producers and items with an
 -- unknown maker point at the row above:
@@ -268,9 +322,18 @@ CREATE INDEX ON profile.visit_lists (user_id);
 CREATE TABLE profile.visit_list_places (
     list_id  uuid        NOT NULL REFERENCES profile.visit_lists(id) ON DELETE CASCADE,
     place_id uuid        NOT NULL REFERENCES directory.places(id)    ON DELETE CASCADE,
-    item_id  uuid        REFERENCES catalog.items(id)                ON DELETE SET NULL,  -- the item it was saved from
     added_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (list_id, place_id)
+);
+
+-- The items a place was saved from, shown as rows inside its card in the list.
+CREATE TABLE profile.visit_list_items (
+    list_id  uuid        NOT NULL,
+    place_id uuid        NOT NULL,
+    item_id  uuid        NOT NULL REFERENCES catalog.items(id) ON DELETE CASCADE,
+    added_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (list_id, place_id, item_id),
+    FOREIGN KEY (list_id, place_id) REFERENCES profile.visit_list_places (list_id, place_id) ON DELETE CASCADE
 );
 ```
 
@@ -287,12 +350,14 @@ Rules that a column can't express:
 | Status | Topic | Notes |
 |---|---|---|
 | **Decided** | Every location by default | Every house item is at every place its producer runs unless it's turned off at one. "Only some" covers a location's own specials. |
-| **Decided** | Far places still show | Item Details lists every place that has it; places more than 25 mi away sit below a divider with their distance. Still open: the exact cutoff, and whether people can set it themselves. |
+| **Decided** | Far places still show | Item Details lists every place that has it; places more than 25 mi away come last, with their distance chip in the accent colour. Still open: the exact cutoff, and whether people can set it themselves. |
 | **Decided** | Visit lists live in `cove-user`, as many as you want | See [Visit lists](#visit-lists). |
 | **Decided** | Vintage isn't one of a kind | Secondhand copies of a design are Goods, with the condition on each shop's row. Still open: the exact stale window, and when an era deserves its own item. |
 | **Decided** | Location-based, with no Local tag | Onboarding asks for location services. Distances and ranking use the area being browsed, which is where the person is by default, so trip planning works. No Local tag on items, places or producers. See [The place list on Item Details](#the-place-list-on-item-details). |
-| **Decided** | Every item has a producer | Brands get community-started producer pages that the business can claim; unknown makers share one Unknown maker with no page, and "More at" the place replaces "More from". See [Brands and unknown makers](#brands-and-unknown-makers). |
+| **Decided** | Every item has a producer | Brands get community-started producer pages that the business can claim; unknown makers share one Other producer with no page, and "More at" the place replaces "More from". See [Brands and unknown makers](#brands-and-unknown-makers). |
 | **Open** | Community pages for individual makers | Today an individual appears only as a name until they opt in. Decide whether the community can start a page for one. |
 | **Open** | Browsing another area | How someone picks the area they're browsing, and whether a visit list's city sets it automatically. |
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
+| **Decided** | Which place an item's "Add to visit list" saves | The place it was opened from, or the only place. With several, a place picker (nearest first, with a Map link) comes before the list picker. Items open the generic view from everywhere except a place's view. See [Buttons on each view](#buttons-on-each-view). |
+| **Decided** | Who confirms availability | Only the place's operator ("Verified by owner") or people who visited ("Recently seen here", "Seen here"). The operator outranks a sighting. An item's verification covers its details, not where it is, and makers don't list their stockists. See [Who confirms availability](#who-confirms-availability). |

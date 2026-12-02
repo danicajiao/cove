@@ -231,9 +231,6 @@ select {
 .pc .av { font-size: 12px; color: var(--ok); }
 .pc .av.stale { color: var(--muted); }
 .far { font-size: 12px; color: var(--muted); padding: 2px 2px 0; }
-.far-h { display: flex; align-items: center; gap: 8px; margin-top: 4px; font: 700 10px/1 var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.far-h::after { content: ""; flex: 1; border-top: 1px dashed var(--edge); }
-.pc.farc { border-style: dashed; background: none; }
 .pc .meta b { color: var(--accent-ink); }
 .empty { border: 1px dashed var(--edge); border-radius: 12px; padding: 12px; font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
 .empty b { color: var(--accent-ink); font-size: 13px; }
@@ -398,7 +395,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       <div class="ent">
         <span class="tag">catalog.items</span>
         <h3>Item</h3>
-        <p>One thing a producer makes. Every item has one, even if it's the shared Unknown maker. It has one kind: <span class="kind k-goods">Goods</span> <span class="kind k-house">House-made</span> <span class="kind k-original">One of a kind</span></p>
+        <p>One thing a producer makes. Every item has one, even if it's the shared Other producer. It has one kind: <span class="kind k-goods">Goods</span> <span class="kind k-house">House-made</span> <span class="kind k-original">One of a kind</span></p>
       </div>
       <div class="ent link">
         <span class="tag">catalog.availability</span>
@@ -520,18 +517,18 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td><span class="kind k-goods">Goods</span><br><em>default</em></td>
             <td>Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's</td>
             <td>Any place: the producer's own places and any place that carries it, new or secondhand</td>
-            <td>"Find it nearby", or "Also nearby" from a place. Places more than 25 mi away still show, under a divider with their distance. Empty state asks people to add a place.</td>
-            <td>"List price", or "$24 at Thump" when opened from a place</td>
-            <td>Find it nearby</td>
+            <td>"Find it nearby", or "Available here" then "Also nearby" from a place. Places more than 25 mi away still show last, with their distance highlighted. Empty state asks people to add a place.</td>
+            <td>"List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it</td>
+            <td>Add to visit list</td>
             <td>Bought this lately? Help others by confirming the details.</td>
           </tr>
           <tr>
             <td><span class="kind k-house">House-made</span></td>
             <td>Thump's cold brew, an Onyx latte, a Call Your Mother bagel</td>
             <td>Only places its producer runs. Every location by default, new ones included, or only some locations.</td>
-            <td>"Where to get it" lists the producer's places, or sums them up ("All 5 Call Your Mother locations") with the nearest first. Hidden when there's only one and you're on it. No "add a place" prompt.</td>
-            <td>"$5 at Thump"</td>
-            <td>Add Thump to visit list (one place), or Find it nearby (several)</td>
+            <td>"Where to get it" lists the producer's places, or sums them up ("All 5 Call Your Mother locations") with the nearest first. From a place, "Available here" shows it and the list shows only the others. No "add a place" prompt.</td>
+            <td>"$5 at Thump · Denver, CO"</td>
+            <td>Add to visit list</td>
             <td>Had this lately? Let others know it's still on the menu.</td>
           </tr>
           <tr>
@@ -539,8 +536,8 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
             <td>A painting, a one-off handmade chair</td>
             <td>One place at a time, until it sells</td>
             <td>None. "Where it is" shows the one place and when it was last seen.</td>
-            <td>"$1,200 at Gallery 12", or "Sold"</td>
-            <td>Add Gallery 12 to visit list. Once sold: Follow the artist.</td>
+            <td>"$1,200 at Gallery 12 · Denver, CO", or "Sold"</td>
+            <td>Add to visit list. Once sold: Follow the artist.</td>
             <td>Seen it lately? Let others know it's still there.</td>
           </tr>
         </tbody>
@@ -601,7 +598,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         <span class="status add">To add</span>
         <dl>
           <div><dt>catalog.items.kind<br>goods | house_made | original</dt><dd>Defaults to goods. Drives the nearby section, price line, button and community prompt.</dd></div>
-          <div><dt>catalog.items.producer_id becomes required</dt><dd>Every item has a producer. Brands get producer pages the community can start, and the <code>brand</code> column folds into them. Items with an unknown maker point at one shared Unknown maker row, which has no page and stays out of producer listings and trust scoring.</dd></div>
+          <div><dt>catalog.items.producer_id becomes required</dt><dd>Every item has a producer. Brands get producer pages the community can start, and the <code>brand</code> column folds into them. Items with an unknown maker point at one shared Other row, which has no page and stays out of producer listings and trust scoring.</dd></div>
           <div><dt>catalog.items.at_every_location</dt><dd>For house-made items; defaults to true. True means the item counts as available at every place its producer runs, worked out when read, so a new location needs no copying. False means it's only where an availability row lists it.</dd></div>
           <div><dt>catalog.availability.price_cents</dt><dd>Per-place price ("$24 at Thump"). <code>items.price_cents</code> stays as the list price.</dd></div>
           <div><dt>catalog.availability.last_seen_at, seen_count</dt><dd>Backs "Seen here by 6 locals · 2 days ago" and the freshness sort.</dd></div>
@@ -618,15 +615,16 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     <div class="section-head">
       <p class="eyebrow">Saving places</p>
       <h2 id="lists-h">Visit lists</h2>
-      <p class="muted" style="max-width:66ch">The main button on Item Details saves a place to a visit list. People can make as many lists as they want, like one for a trip to San Francisco.</p>
+      <p class="muted" style="max-width:66ch">Visit lists hold places people want to go. People can make as many lists as they want, like one for a trip to San Francisco.</p>
     </div>
     <div class="lists">
       <div class="lists-text">
         <h3>How it works</h3>
         <ul class="plain">
           <li>Everyone starts with one list, <b>Want to visit</b>.</li>
-          <li>With one list, the button saves straight to it. With more, it opens a picker. A list can have a city, and the list for the place's city goes first, so a San Francisco bakery suggests the San Francisco trip.</li>
-          <li>Saving from Item Details remembers the item, so the list says why: "Sunset Bakery · for the Country Sourdough".</li>
+          <li>The bookmark on place views and place cards always saves to Want to visit, with no picker. Tapping it again removes the place.</li>
+          <li>"Add to visit list" opens a picker of the person's lists. A list can have a city, and the list for the place's city goes first, so a San Francisco bakery suggests the San Francisco trip. A place can be in several lists.</li>
+          <li>Saving from Item Details remembers the item: in the list, the place's card shows each item saved with it as a row inside the card, so the list says why.</li>
           <li>Visit lists hold places you want to go. Favorites stay for items, and following a producer or place keeps you up to date with it.</li>
         </ul>
         <h3>In cove-user</h3>
@@ -663,7 +661,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       </li>
       <li>
         <div class="hd"><span class="st decided">Decided</span><strong>Far places still show</strong></div>
-        <p>Item Details lists every place that has it. Places more than 25 mi away sit under a divider with their distance, and long lists end in "See all". Still open: the exact cutoff, and whether people can set it themselves.</p>
+        <p>Item Details lists every place that has it. Places more than 25 mi away come last with their distance highlighted, and long lists end in "See all". Still open: the exact cutoff, and whether people can set it themselves.</p>
       </li>
       <li>
         <div class="hd"><span class="st decided">Decided</span><strong>Visit lists live in cove-user, as many as you want</strong></div>
@@ -681,7 +679,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         <div class="hd"><span class="st decided">Decided</span><strong>Every item has a producer</strong></div>
         <ul>
           <li><b>Brands are producers.</b> The community can start a producer's page, like DWR's for the Toto lamp, and the business claims it later. Try the lamp in the explorer.</li>
-          <li><b>Unknown makers</b> share one fallback producer, Unknown maker, which has no page. Item Details shows "Maker unknown" as plain text. Try the hand-carved chair.</li>
+          <li><b>Unknown makers</b> share one fallback producer, Other, which has no page. Item Details shows "Other" as plain text. Try the hand-carved chair.</li>
           <li><b>With no producer page</b>, "More at" the place replaces "More from".</li>
         </ul>
         <p>Still open: whether community pages cover individual makers, who today appear only as a name until they opt in.</p>
@@ -710,7 +708,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     // A brand's page the community started; DWR can claim it later.
     dwr:    { name: "DWR", short: "DWR", base: "Community page · unclaimed", signals: [], community: true },
     // One shared fallback for items whose maker isn't known. It has no page.
-    unknown: { name: "Unknown maker", short: "Unknown maker", base: "Shared fallback · no page", signals: [], placeholder: true }
+    unknown: { name: "Other", short: "Other", base: "Shared fallback · no page", signals: [], placeholder: true }
   };
   const CITY = { denver: "Denver", phoenix: "Phoenix" };
   const PLACES = {
@@ -896,13 +894,13 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     else if (stale) av = used ? `May have sold · last seen ${ago}` : `Last seen here ${ago}`;
     else av = `Seen here by ${n} local${n > 1 ? "s" : ""} · ${ago}`;
     const cond = used ? `<span class="cond">Secondhand${r.qty ? ` · ${r.qty} available` : ""}${r.note ? " · " + esc(r.note) : ""}</span>` : "";
-    return `<div class="pc${isFar ? " farc" : ""}"><div class="t"><span class="nm">${esc(pl.name)} <span class="m-cat">${esc(pl.sub)}</span></span>` +
+    return `<div class="pc"><div class="t"><span class="nm">${esc(pl.name)} <span class="m-cat">${esc(pl.sub)}</span></span>` +
       `<span class="own">${own ? "Their own place" : "Carries it"}</span></div>` +
       `<span class="meta">${pl.type} · ${isFar ? `<b>${miles(mi)} away</b>` : miles(mi)} · ${money(r.price)}${r.qty > 1 ? " each" : ""}</span>` + cond +
       `<span class="av ${stale || isSold(it) ? "stale" : ""}">${av}</span></div>`;
   }
 
-  // Far places still show as cards, nearest first, under a divider.
+  // Far places still show as cards after the near ones, with their distance highlighted. No divider.
   // The list shows every near place and up to 2 far ones; "See all" covers the rest,
   // including a chain's locations that aren't drawn in the graph.
   const FAR_SHOWN = 2;
@@ -912,7 +910,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     const total = near.length + far.length + extra;
     const shown = near.length + Math.min(far.length, FAR_SHOWN);
     return near.map((r) => placeCard(it, r)).join("") +
-      (far.length ? `<p class="far-h">More than ${RADIUS} mi away</p>` + farSorted.slice(0, FAR_SHOWN).map((r) => placeCard(it, r, true)).join("") : "") +
+      (far.length ? farSorted.slice(0, FAR_SHOWN).map((r) => placeCard(it, r, true)).join("") : "") +
       (total > shown ? `<span class="see-all">See all ${total} ${esc(label)} →</span>` : "");
   }
   const PLACES_MI = (id) => PLACE_MI[state.city][id];
@@ -939,7 +937,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     const sigs = prod.signals.slice();
     if (prod.signals.length) why.push(`${prod.signals.join(", ")} comes from the producer, so it shows on everything ${prod.short} makes.`);
     if (prod.community) why.push(`${prod.short}'s page was started by the community and hasn't been claimed. ${prod.short} can claim it later.`);
-    if (prod.placeholder) why.push(`The maker isn't known, so the item uses the shared Unknown maker: "Maker unknown" as plain text, with no page to link to.`);
+    if (prod.placeholder) why.push(`The maker isn't known, so the item uses the shared Other producer: "Other" as plain text, with no page to link to.`);
     why.push(`Distances are from the area you're browsing (${CITY[state.city]}). Switch it to plan a trip somewhere else.`);
 
     // Price line
@@ -947,12 +945,17 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     if (sold) { price = "Sold"; priceNote = `was ${money(it.price)} at ${PLACES[rows[0].place].short}`; why.push("Sold: the item stays viewable but nothing is for sale."); }
     else if (ctxRow) {
       price = money(ctxRow.price);
-      priceNote = `at ${ctxPlace.short}` + (ctxRow.cond === "secondhand" ? (ctxRow.qty > 1 ? " · each, secondhand" : " · secondhand") : "");
+      priceNote = `at ${ctxPlace.short}` + (ctxRow.qty > 1 ? " · each" : "");
       why.push(`Opened from ${ctxPlace.short}, so the price is that place's price.`);
+    }
+    else if (it.kind === "goods" && it.list == null && rows.length === 1) {
+      price = money(rows[0].price);
+      priceNote = `at ${PLACES[rows[0].place].short}`;
+      why.push("Only one place has it, so the price line names that place instead of saying \"From\".");
     }
     else if (it.kind === "goods" && it.list == null) {
       price = (rows.length > 1 ? "From " : "") + money(Math.min(...rows.map((r) => r.price)));
-      priceNote = used ? "Secondhand · no list price" : "No list price";
+      priceNote = "No list price";
       why.push("There's no list price, so the price line starts from the cheapest place.");
     }
     else if (it.kind === "goods") { price = money(it.list); priceNote = "List price"; }
@@ -961,12 +964,16 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       priceNote = runsCount(it.producer) === 1 ? `at ${PLACES[rows[0].place].short}` : `at ${prod.short} (${runsCount(it.producer)} locations)`;
     } else { price = money(rows[0].price); priceNote = `at ${PLACES[rows[0].place].short}`; }
 
-    // Nearby section
+    // Nearby section. Opened from a place, "Available here" shows just that place first.
+    const here = ctxRow ? `<div class="m-sec"><h4>Available here</h4>${placeCard(it, ctxRow)}</div>` : "";
     let nearby = "";
+    if (ctxRow) why.push(`Opened from ${PLACES[state.ctx].short}, so "Available here" shows just that place, before any other places.`);
     const others = rows.filter((r) => r.place !== state.ctx);
     const near = others.filter((r) => PLACES_MI(r.place) <= RADIUS).sort((a, b) => PLACES_MI(a.place) - PLACES_MI(b.place));
     const far = others.filter((r) => PLACES_MI(r.place) > RADIUS);
-    if (it.kind === "goods") {
+    if (it.kind === "goods" && ctxRow && !others.length) {
+      why.push("No other place has it, so there's no \"Also nearby\" section.");
+    } else if (it.kind === "goods") {
       const title = ctxRow ? "Also nearby" : "Find it nearby";
       let body = placeList(it, near, far, "places");
       if (!near.length && !far.length) {
@@ -974,20 +981,20 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         why.push("No other places carry it yet, so the section asks people to add one.");
       } else if (!near.length) {
         body = `<div class="empty"><span>Nothing within ${RADIUS} mi yet.</span><b>Add a place</b></div>` + placeList(it, near, far, "places");
-        why.push(`Nothing carries it within ${RADIUS} mi of you. Farther places still show, under a divider with their distance.`);
-      } else if (far.length) why.push(`Places more than ${RADIUS} mi away still show, under a divider with their distance.`);
+        why.push(`Nothing carries it within ${RADIUS} mi of you. Farther places still show, with their distance highlighted.`);
+      } else if (far.length) why.push(`Places more than ${RADIUS} mi away still show last, with their distance highlighted.`);
       if (rows.some((r) => r.cond === "secondhand" && agoDays(r.seen[1]) > STALE_DAYS.secondhand && r.place !== state.ctx)) {
         why.push(`Secondhand stock moves fast, so a sighting older than ${STALE_DAYS.secondhand / 7} weeks is marked "May have sold". New stock waits ${STALE_DAYS.new / 7} weeks.`);
       }
-      nearby = `<div class="m-sec"><h4>${title}<small>Map →</small></h4>${body}</div>`;
+      nearby += `<div class="m-sec"><h4>${title}<small>Map →</small></h4>${body}</div>`;
     } else if (it.kind === "house") {
       if (!others.length && !prod.extra) {
         why.push(ctxRow ? `${prod.short} runs only this place, so there's no "where to get it" section.` : "");
         if (!ctxRow) nearby = `<div class="m-sec"><h4>Where to get it</h4>${rows.map((r) => placeCard(it, r)).join("")}</div>`;
       } else {
         const title = ctxRow ? `Other ${prod.short} locations` : "Where to get it";
-        nearby = `<div class="m-sec"><h4>${title}</h4>${placeList(it, near, far, prod.short + " locations")}</div>`;
-        if (far.length) why.push(`Locations more than ${RADIUS} mi away still show, under a divider with their distance.`);
+        nearby += `<div class="m-sec"><h4>${title}</h4>${placeList(it, near, far, prod.short + " locations")}</div>`;
+        if (far.length) why.push(`Locations more than ${RADIUS} mi away still show last, with their distance highlighted.`);
         if (state.second && it.producer === "thump") why.push("The Highlands café was added and the cold brew followed it automatically.");
       }
     } else {
@@ -1022,16 +1029,17 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     else if (it.kind === "house" && rows.length === 1) why.push(`Only one place has it, so the button saves that place instead of searching.`);
 
     const sigHtml = sigs.map((s) => `<span>${esc(s)}</span>`).join("");
+    const moreHtml = `<div class="m-sec"><h4>${esc(more)}</h4><div class="tiles"><div></div><div></div><div></div></div></div>`;
     $("mock").innerHTML =
       `<div class="hero-img ${K.cls}">${esc(K.label + (used ? " · secondhand" : ""))}</div>` +
       `<div class="scr">` +
         `<div><div class="m-name">${esc(it.name)}</div>` +
-        (prod.placeholder ? `<div class="m-prod plain">Maker unknown</div>` : `<div class="m-prod">${esc(prod.name)} ›</div>`) +
+        (prod.placeholder ? `<div class="m-prod plain">Other</div>` : `<div class="m-prod">${esc(prod.name)} ›</div>`) +
         `<div class="m-cat">${esc(it.cat)}</div>` +
         (sigHtml ? `<div class="m-sig">${sigHtml}</div>` : "") + `</div>` +
         `<div class="m-price"><b class="${sold ? "sold" : ""}">${price}</b><span>${esc(priceNote)}</span></div>` +
-        nearby +
-        `<div class="m-sec"><h4>${esc(more)}</h4><div class="tiles"><div></div><div></div><div></div></div></div>` +
+        here +
+        (ctxRow ? moreHtml + nearby : nearby + moreHtml) + // from a place, other places come after its items
         (prompt ? `<div class="verif"><span class="h">Verification · if still Community added</span><span class="p">${prompt}</span><b>Confirm details</b></div>` : "") +
       `</div>` +
       `<div class="m-btn">${esc(btn)}</div>`;
