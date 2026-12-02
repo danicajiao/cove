@@ -216,6 +216,7 @@ Every business, place and item page shows one of three levels, in its header bad
 **Community added becomes Community verified at 3 confirmations within 6 months, with no unresolved flags.**
 
 - **A confirmation** is someone answering "Is this still right?" with yes, through "Confirm details" on the page. Visit-backed actions also count: a check-in or a photo taken there.
+- **Only signed-in people can confirm.** Guests are asked to sign in first.
 - **Only independent confirmations count.** Not from whoever added the page, not from the business's own members, and not from accounts under 7 days old. A person counts once per page.
 - **The bar is low on purpose.** Most local pages will never collect dozens of confirmations. The detail line shows the count ("Confirmed by 23 people · 2 days ago"), so busy places still read as stronger. Below the bar it shows progress instead ("Added by a Cove member · Confirmed by 2 people").
 - **It can fall back.** With no confirmation for 6 months, or after an upheld report that the place closed or a fact is wrong, the page returns to Community added. Verified means true now, not true once.
