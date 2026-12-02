@@ -98,8 +98,8 @@ The rule is not "local only." It is **require a local point of availability, the
 |---|---|---|
 | business **operates** place | Exactly one operator per place; a business runs any number of places | Mango Tree Coffee operates its Englewood and Littleton cafés |
 | business **sells at** place | Many-to-many, with an optional schedule and booth note | Mango Tree Coffee sells at South Pearl Street Market on Sundays |
-| business **makes** item | One maker per item | Mango Tree Coffee makes its Huila beans |
-| item **is available at** place | Many-to-many (`availability`) | Huila beans are available at South Pearl Street Market |
+| business **makes** item | One maker per item | Mango Tree Coffee makes its Mafafas beans |
+| item **is available at** place | Many-to-many (`availability`) | Mafafas beans are available at South Pearl Street Market |
 
 - **Operating and selling are different.** The operator owns the place's page and its signals. A vendor or supplier sells at the place without running it. A café that stocks Onyx beans and a market vendor are both "sells at"; only the market company or the café owner "operates".
 - **Signals live on businesses and items, never on places.** A place shows its operator's signals, no more and no fewer: every Mango Tree location shows Mango Tree's signals, and adding one to the business adds it to all of its places. An item at a place shows its maker's signals, the place operator's signals and its own.
@@ -110,15 +110,15 @@ The rule is not "local only." It is **require a local point of availability, the
 A farmers market is a place of type `market`, run by the business that organizes it. Its vendors are businesses that sell there.
 
 ```
-Business: Jarman and Co Events            ← operates the market, makes no items
+Business: Jarman and Co                   ← operates the market, makes no items
   └─ signal: Colorado-grown               ← the market's own sourcing rule
 
 Place: South Pearl Street Market (type: market, Sundays May–Nov)
-  ├─ operated by Jarman and Co Events
+  ├─ operated by Jarman and Co
   ├─ vendor: Mango Tree Coffee            ← sells at, also runs its own cafés
-  │    └─ items here: Huila beans, Cold brew      (a subset of its catalog)
+  │    └─ items here: Mafafas beans, Cold Brew    (a subset of its catalog)
   └─ vendor: Bonfire Burritos             ← sells at, also runs its own restaurants
-       └─ items here: Breakfast burrito
+       └─ items here: Chupacabra Burrito
 ```
 
 - **The market lists its vendors from the "sells at" link,** so a vendor appears as soon as it joins, before any of its items are listed. Makers whose items are available at the place but who have no "sells at" link are listed after them.
