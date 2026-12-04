@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cove architecture map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference, calm and exact, like a transit operator's network map
+   IDEA an Argo-style application tree: client, gateway routes, services and endpoints, tables, read left to right
+   PICTURE the live graph itself; hover traces a request's path, click opens the details drawer
+   COLOUR white ground, ink #14161a, deep teal lead, one hue per service for edges and dots
+   TYPE Libre Caslon Text for the title, Inter for everything else, system mono for paths
+   LAYOUT title and counts across the top, controls row, the full-width graph (scrolls sideways under 1180px), drawer on the right or a bottom sheet on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e7ecec);--mute:light-dark(#5d6670,#9aa6aa);--rule:light-dark(#dfe3e6,#24302f);--card:light-dark(#f6f7f8,#121c1e);--lead:light-dark(#0b5d63,#5cc2c9);
+--dir:light-dark(#0b5d63,#5cc2c9);--cat:light-dark(#a0520e,#f0a35e);--usr:light-dark(#5a3d96,#b49cf0);--med:light-dark(#a33232,#f08a8a);--gw:light-dark(#14161a,#e7ecec);--obj:light-dark(#4d5a63,#a9b6bd)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+.band{padding:clamp(24px,3.5vw,48px) max(4vw,16px) 0}
+h1{font:700 clamp(32px,4.4vw,48px)/1.05 "Libre Caslon Text",Georgia,serif;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+.lede{max-width:70ch;font-size:17px;margin:0 0 10px}
+.note{color:var(--mute);font-size:13px;max-width:96ch;margin:0}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;margin:18px 0 0;padding:0;list-style:none}
+.stats b{font-size:22px;font-weight:600;margin-right:6px;font-variant-numeric:tabular-nums}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:18px max(4vw,16px);border-bottom:1px solid var(--rule);position:sticky;top:0;background:var(--bg);z-index:5}
+.bar input[type=search]{font:inherit;font-size:16px;height:40px;width:min(320px,100%);padding:0 12px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:var(--ink)}
+.bar input[type=search]:focus-visible,button:focus-visible,.node:focus-visible{outline:2px solid var(--lead);outline-offset:2px}
+.bar label{display:flex;align-items:center;gap:6px;min-height:40px;cursor:pointer;white-space:nowrap}
+.bar input[type=checkbox]{width:18px;height:18px;accent-color:var(--lead)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--mute);font-size:13px;margin-left:auto}
+.legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.legend svg{width:30px;height:8px}
+.scroll{overflow-x:auto}
+#graph{position:relative;display:grid;grid-template-columns:140px 210px 330px 300px;column-gap:80px;align-items:start;padding:28px max(4vw,16px) 40px;width:max-content;min-width:100%}
+#edges{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.col{display:grid;gap:14px;position:relative;z-index:1}
+.colhead{font-size:13px;color:var(--mute);margin:0 0 -4px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.node{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:7px 12px;cursor:pointer;transition:opacity .15s,background .15s}
+.node:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.head{font-weight:600;padding:10px 12px;border-bottom:1px solid var(--rule)}
+.head small{font-weight:400;color:var(--mute);margin-left:auto;white-space:nowrap}
+.solo{border:1px solid var(--rule);border-radius:10px;background:var(--card);font-weight:600;padding:12px;flex-direction:column;align-items:flex-start;gap:2px}
+.solo small{display:block;font-weight:400;color:var(--mute)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--c,var(--mute))}
+.m{font:600 11px/1 ui-monospace,Menlo,monospace;width:46px;flex:none;color:var(--c)}
+.path{font:13px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.ep .path,.tbl .path{flex:1}
+.tag{font-size:11px;line-height:1;padding:3px 5px;border-radius:4px;border:1px solid var(--rule);color:var(--mute);white-space:nowrap}
+.tag.dep{text-decoration:line-through}
+.cnt{margin-left:auto;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.schema{font-size:12px;color:var(--mute);padding:10px 12px 2px;border-top:1px solid var(--rule)}
+.schema:first-of-type{border-top:0}
+.schema b{color:var(--ink);font-weight:600}
+.edge{fill:none;stroke:var(--c);stroke-width:1.4;opacity:.55;transition:opacity .15s}
+.edge.read{stroke-dasharray:4 3}
+.edge.ep{display:none}
+.edge.fk{stroke:var(--mute);stroke-width:1.2;opacity:.45}
+.fkoff .edge.fk:not(.hi){display:none}
+.nohealth .health{display:none}
+.focusing .node:not(.hi),.focusing .solo:not(.hi){opacity:.28}
+.focusing .edge:not(.hi){opacity:.05}
+.focusing .edge.agg:not(.hi){display:none}
+.edge.hi{opacity:1;stroke-width:2}
+.edge.ep.hi{display:inline}
+.node.sel,.solo.sel{background:color-mix(in srgb,var(--lead) 14%,transparent)}
+.searching .node:not(.match),.searching .solo:not(.match){opacity:.22}
+.node.match{box-shadow:inset 3px 0 0 var(--lead)}
+.hint{color:var(--mute);font-size:13px;padding:0 max(4vw,16px) 32px;margin:0}
+#panel{position:fixed;top:0;right:0;height:100%;width:min(460px,100%);background:var(--bg);border-left:1px solid var(--rule);box-shadow:-12px 0 32px color-mix(in srgb,#000 12%,transparent);transform:translateX(102%);transition:transform .2s;z-index:10;display:flex;flex-direction:column}
+#panel.open{transform:none}
+#panel header{display:flex;align-items:flex-start;gap:12px;padding:18px 18px 12px;border-bottom:1px solid var(--rule)}
+#panel h2{font:600 20px/1.25 Inter,system-ui,sans-serif;margin:0;overflow-wrap:anywhere}
+#panel .kind{font-size:13px;color:var(--mute);margin:0 0 4px}
+#close{margin-left:auto;flex:none;width:44px;height:44px;border:1px solid var(--rule);border-radius:8px;background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}
+#body{overflow:auto;padding:4px 18px 28px}
+#body h3{font-size:14px;font-weight:600;margin:20px 0 6px}
+#body p{margin:6px 0}
+#body ul{margin:4px 0;padding-left:18px}
+#body table{border-collapse:collapse;font-size:13px;width:100%}
+#body th,#body td{text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+#body th{font-weight:600;color:var(--mute);white-space:nowrap}
+#body td.v{max-width:220px;overflow-wrap:anywhere}
+#body table.rec{margin:0 0 14px;border:1px solid var(--rule);border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden}
+#body .rec caption{text-align:left;font-size:12px;color:var(--mute);padding:0 0 4px}
+#body .rec th{width:34%;padding:6px 10px;background:var(--card);font-weight:500;color:var(--mute);white-space:normal;overflow-wrap:anywhere}
+#body .rec td{padding:6px 10px;font:12.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+#body .rec tr:last-child th,#body .rec tr:last-child td{border-bottom:0}
+#body .null{color:var(--mute);font-style:italic}
+.go{background:none;border:0;padding:0;color:var(--lead);font:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.facts{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.k{font-size:11px;font-weight:600;color:var(--lead)}
+@media(max-width:600px){#panel{top:auto;bottom:0;height:72%;width:100%;border-left:0;border-top:1px solid var(--rule);border-radius:14px 14px 0 0;transform:translateY(102%)}.legend{margin-left:0}.bar{position:static}}
+@media(prefers-reduced-motion:reduce){#panel,.node,.edge{transition:none}}
+</style>
+</head>
+<body>
+<section class="band">
+  <h1>Cove architecture map</h1>
+  <p class="lede">Every request from the app passes one gateway route, reaches one service, and lands in one Postgres database split into three schemas. Hover anything to trace its path; click it for columns, rows and contracts.</p>
+  <p class="note">Generated from the code on <span id="gen"></span>: gateway routes from <code>cove-api/cmd/api/main.go</code>, endpoints from each service's router and <code>openapi.yaml</code>, table access from the SQL each handler runs, and tables and rows from a fresh database migrated with seed data only. Profile tables are empty because the seeds hold no user data.</p>
+  <ul class="stats" id="stats"></ul>
+</section>
+<div class="bar">
+  <input type="search" id="q" placeholder="Search routes, tables, columns" aria-label="Search the map">
+  <label><input type="checkbox" id="fk"> Foreign keys</label>
+  <label><input type="checkbox" id="health"> Health checks</label>
+  <div class="legend">
+    <span><svg viewBox="0 0 30 8"><path d="M0 4H30" stroke="currentColor" stroke-width="2"/></svg>writes</span>
+    <span><svg viewBox="0 0 30 8"><path d="M0 4H30" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/></svg>reads</span>
+    <span><i class="dot" style="--c:var(--dir)"></i>directory</span>
+    <span><i class="dot" style="--c:var(--cat)"></i>catalog</span>
+    <span><i class="dot" style="--c:var(--usr)"></i>user</span>
+    <span><i class="dot" style="--c:var(--med)"></i>media</span>
+  </div>
+</div>
+<div class="scroll"><div id="graph" class="fkoff nohealth"><svg id="edges"></svg></div></div>
+<p class="hint">Regenerate with <code>docs/architecture-map/generate.sh</code>. Lines from a service fan out to every table it touches. Hover or click one endpoint to see exactly which tables it reads and writes.</p>
+<aside id="panel" aria-live="polite"><header><div><p class="kind" id="kind"></p><h2 id="title"></h2></div><button id="close" aria-label="Close details">×</button></header><div id="body"></div></aside>
+<script type="application/json" id="data">{"gateway":{"routes":[{"prefix":"/images","service":"cove-media"},{"prefix":"/images/*","service":"cove-media"},{"prefix":"/discovery","service":"cove-catalog"},{"prefix":"/categories","service":"cove-catalog"},{"prefix":"/items/*","service":"cove-catalog"},{"prefix":"/businesses/*","service":"cove-directory"},{"prefix":"/producers/*","service":"cove-directory"},{"prefix":"/places/*","service":"cove-directory"},{"prefix":"/users/*","service":"cove-user"},{"prefix":"/recommendations/*","service":"cove-user"}]},"services":[{"name":"cove-directory","title":"cove-directory","version":"0.1.0","eps":[{"m":"GET","p":"/health","h":"HealthHandler","op":"getHealth","sum":"Health check","dep":false,"gw":true,"r":[],"w":[],"resp":["200"]},{"m":"GET","p":"/businesses/{id}","h":"BusinessHandler","op":"getBusiness","sum":"Get business detail","dep":false,"gw":true,"r":["catalog.availability","catalog.entity_signals","catalog.items","catalog.media","catalog.signals","directory.businesses","directory.place_vendors","directory.places"],"w":[],"resp":["200","401","404"]},{"m":"GET","p":"/producers/{id}","h":"BusinessHandler","op":"getProducer","sum":"Get business detail (deprecated alias)","dep":true,"gw":true,"r":["catalog.availability","catalog.entity_signals","catalog.items","catalog.media","catalog.signals","directory.businesses","directory.place_vendors","directory.places"],"w":[],"resp":["200","401","404"]},{"m":"GET","p":"/places/{id}","h":"PlaceHandler","op":"getPlace","sum":"Get place detail","dep":false,"gw":true,"r":["catalog.availability","catalog.entity_signals","catalog.items","catalog.media","catalog.signals","directory.businesses","directory.place_vendors","directory.places"],"w":[],"resp":["200","401","404"]}]},{"name":"cove-catalog","title":"cove-catalog","version":"0.1.0","eps":[{"m":"GET","p":"/health","h":"HealthHandler","op":"getHealth","sum":"Health check","dep":false,"gw":true,"r":[],"w":[],"resp":["200"]},{"m":"GET","p":"/discovery","h":"DiscoveryHandler","op":"getDiscovery","sum":"Discover items","dep":false,"gw":true,"r":["catalog.availability","catalog.categories","catalog.items","catalog.media","directory.businesses","directory.places"],"w":[],"resp":["200","400","401"]},{"m":"GET","p":"/categories","h":"CategoriesHandler","op":"getCategories","sum":"Get category tree","dep":false,"gw":true,"r":["catalog.categories"],"w":[],"resp":["200","401"]},{"m":"GET","p":"/items/{id}","h":"ItemHandler","op":"getItem","sum":"Get item detail","dep":false,"gw":true,"r":["catalog.availability","catalog.entity_signals","catalog.items","catalog.media","catalog.signals","directory.businesses","directory.places"],"w":[],"resp":["200","401","404"]}]},{"name":"cove-user","title":"cove-user","version":"0.4.0","eps":[{"m":"GET","p":"/health","h":"HealthHandler","op":"getHealth","sum":"Health check","dep":false,"gw":true,"r":[],"w":[],"resp":["200"]},{"m":"GET","p":"/users/me","h":"GetMeHandler","op":"getMe","sum":"Get authenticated user profile","dep":false,"gw":true,"r":["profile.user_flags"],"w":["profile.users"],"resp":["200","401","404"]},{"m":"POST","p":"/users/me","h":"CreateUserHandler","op":"createMe","sum":"Create authenticated user profile","dep":false,"gw":true,"r":[],"w":["profile.users"],"resp":["201","400","401","409"]},{"m":"PATCH","p":"/users/me","h":"UpdateUserHandler","op":"updateMe","sum":"Set the authenticated user's username","dep":false,"gw":true,"r":["profile.user_flags"],"w":["profile.users"],"resp":["200","400","401","404","409"]},{"m":"GET","p":"/users/me/favorites","h":"GetFavoritesHandler","op":"getFavorites","sum":"List favorited items","dep":false,"gw":true,"r":["catalog.items","profile.favorites"],"w":["profile.users"],"resp":["200","401","403","404"]},{"m":"POST","p":"/users/me/favorites/{itemId}","h":"AddFavoriteHandler","op":"addFavorite","sum":"Add item to favorites","dep":false,"gw":true,"r":[],"w":["profile.favorites","profile.users"],"resp":["204","401","403","404","409"]},{"m":"DELETE","p":"/users/me/favorites/{itemId}","h":"RemoveFavoriteHandler","op":"removeFavorite","sum":"Remove item from favorites","dep":false,"gw":true,"r":[],"w":["profile.favorites","profile.users"],"resp":["204","401","403","404"]},{"m":"GET","p":"/users/me/follows","h":"GetFollowsHandler","op":"getFollows","sum":"List followed businesses and places","dep":false,"gw":true,"r":["directory.businesses","directory.places","profile.follows"],"w":["profile.users"],"resp":["200","401","403","404"]},{"m":"POST","p":"/users/me/follows","h":"AddFollowHandler","op":"addFollow","sum":"Follow a business or place","dep":false,"gw":true,"r":[],"w":["profile.follows","profile.users"],"resp":["204","400","401","403","404","409"]},{"m":"DELETE","p":"/users/me/follows/{entityId}","h":"RemoveFollowHandler","op":"removeFollow","sum":"Unfollow a business or place","dep":false,"gw":true,"r":[],"w":["profile.follows","profile.users"],"resp":["204","401","403","404"]},{"m":"GET","p":"/users/me/interests","h":"GetInterestsHandler","op":"getInterests","sum":"List interest categories","dep":false,"gw":true,"r":["catalog.categories","profile.interests"],"w":["profile.users"],"resp":["200","401","404"]},{"m":"PUT","p":"/users/me/interests","h":"ReplaceInterestsHandler","op":"replaceInterests","sum":"Replace interest categories","dep":false,"gw":true,"r":[],"w":["profile.interests","profile.user_flags","profile.users"],"resp":["204","400","401","404"]},{"m":"POST","p":"/users/me/activity","h":"IngestActivityHandler","op":"ingestActivity","sum":"Record activity","dep":false,"gw":true,"r":[],"w":["profile.activity","profile.users"],"resp":["204","400","401","404"]},{"m":"GET","p":"/recommendations/categories","h":"RecommendedCategoriesHandler","op":"getRecommendedCategories","sum":"Get personalized category recommendations","dep":false,"gw":true,"r":["catalog.categories","catalog.items","profile.activity","profile.interests","profile.users"],"w":[],"resp":["200","401"]}]},{"name":"cove-media","title":"cove-media","version":"0.1.0","eps":[{"m":"GET","p":"/health","h":"healthHandler","op":"getHealth","sum":"Health check","dep":false,"gw":true,"r":[],"w":[],"resp":["200"]},{"m":"POST","p":"/images","h":"uploadHandler","op":"uploadImage","sum":"Upload an image","dep":false,"gw":false,"r":[],"w":[],"resp":["201","400","401","413","415","500"]},{"m":"GET","p":"/images/{filename}/url","h":"imageURLHandler","op":"getImageURL","sum":"Get a signed imgproxy URL for an image","dep":false,"gw":true,"r":[],"w":[],"resp":["200","400","401"]}]}],"tables":[{"s":"catalog","n":"availability","cols":[["item_id","uuid",0,null],["place_id","uuid",0,null],["listing_source","text",0,"'place_listed'::text"],["listing_url","text",1,null],["is_active","bool",0,"true"],["created_at","timestamptz",0,"now()"]],"pk":["item_id","place_id"],"fk":[{"c":["item_id"],"ref":"catalog.items","del":"r"},{"c":["place_id"],"ref":"directory.places","del":"c"}],"trg":[],"count":7,"rows":[{"item_id":"f3000001-1234-0000-0000-000000000001","place_id":"f2000001-cafe-0000-0000-000000000001","listing_source":"business_listed","listing_url":"https://ritualcoffee.com/coffee/colombia-familia-montano","is_active":"true","created_at":"2026-12-04 21:34:34.477382+00"},{"item_id":"f3000001-1234-0000-0000-000000000002","place_id":"f2000001-cafe-0000-0000-000000000002","listing_source":"business_listed","listing_url":"https://onyxcoffeelab.com/products/southern-weather-blend","is_active":"true","created_at":"2026-12-04 21:34:34.477382+00"},{"item_id":"f3000001-1234-0000-0000-000000000003","place_id":"f2000001-cafe-0000-0000-000000000003","listing_source":"business_listed","listing_url":"https://www.urbanoutfitters.com/shop/iets-franz-balloon-c…","is_active":"true","created_at":"2026-12-04 21:34:34.477382+00"},{"item_id":"f3000001-1234-0000-0000-000000000004","place_id":"f2000001-cafe-0000-0000-000000000004","listing_source":"business_listed","listing_url":"https://homeshake.bandcamp.com/album/under-the-weather","is_active":"true","created_at":"2026-12-04 21:34:34.477382+00"}]},{"s":"catalog","n":"categories","cols":[["id","uuid",0,"gen_random_uuid()"],["name","text",0,null],["path","ltree",0,null],["is_leaf","bool",0,"true"],["image_key","text",1,null],["wide_image_key","text",1,null]],"pk":["id"],"fk":[],"trg":["categories_mark_parent_non_leaf","categories_prevent_non_leaf_delete","categories_recheck_parent_leaf"],"count":252,"rows":[{"id":"63af4a00-6473-45c9-9f63-2314ee9c07e5","name":"Cafés","path":"eat_drink.cafes","is_leaf":"true","image_key":"images/categories/card/eat_drink-cafes.jpg","wide_image_key":null},{"id":"6a845af7-9fa0-4f20-ae02-ce60de2afce4","name":"Juices","path":"eat_drink.juices","is_leaf":"true","image_key":"images/categories/card/eat_drink-juices.jpg","wide_image_key":null},{"id":"a9a307fb-fb87-4075-bb76-444fe658edcf","name":"Bars","path":"eat_drink.bars","is_leaf":"true","image_key":"images/categories/card/eat_drink-bars.jpg","wide_image_key":null},{"id":"f3629114-587d-41ca-babb-7d4fcb053698","name":"American","path":"eat_drink.american","is_leaf":"true","image_key":"images/categories/card/eat_drink-american.jpg","wide_image_key":null}]},{"s":"catalog","n":"entity_signals","cols":[["id","uuid",0,"gen_random_uuid()"],["signal_id","uuid",0,null],["business_id","uuid",1,null],["item_id","uuid",1,null],["status","text",0,"'pending'::text"],["verified_at","timestamptz",1,null],["verified_via","text",1,null],["cert_number","text",1,null],["cert_expires_at","timestamptz",1,null],["verified_by","text",1,null],["created_at","timestamptz",0,"now()"]],"pk":["id"],"fk":[{"c":["signal_id"],"ref":"catalog.signals","del":"a"},{"c":["item_id"],"ref":"catalog.items","del":"c"},{"c":["business_id"],"ref":"directory.businesses","del":"c"}],"trg":[],"count":1,"rows":[{"id":"f6000001-5160-0000-0000-000000000001","signal_id":"f5000001-5160-0000-0000-000000000001","business_id":"f1000001-c0ff-0000-0000-000000000005","item_id":null,"status":"verified","verified_at":"2026-12-04 21:34:36.6445+00","verified_via":"https://southpearlstreet.com","cert_number":null,"cert_expires_at":null,"verified_by":null,"created_at":"2026-12-04 21:34:36.6445+00"}]},{"s":"catalog","n":"items","cols":[["id","uuid",0,"gen_random_uuid()"],["business_id","uuid",1,null],["category_id","uuid",0,null],["name","text",0,null],["brand","text",1,null],["description","text",1,null],["price_cents","int4",1,null],["attributes","jsonb",0,"'{}'::jsonb"],["details","jsonb",0,"'{}'::jsonb"],["search_vec","tsvector",1,null],["is_active","bool",0,"true"],["created_at","timestamptz",0,"now()"]],"pk":["id"],"fk":[{"c":["business_id"],"ref":"directory.businesses","del":"a"},{"c":["category_id"],"ref":"catalog.categories","del":"a"}],"trg":["items_enforce_leaf_category"],"count":7,"rows":[{"id":"f3000001-1234-0000-0000-000000000001","business_id":"f1000001-c0ff-0000-0000-000000000001","category_id":"0f3c1fc3-a901-47d1-9359-bb18396e6c00","name":"Colombia Familia Montano","brand":null,"description":"Carefully roasted by Ritual Coffee Roasters. Grown by Fam…","price_cents":"2300","attributes":"{\"region\": \"Palermo, Huila\", \"process\": \"Fully Washed\", \"…","details":"{\"about\": \"Both internationally renowned and a local favo…","search_vec":"'bing':27 'care':4 'cherri':28 'chocol':31 'citrus':33 'c…","is_active":"true","created_at":"2026-12-04 21:34:33.951436+00"},{"id":"f3000001-1234-0000-0000-000000000002","business_id":"f1000001-c0ff-0000-0000-000000000002","category_id":"0f3c1fc3-a901-47d1-9359-bb18396e6c00","name":"Southern Weather Blend","brand":null,"description":"Blended and roasted by Onyx Coffee Lab. Features coffees …","price_cents":"2300","attributes":"{\"process\": \"Fully Washed\", \"roastery\": \"Onyx Coffee Lab\"…","details":"{\"about\": \"Onyx Coffee Lab is built on direct relationshi…","search_vec":"'acid':28 'blend':3,4 'candi':23 'chocol':21 'citrus':27 …","is_active":"true","created_at":"2026-12-04 21:34:33.951436+00"},{"id":"f3000001-1234-0000-0000-000000000003","business_id":"f1000001-c0ff-0000-0000-000000000003","category_id":"3607a88c-7561-4b1c-9b6b-6fe9ae9eb319","name":"Balloon Cargo Pant","brand":null,"description":"Light and easy Y2K tech pants in a baggy parachute fit. S…","price_cents":"7500","attributes":"{\"fit\": \"Baggy\", \"rise\": \"Low\", \"brand\": \"iets franz…\", \"…","details":"{\"about\": \"Crafting modern athleisure pieces, iets franz……","search_vec":"'100':33 'baggi':12 'balloon':1 'cargo':2 'cotton':34 'dr…","is_active":"true","created_at":"2026-12-04 21:34:33.951436+00"},{"id":"f3000001-1234-0000-0000-000000000004","business_id":"f1000001-c0ff-0000-0000-000000000004","category_id":"c6ed38fb-8b8f-4a2a-9870-0feaa9483666","name":"Under The Weather","brand":null,"description":"HOMESHAKE fifth studio album, written in 2019 during a lo…","price_cents":"900","attributes":"{\"album\": \"Under The Weather\", \"artist\": \"HOMESHAKE\", \"fo…","details":"{\"about\": \"Peter Sagar wrote the majority of Under the We…","search_vec":"'2019':10 'album':7 'download':23 'fifth':5 'flac':26 'hi…","is_active":"true","created_at":"2026-12-04 21:34:33.951436+00"}]},{"s":"catalog","n":"media","cols":[["id","uuid",0,"gen_random_uuid()"],["business_id","uuid",1,null],["place_id","uuid",1,null],["item_id","uuid",1,null],["media_key","text",0,null],["role","text",0,"'gallery'::text"],["sort_order","int4",0,"0"],["alt_text","text",1,null],["width","int4",0,null],["height","int4",0,null],["created_at","timestamptz",0,"now()"]],"pk":["id"],"fk":[{"c":["place_id"],"ref":"directory.places","del":"c"},{"c":["item_id"],"ref":"catalog.items","del":"c"},{"c":["business_id"],"ref":"directory.businesses","del":"c"}],"trg":[],"count":4,"rows":[{"id":"f4000001-abcd-0000-0000-000000000001","business_id":null,"place_id":null,"item_id":"f3000001-1234-0000-0000-000000000001","media_key":"images/198bd677d60fe63e71f2364a5b2f8b7f9dc390ab1a835179d3…","role":"primary","sort_order":"0","alt_text":null,"width":"0","height":"0","created_at":"2026-12-04 21:34:34.215081+00"},{"id":"f4000001-abcd-0000-0000-000000000002","business_id":null,"place_id":null,"item_id":"f3000001-1234-0000-0000-000000000002","media_key":"images/782551befe683f93faab8047495213e78a8d8f5f74a1cf57e7…","role":"primary","sort_order":"0","alt_text":null,"width":"0","height":"0","created_at":"2026-12-04 21:34:34.215081+00"},{"id":"f4000001-abcd-0000-0000-000000000003","business_id":null,"place_id":null,"item_id":"f3000001-1234-0000-0000-000000000003","media_key":"images/c700ae97872641c582c4dfdfa3769a0645cbfe4db33203b7e5…","role":"primary","sort_order":"0","alt_text":null,"width":"0","height":"0","created_at":"2026-12-04 21:34:34.215081+00"},{"id":"f4000001-abcd-0000-0000-000000000004","business_id":null,"place_id":null,"item_id":"f3000001-1234-0000-0000-000000000004","media_key":"images/4b57be3e93a3aadd9df795b69490ef787647c9158b2dfbfdeb…","role":"primary","sort_order":"0","alt_text":null,"width":"0","height":"0","created_at":"2026-12-04 21:34:34.215081+00"}]},{"s":"catalog","n":"signals","cols":[["id","uuid",0,"gen_random_uuid()"],["code","text",0,null],["name","text",0,null],["description","text",1,null],["verification_method","text",0,null],["weight","numeric",0,"1"],["has_expiry","bool",0,"false"],["is_active","bool",0,"true"]],"pk":["id"],"fk":[],"trg":[],"count":9,"rows":[{"id":"d99061b4-1695-49a6-b9b4-6c216bc1372e","code":"b_corp","name":"B Corp Certified","description":"Certified by B Lab for meeting rigorous standards of soci…","verification_method":"directory_crossref","weight":"3","has_expiry":"true","is_active":"true"},{"id":"17f3a7f7-c541-42dd-9568-8489d66d573e","code":"usda_organic","name":"USDA Organic","description":"Certified organic by the USDA National Organic Program. P…","verification_method":"api_lookup","weight":"3","has_expiry":"true","is_active":"true"},{"id":"1895ec22-4a66-4fb2-adee-529820c2d777","code":"fair_trade","name":"Fair Trade Certified","description":"Certified by Fair Trade USA. Workers receive fair wages, …","verification_method":"directory_crossref","weight":"2","has_expiry":"true","is_active":"true"},{"id":"51e218f8-97dc-4a8a-9967-befd6fd169f8","code":"one_pct_planet","name":"1% for the Planet","description":"Member of 1% for the Planet, committing at least 1% of an…","verification_method":"directory_crossref","weight":"2","has_expiry":"true","is_active":"true"}]},{"s":"directory","n":"businesses","cols":[["id","uuid",0,"gen_random_uuid()"],["name","text",0,null],["slug","text",1,null],["description","text",1,null],["tier","text",0,"'individual_lister'::text"],["trust_score","numeric",0,"0"],["city","text",1,null],["state","text",1,null],["zip","text",1,null],["address","text",1,null],["location","geography",1,null],["website_url","text",1,null],["is_active","bool",0,"true"],["created_at","timestamptz",0,"now()"],["updated_at","timestamptz",0,"now()"]],"pk":["id"],"fk":[],"trg":[],"count":8,"rows":[{"id":"f1000001-c0ff-0000-0000-000000000001","name":"Ritual Coffee Roasters","slug":"ritual-coffee-roasters","description":"A fully independent, woman-owned coffee sourcing and roas…","tier":"verified_business","trust_score":"0","city":"San Francisco","state":"CA","zip":null,"address":null,"website_url":"https://ritualcoffee.com","is_active":"true","created_at":"2026-12-04 21:34:32.426363+00","updated_at":"2026-12-04 21:34:32.426363+00"},{"id":"f1000001-c0ff-0000-0000-000000000002","name":"Onyx Coffee Lab","slug":"onyx-coffee-lab","description":"Specialty coffee roaster in Springdale, Arkansas, built o…","tier":"verified_business","trust_score":"0","city":"Springdale","state":"AR","zip":null,"address":null,"website_url":"https://onyxcoffeelab.com","is_active":"true","created_at":"2026-12-04 21:34:32.426363+00","updated_at":"2026-12-04 21:34:32.426363+00"},{"id":"f1000001-c0ff-0000-0000-000000000003","name":"iets franz…","slug":"iets-franz","description":"Modern athleisure label crafting elevated sportswear basi…","tier":"verified_business","trust_score":"0","city":null,"state":null,"zip":null,"address":null,"website_url":"https://www.urbanoutfitters.com/brands/iets-franz","is_active":"true","created_at":"2026-12-04 21:34:32.426363+00","updated_at":"2026-12-04 21:34:32.426363+00"},{"id":"f1000001-c0ff-0000-0000-000000000004","name":"HOMESHAKE","slug":"homeshake","description":"Peter Sagar, known as HOMESHAKE, is a Montreal-based musi…","tier":"individual_lister","trust_score":"0","city":null,"state":null,"zip":null,"address":null,"website_url":"https://homeshake.bandcamp.com","is_active":"true","created_at":"2026-12-04 21:34:32.426363+00","updated_at":"2026-12-04 21:34:32.426363+00"}]},{"s":"directory","n":"place_categories","cols":[["place_id","uuid",0,null],["category_id","uuid",0,null],["created_at","timestamptz",0,"now()"]],"pk":["place_id","category_id"],"fk":[{"c":["place_id"],"ref":"directory.places","del":"c"}],"trg":["place_categories_check_category"],"count":0,"rows":[]},{"s":"directory","n":"place_vendors","cols":[["business_id","uuid",0,null],["place_id","uuid",0,null],["schedule","text",1,null],["note","text",1,null],["created_at","timestamptz",0,"now()"]],"pk":["business_id","place_id"],"fk":[{"c":["business_id"],"ref":"directory.businesses","del":"c"},{"c":["place_id"],"ref":"directory.places","del":"c"}],"trg":["place_vendors_check_operator"],"count":2,"rows":[{"business_id":"f1000001-c0ff-0000-0000-000000000006","place_id":"f2000001-cafe-0000-0000-000000000005","schedule":"Sundays","note":null,"created_at":"2026-12-04 21:34:36.090621+00"},{"business_id":"f1000001-c0ff-0000-0000-000000000007","place_id":"f2000001-cafe-0000-0000-000000000005","schedule":"Sundays","note":null,"created_at":"2026-12-04 21:34:36.090621+00"}]},{"s":"directory","n":"places","cols":[["id","uuid",0,"gen_random_uuid()"],["operated_by","uuid",0,null],["name","text",0,null],["description","text",1,null],["slug","text",1,null],["type","text",0,null],["city","text",1,null],["state","text",1,null],["zip","text",1,null],["address","text",1,null],["location","geography",1,null],["website_url","text",1,null],["is_active","bool",0,"true"],["created_at","timestamptz",0,"now()"],["updated_at","timestamptz",0,"now()"]],"pk":["id"],"fk":[{"c":["operated_by"],"ref":"directory.businesses","del":"a"}],"trg":["places_check_operator_not_vendor"],"count":5,"rows":[{"id":"f2000001-cafe-0000-0000-000000000001","operated_by":"f1000001-c0ff-0000-0000-000000000001","name":"Ritual Coffee Roasters","description":null,"slug":"ritual-coffee-roasters-online","type":"online","city":null,"state":null,"zip":null,"address":null,"website_url":"https://ritualcoffee.com","is_active":"true","created_at":"2026-12-04 21:34:32.683996+00","updated_at":"2026-12-04 21:34:32.683996+00"},{"id":"f2000001-cafe-0000-0000-000000000002","operated_by":"f1000001-c0ff-0000-0000-000000000002","name":"Onyx Coffee Lab","description":null,"slug":"onyx-coffee-lab-online","type":"online","city":null,"state":null,"zip":null,"address":null,"website_url":"https://onyxcoffeelab.com","is_active":"true","created_at":"2026-12-04 21:34:32.683996+00","updated_at":"2026-12-04 21:34:32.683996+00"},{"id":"f2000001-cafe-0000-0000-000000000003","operated_by":"f1000001-c0ff-0000-0000-000000000003","name":"iets franz…","description":null,"slug":"iets-franz-online","type":"online","city":null,"state":null,"zip":null,"address":null,"website_url":"https://www.urbanoutfitters.com/brands/iets-franz","is_active":"true","created_at":"2026-12-04 21:34:32.683996+00","updated_at":"2026-12-04 21:34:32.683996+00"},{"id":"f2000001-cafe-0000-0000-000000000004","operated_by":"f1000001-c0ff-0000-0000-000000000004","name":"HOMESHAKE Bandcamp","description":null,"slug":"homeshake-bandcamp","type":"online","city":null,"state":null,"zip":null,"address":null,"website_url":"https://homeshake.bandcamp.com","is_active":"true","created_at":"2026-12-04 21:34:32.683996+00","updated_at":"2026-12-04 21:34:32.683996+00"}]},{"s":"profile","n":"activity","cols":[["id","uuid",0,"gen_random_uuid()"],["user_id","uuid",0,null],["activity_type","text",0,null],["category_id","uuid",1,null],["item_id","uuid",1,null],["metadata","jsonb",0,"'{}'::jsonb"],["created_at","timestamptz",0,"now()"]],"pk":["id"],"fk":[{"c":["user_id"],"ref":"profile.users","del":"c"},{"c":["category_id"],"ref":"catalog.categories","del":"a"},{"c":["item_id"],"ref":"catalog.items","del":"a"}],"trg":[],"count":0,"rows":[]},{"s":"profile","n":"favorites","cols":[["user_id","uuid",0,null],["item_id","uuid",0,null],["created_at","timestamptz",0,"now()"]],"pk":["user_id","item_id"],"fk":[{"c":["user_id"],"ref":"profile.users","del":"c"},{"c":["item_id"],"ref":"catalog.items","del":"c"}],"trg":[],"count":0,"rows":[]},{"s":"profile","n":"follows","cols":[["user_id","uuid",0,null],["business_id","uuid",1,null],["place_id","uuid",1,null],["created_at","timestamptz",0,"now()"]],"pk":[],"fk":[{"c":["user_id"],"ref":"profile.users","del":"c"},{"c":["place_id"],"ref":"directory.places","del":"c"},{"c":["business_id"],"ref":"directory.businesses","del":"c"}],"trg":[],"count":0,"rows":[]},{"s":"profile","n":"interests","cols":[["user_id","uuid",0,null],["category_id","uuid",0,null],["created_at","timestamptz",0,"now()"]],"pk":["user_id","category_id"],"fk":[{"c":["user_id"],"ref":"profile.users","del":"c"},{"c":["category_id"],"ref":"catalog.categories","del":"a"}],"trg":[],"count":0,"rows":[]},{"s":"profile","n":"user_flags","cols":[["user_id","uuid",0,null],["flag","text",0,null],["created_at","timestamptz",0,"now()"]],"pk":["user_id","flag"],"fk":[{"c":["user_id"],"ref":"profile.users","del":"c"}],"trg":[],"count":0,"rows":[]},{"s":"profile","n":"users","cols":[["id","uuid",0,"gen_random_uuid()"],["auth_uid","text",0,null],["username","text",1,null],["created_at","timestamptz",0,"now()"],["is_guest","bool",0,"false"],["last_seen_at","timestamptz",0,"now()"]],"pk":["id"],"fk":[],"trg":[],"count":0,"rows":[]}],"ios":["addFavorite","createMe","getBusiness","getCategories","getDiscovery","getFavorites","getHealth","getImageURL","getItem","getMe","getPlace","getRecommendedCategories","ingestActivity","removeFavorite","replaceInterests","updateMe"],"meta":{"date":"4 December 2026","commit":"2ffdce8","branch":"docs/COVE-468-businesses-docs-audit"}}</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const match = (pre, p) => pre.endsWith('/*') ? p.startsWith(pre.slice(0, -1)) : p === pre;
+const OWN = {directory:'cove-directory', catalog:'cove-catalog', profile:'cove-user'};
+const COL = {'cove-directory':'var(--dir)','cove-catalog':'var(--cat)','cove-user':'var(--usr)','cove-media':'var(--med)',imgproxy:'var(--obj)'};
+const IOS = new Set(D.ios);
+const SVC = {
+  'cove-directory':'Businesses, the places they operate, and market vendors. Owns the directory schema.',
+  'cove-catalog':'Categories, items, where items are available, trust signals and image rows, plus the discovery feed. Owns the catalog schema.',
+  'cove-user':'Profiles (guests included), favorites, follows, interests, activity and category recommendations. Owns the profile schema. Every request also refreshes profile.users.last_seen_at through the TouchLastSeen middleware.',
+  'cove-media':'Uploads images to object storage and returns signed imgproxy URLs. It has no database tables.'};
+const TYPE = {int4:'int',int8:'bigint',int2:'smallint',_text:'text[]',bool:'boolean',varchar:'text',float8:'double'};
+const N = {}, E = [];
+const node = (id, o) => (N[id] = Object.assign({id}, o), id);
+const edge = (a, b, kind, c, extra) => E.push({id: a + '>' + b + '>' + kind, a, b, kind, c, ...extra});
+const btn = (id, cls, inner, style = '') => `<button class="node ${cls}" data-id="${esc(id)}" style="${style}">${inner}</button>`;
+
+// columns
+const routes = D.gateway.routes;
+const eps = D.services.flatMap(s => s.eps.map(e => ({...e, svc: s.name})));
+node('ios', {kind:'client', label:'iOS app', text:'ios app swiftui coveapiclient'});
+node('fb', {kind:'client', label:'Firebase Auth', text:'firebase auth sign-in token'});
+node('gw', {kind:'gateway', label:'cove-api', text:'gateway cove-api covauth'});
+let c2 = '', c3 = '', c4 = '';
+const pres = [...routes.map(r => ({p: r.prefix, t: 'svc:' + r.service, svc: r.service})), {p: '/i/*', t: 'imgproxy', svc: 'imgproxy', pub: true}, {p: '/health', t: null, svc: null, pub: true}];
+c2 += `<p class="colhead">Gateway routes</p><div class="card">${btn('gw', 'head', 'cove-api<small>gateway</small>')}`;
+for (const r of pres) {
+  const id = node('pre:' + r.p, {kind:'pre', label:r.p, prefix:r.p, target:r.t, svc:r.svc, pub:r.pub, text:r.p + ' ' + (r.svc || '')});
+  c2 += btn(id, 'pre', `<span class="dot" style="--c:${COL[r.svc] || 'var(--gw)'}"></span><span class="path">${esc(r.p)}</span>${r.pub ? '<span class="tag">public</span>' : ''}`);
+  if (r.t) edge(id, r.t, 'route', COL[r.svc]);
+}
+c2 += '</div>';
+c3 += '<p class="colhead">Services and endpoints</p>';
+for (const s of D.services) {
+  const sid = node('svc:' + s.name, {kind:'svc', name:s.name, label:s.name, s, text:s.name + ' ' + SVC[s.name]});
+  c3 += `<div class="card">${btn(sid, 'head', `<span class="dot" style="--c:${COL[s.name]}"></span>${esc(s.name)}<small>${s.eps.filter(e => e.p !== '/health').length} endpoints</small>`)}`;
+  for (const e of s.eps) {
+    const id = node(`ep:${s.name}:${e.m} ${e.p}`, {kind:'ep', svc:s.name, ep:e, label:`${e.m} ${e.p}`, text:`${e.m} ${e.p} ${e.op || ''} ${e.sum || ''} ${e.h}`});
+    c3 += btn(id, 'ep' + (e.p === '/health' ? ' health' : ''), `<span class="m" style="--c:${COL[s.name]}">${e.m}</span><span class="path">${esc(e.p)}</span>${e.dep ? '<span class="tag dep">alias</span>' : ''}${!e.gw && e.p !== '/health' ? '<span class="tag">internal</span>' : ''}`);
+    for (const t of e.w) edge(id, 'tbl:' + t, 'write', COL[s.name], {ep: true});
+    for (const t of e.r) edge(id, 'tbl:' + t, 'read', COL[s.name], {ep: true});
+    if (s.name === 'cove-media' && e.m === 'POST') edge(id, 'garage', 'write', COL[s.name], {ep: true});
+  }
+  const agg = {};
+  for (const e of s.eps) { for (const t of e.r) agg[t] ??= 'read'; for (const t of e.w) agg[t] = 'write'; }
+  for (const [t, k] of Object.entries(agg)) edge(sid, 'tbl:' + t, k, COL[s.name], {agg: true});
+  if (s.name === 'cove-media') edge(sid, 'garage', 'write', COL[s.name], {agg: true});
+  c3 += '</div>';
+}
+node('imgproxy', {kind:'store', label:'imgproxy', text:'imgproxy images resize signed'});
+c3 += `<div class="solo node" data-id="imgproxy" role="button" tabindex="0"><span class="dot" style="--c:var(--obj)"></span> imgproxy <small>resizes images behind signed /i/* URLs</small></div>`;
+edge('imgproxy', 'garage', 'read', 'var(--obj)');
+c4 += '<p class="colhead">Data</p><div class="card"><div class="head" style="display:flex">Postgres <small>CNPG cluster cove-db</small></div>';
+let lastS = '';
+for (const t of D.tables) {
+  if (t.s !== lastS) { c4 += `<div class="schema"><b>${t.s}</b> schema · owned by ${OWN[t.s]}</div>`; lastS = t.s; }
+  const id = node('tbl:' + t.s + '.' + t.n, {kind:'tbl', t, label:t.s + '.' + t.n, text:`${t.s}.${t.n} ${t.cols.map(c => c[0]).join(' ')}`});
+  c4 += btn(id, 'tbl', `<span class="dot" style="--c:${COL[OWN[t.s]]}"></span><span class="path">${esc(t.n)}</span><span class="cnt">${t.count} rows</span>`);
+  t.fk.forEach((f, i) => edge(id, 'tbl:' + f.ref, 'fk', 'var(--mute)', {fki: i, cols: f.c}));
+}
+c4 += '</div>';
+node('garage', {kind:'store', label:'Garage object storage', text:'garage s3 object storage images'});
+c4 += `<div class="solo node" data-id="garage" role="button" tabindex="0">Garage <small>S3-compatible object storage for image originals</small></div>`;
+const G = document.getElementById('graph'), S = document.getElementById('edges');
+G.insertAdjacentHTML('beforeend', `<div class="col" style="padding-top:64px">${btn('ios', 'solo', 'iOS app<small>CoveAPIClient</small>')}<div style="height:90px"></div>${btn('fb', 'solo', 'Firebase Auth<small>sign-in only</small>')}</div><div class="col">${c2}</div><div class="col">${c3}</div><div class="col">${c4}</div>`);
+edge('ios', 'gw', 'write', 'var(--gw)');
+edge('ios', 'fb', 'read', 'var(--gw)', {vert: true});
+const EL = {};
+G.querySelectorAll('[data-id]').forEach(el => EL[el.dataset.id] = el);
+
+document.getElementById('gen').textContent = `${D.meta.date} (${D.meta.branch} at ${D.meta.commit})`;
+// stats
+const live = eps.filter(e => e.p !== '/health');
+document.getElementById('stats').innerHTML = [[routes.length, 'gateway routes'], [D.services.length, 'services'], [live.length, 'endpoints'], [live.filter(e => e.gw).length, 'in the gateway spec'], [live.filter(e => IOS.has(e.op) && e.gw).length, 'called by the app'], [D.tables.length, 'tables in 3 schemas']].map(([n, l]) => `<li><b>${n}</b>${l}</li>`).join('');
+
+// edges
+function draw() {
+  const o = G.getBoundingClientRect();
+  S.setAttribute('width', G.scrollWidth); S.setAttribute('height', G.scrollHeight);
+  const r = id => { const b = EL[id].getBoundingClientRect(); return {l: b.left - o.left, r: b.right - o.left, t: b.top - o.top, b: b.bottom - o.top, y: b.top - o.top + b.height / 2, x: b.left - o.left + b.width / 2, w: b.width}; };
+  let out = '<defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>';
+  for (const e of E) {
+    if (!EL[e.a] || !EL[e.b] || !EL[e.a].offsetParent || !EL[e.b].offsetParent) continue;
+    const A = r(e.a), B = r(e.b);
+    let d;
+    if (e.kind === 'fk') { const x = Math.max(A.r, B.r), bow = 16 + (e.fki % 3) * 10 + Math.min(40, Math.abs(B.y - A.y) / 12); d = `M${A.r},${A.y} C${x + bow},${A.y} ${x + bow},${B.y} ${B.r + 2},${B.y}`; }
+    else if (e.vert) d = `M${A.x},${A.b} L${B.x},${B.t - 2}`;
+    else { const dx = Math.max(30, (B.l - A.r) / 2); d = `M${A.r},${A.y} C${A.r + dx},${A.y} ${B.l - dx},${B.y} ${B.l - 2},${B.y}`; }
+    const cls = ['edge', e.kind, e.ep ? 'ep' : '', e.agg ? 'agg' : ''].join(' ');
+    out += `<path class="${cls}" data-e="${esc(e.id)}" style="--c:${e.c}" d="${d}" marker-end="url(#ar)"/>`;
+  }
+  S.innerHTML = out;
+  paint();
+}
+const ro = new ResizeObserver(draw); ro.observe(G);
+
+// focus
+let hover = null, sel = null;
+function related(id) {
+  const n = N[id], nodes = new Set([id]), edges = new Set();
+  const add = e => { edges.add(e.id); nodes.add(e.a); nodes.add(e.b); };
+  const routeTo = ep => { nodes.add('svc:' + ep.svc); nodes.add('gw'); E.filter(e => e.kind === 'route' && e.b === 'svc:' + ep.svc && match(N[e.a].prefix, ep.ep.p)).forEach(add); if (ep.ep.gw) { nodes.add('ios'); edges.add('ios>gw>write'); } };
+  if (n.kind === 'ep') { E.filter(e => e.a === id).forEach(add); routeTo(n); }
+  else if (n.kind === 'tbl') { E.filter(e => e.ep && e.b === id).forEach(e => { add(e); routeTo(N[e.a]); }); E.filter(e => e.kind === 'fk' && (e.a === id || e.b === id)).forEach(add); }
+  else if (n.kind === 'svc') { E.filter(e => (e.agg && e.a === id) || e.b === id).forEach(add); eps.filter(e => e.svc === n.name).forEach(e => nodes.add(`ep:${e.svc}:${e.m} ${e.p}`)); nodes.add('gw'); }
+  else if (n.kind === 'pre') { nodes.add('gw'); E.filter(e => e.a === id).forEach(add); Object.values(N).filter(x => x.kind === 'ep' && 'svc:' + x.svc === n.target && match(n.prefix, x.ep.p)).forEach(x => { nodes.add(x.id); E.filter(e => e.a === x.id).forEach(add); }); }
+  else E.filter(e => !e.ep && (e.a === id || e.b === id)).forEach(add);
+  return {nodes, edges};
+}
+function paint() {
+  const f = hover || sel;
+  G.classList.toggle('focusing', !!f);
+  const R = f ? related(f) : {nodes: new Set(), edges: new Set()};
+  for (const [id, el] of Object.entries(EL)) { el.classList.toggle('hi', R.nodes.has(id)); el.classList.toggle('sel', id === sel); }
+  S.querySelectorAll('path[data-e]').forEach(p => p.classList.toggle('hi', R.edges.has(p.dataset.e)));
+}
+G.addEventListener('pointerover', ev => { const el = ev.target.closest('[data-id]'); const id = el ? el.dataset.id : null; if (id !== hover) { hover = id; paint(); } });
+G.addEventListener('pointerleave', () => { hover = null; paint(); });
+G.addEventListener('click', ev => { const el = ev.target.closest('[data-id]'); el ? select(el.dataset.id) : select(null); });
+G.addEventListener('keydown', ev => { const el = ev.target.closest('.solo[data-id]'); if (el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); select(el.dataset.id); } });
+
+// panel
+const P = document.getElementById('panel'), PB = document.getElementById('body');
+const go = id => `<button class="go" data-go="${esc(id)}">${esc(N[id] ? N[id].label : id)}</button>`;
+const list = ids => ids.length ? '<ul>' + ids.map(i => `<li>${go(i)}</li>`).join('') + '</ul>' : '<p class="null">None</p>';
+const epId = e => `ep:${e.svc}:${e.m} ${e.p}`;
+function details(id) {
+  const n = N[id];
+  if (n.kind === 'ep') {
+    const e = n.ep, pre = E.filter(x => x.kind === 'route' && x.b === 'svc:' + n.svc && match(N[x.a].prefix, e.p)).map(x => x.a);
+    return ['Endpoint · ' + n.svc, `${e.m} ${e.p}`, `${e.sum ? `<p>${esc(e.sum)}</p>` : ''}<div class="facts">${e.op ? `<span class="tag">${esc(e.op)}</span>` : ''}${e.gw ? '<span class="tag">in gateway spec</span>' : '<span class="tag">not in gateway spec</span>'}${IOS.has(e.op) && e.gw ? '<span class="tag">called by the app</span>' : '<span class="tag">not called by the app</span>'}${e.dep ? '<span class="tag dep">deprecated</span>' : ''}</div>
+      <h3>Route</h3><p>${pre.length ? pre.map(go).join(', ') + ' on the gateway, then ' : 'Not routed by the gateway; '}${go('svc:' + n.svc)} handles it in <code>${esc(e.h)}</code>.</p>
+      <h3>Writes</h3>${list(e.w.map(t => 'tbl:' + t).concat(n.svc === 'cove-media' && e.m === 'POST' ? ['garage'] : []))}
+      <h3>Reads</h3>${list(e.r.map(t => 'tbl:' + t))}
+      ${e.resp ? `<h3>Responses</h3><p>${e.resp.map(c => `<code>${esc(c)}</code>`).join(' · ')}</p>` : ''}`];
+  }
+  if (n.kind === 'tbl') {
+    const t = n.t, keyed = new Set(t.fk.flatMap(f => f.c));
+    const users = E.filter(e => e.ep && e.b === id);
+    const inbound = E.filter(e => e.kind === 'fk' && e.b === id);
+    const cols = t.cols.map(([c, ty, nul, def]) => `<tr><td><code>${esc(c)}</code>${t.pk.includes(c) ? ' <span class="k">PK</span>' : ''}${keyed.has(c) ? ' <span class="k">FK</span>' : ''}</td><td>${esc(TYPE[ty] || ty)}${nul ? '' : ' <span class="null">not null</span>'}</td><td class="v">${def ? `<code>${esc(def.length > 30 ? def.slice(0, 28) + '…' : def)}</code>` : ''}</td></tr>`).join('');
+    const keys = t.rows[0] ? Object.keys(t.rows[0]) : [];
+    const rows = t.rows.length ? t.rows.map((r, n) => `<table class="rec"><caption>Row ${n + 1}</caption><tbody>${keys.map(k => `<tr><th>${esc(k)}</th><td>${r[k] === null ? '<span class="null">null</span>' : esc(r[k])}</td></tr>`).join('')}</tbody></table>`).join('') + (t.count > t.rows.length ? `<p class="note">First ${t.rows.length} of ${t.count} rows.</p>` : '') : `<p class="null">No rows in the seed database${t.s === 'profile' ? ': this table holds user data' : ''}.</p>`;
+    return ['Table · ' + t.s + ' schema, owned by ' + OWN[t.s], `${t.s}.${t.n}`, `<div class="facts"><span class="tag">${t.count} seed rows</span><span class="tag">${t.cols.length} columns</span>${t.trg.map(x => `<span class="tag">trigger ${esc(x)}</span>`).join('')}</div>
+      <h3>Columns</h3><div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Default</th></tr></thead><tbody>${cols}</tbody></table></div>
+      <h3>References</h3>${t.fk.length ? '<ul>' + t.fk.map(f => `<li><code>${esc(f.c.join(', '))}</code> → ${go('tbl:' + f.ref)}${f.del === 'c' ? ' (cascade delete)' : f.del === 'n' ? ' (set null on delete)' : ''}</li>`).join('') + '</ul>' : '<p class="null">None</p>'}
+      <h3>Referenced by</h3>${list([...new Set(inbound.map(e => e.a))])}
+      <h3>Written by</h3>${list(users.filter(e => e.kind === 'write').map(e => e.a))}
+      <h3>Read by</h3>${list(users.filter(e => e.kind === 'read').map(e => e.a))}
+      <h3>Sample rows</h3>${rows}`];
+  }
+  if (n.kind === 'svc') {
+    const s = n.s, own = D.tables.filter(t => OWN[t.s] === s.name).map(t => 'tbl:' + t.s + '.' + t.n);
+    const other = E.filter(e => e.agg && e.a === id && e.b.startsWith('tbl:') && !own.includes(e.b)).map(e => e.b);
+    return ['Service' + (s.title ? ` · spec ${s.title} ${s.version || ''}` : ''), s.name, `<p>${esc(SVC[s.name])}</p><p class="note">Spec: <code>services/${esc(s.name)}/api/openapi.yaml</code>. Trusts the <code>X-Cove-Uid</code> header the gateway sets; every route but /health rejects a request without it.</p>
+      <h3>Endpoints</h3>${list(eps.filter(e => e.svc === s.name && e.p !== '/health').map(epId))}
+      <h3>Tables it owns</h3>${list(own)}<h3>Other schemas it reads</h3>${list(other)}`];
+  }
+  if (n.kind === 'pre') return ['Gateway route', n.prefix, n.pub ? `<p>${n.prefix === '/health' ? 'Answered by the gateway itself, with no auth.' : 'Public: no Firebase token needed. The URL itself is signed by the service that made it and expires after an hour.'}</p>${n.target ? `<p>Proxied to ${go(n.target)}.</p>` : ''}` : `<p>Needs a Firebase ID token. The gateway verifies it, sets <code>X-Cove-Uid</code> to the verified uid and proxies the request to ${go(n.target)}.</p><h3>Endpoints behind it</h3>${list(Object.values(N).filter(x => x.kind === 'ep' && 'svc:' + x.svc === n.target && match(n.prefix, x.ep.p)).map(x => x.id))}`];
+  const info = {
+    ios: ['Client', 'iOS app', '<p>SwiftUI app. All app data goes through <code>CoveAPIClient</code>, generated from the gateway spec copied to <code>apps/ios/Cove/Networking/Generated/openapi.yaml</code>. Debug builds call staging-api.coveapp.dev; Release builds call api.coveapp.dev.</p><h3>Endpoints it calls</h3>' + list(eps.filter(e => IOS.has(e.op) && e.gw).map(epId))],
+    fb: ['Identity', 'Firebase Auth', '<p>Sign-in only: email, Google and Facebook. The app sends the Firebase ID token with every gateway call. Firestore and Firebase Storage are retired.</p>'],
+    gw: ['Gateway', 'cove-api', '<p>The only public entry point. Protected routes go through the <code>covauth</code> middleware, which verifies the Firebase ID token, then a proxy that sets <code>X-Cove-Uid</code> and forwards by path prefix. The gateway has no tables of its own.</p><p class="note">Spec: <code>services/cove-api/api/openapi.yaml</code>, the contract the iOS client is generated from.</p><h3>Routes</h3>' + list(pres.map(r => 'pre:' + r.p))],
+    imgproxy: ['Image server', 'imgproxy', '<p>Serves resized variants of image originals from Garage at public <code>/i/*</code> URLs. Services sign each URL with the shared key in <code>packages/imgproxy</code>; a URL is valid for one hour.</p>'],
+    garage: ['Object storage', 'Garage', '<p>S3-compatible storage for image originals. cove-media uploads them; imgproxy reads them. Image metadata (dimensions, which item, place or business) lives in ' + go('tbl:catalog.media') + '.</p>']};
+  return info[id];
+}
+function select(id) {
+  sel = id; paint();
+  if (!id) { P.classList.remove('open'); return; }
+  const [k, t, b] = details(id);
+  document.getElementById('kind').textContent = k; document.getElementById('title').textContent = t; PB.innerHTML = b; PB.scrollTop = 0;
+  P.classList.add('open');
+}
+PB.addEventListener('click', ev => { const b = ev.target.closest('[data-go]'); if (b) { select(b.dataset.go); EL[b.dataset.go]?.scrollIntoView({block: 'nearest', inline: 'nearest'}); } });
+document.getElementById('close').addEventListener('click', () => select(null));
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') select(null); });
+
+// controls
+document.getElementById('fk').addEventListener('change', ev => G.classList.toggle('fkoff', !ev.target.checked));
+document.getElementById('health').addEventListener('change', ev => { G.classList.toggle('nohealth', !ev.target.checked); draw(); });
+const Q = document.getElementById('q');
+Q.addEventListener('input', () => {
+  const q = Q.value.trim().toLowerCase();
+  G.classList.toggle('searching', !!q);
+  for (const [id, el] of Object.entries(EL)) el.classList.toggle('match', !!q && (N[id].text || N[id].label || '').toLowerCase().includes(q));
+});
+Q.addEventListener('keydown', ev => { if (ev.key === 'Enter') { const m = G.querySelector('.match'); if (m) { select(m.dataset.id); m.scrollIntoView({block: 'nearest', inline: 'nearest'}); } } });
+draw();
+if (innerWidth >= 1200) select('ep:cove-directory:GET /places/{id}');
+}
+</script>
+</body>
+</html>
