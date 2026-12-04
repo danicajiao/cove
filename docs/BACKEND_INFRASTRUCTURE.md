@@ -313,7 +313,7 @@ us-central1-docker.pkg.dev/cove-6a685/services/cove-catalog:sha-abc1234
 us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-abc1234
 ```
 
-Tags use the Git commit SHA (not `latest`) so every deployed version is traceable. The staging overlay pins the `sha-*` tag from the most recent CI build; the prod overlay promotes the same tag after staging validation.
+Tags use the Git commit SHA (not `latest`) so every deployed version is traceable. The staging overlay pins the `sha-*` tag from the most recent build on `main`; the prod overlay gets the same tags only when staging is promoted by hand (`ci-services.yml` with `promote_to_prod`).
 
 ---
 

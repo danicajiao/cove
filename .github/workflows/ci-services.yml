@@ -16,10 +16,16 @@ on:
   # touches a service or packages/imgproxy. CI Gate in ci.yml is the
   # required check.
   workflow_call:
-  # Allows manually triggering a build+push from any branch.
-  # Useful for bootstrapping GAR before the integration branch merges to main,
-  # or for emergency re-deploys.
+  # Manual runs. By default: build, push and open a staging bump PR from any
+  # branch (bootstrapping GAR from an integration branch, emergency
+  # re-deploys). With promote_to_prod, nothing is built: the run opens a PR
+  # that sets the prod overlay to the tags staging runs now.
   workflow_dispatch:
+    inputs:
+      promote_to_prod:
+        description: Promote the images staging runs now to prod (no build). Run from main.
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,6 +35,7 @@ jobs:
   # ── cove-api ──────────────────────────────────────────────────────────────
   cove-api:
     name: cove-api
+    if: ${{ !inputs.promote_to_prod }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -89,6 +96,7 @@ jobs:
   # ── cove-media ────────────────────────────────────────────────────────────
   cove-media:
     name: cove-media
+    if: ${{ !inputs.promote_to_prod }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -156,6 +164,7 @@ jobs:
   # ── cove-catalog ──────────────────────────────────────────────────────────
   cove-catalog:
     name: cove-catalog
+    if: ${{ !inputs.promote_to_prod }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -220,6 +229,7 @@ jobs:
   # ── cove-directory ────────────────────────────────────────────────────────
   cove-directory:
     name: cove-directory
+    if: ${{ !inputs.promote_to_prod }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -284,6 +294,7 @@ jobs:
   # ── cove-user ─────────────────────────────────────────────────────────────
   cove-user:
     name: cove-user
+    if: ${{ !inputs.promote_to_prod }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -344,6 +355,7 @@ jobs:
   # ── packages/imgproxy ─────────────────────────────────────────────────────
   packages-imgproxy:
     name: packages/imgproxy
+    if: ${{ !inputs.promote_to_prod }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -373,8 +385,9 @@ jobs:
     name: Open homelab PR — bump overlay tags
     runs-on: ubuntu-latest
     needs: [cove-api, cove-media, cove-catalog, cove-directory, cove-user, packages-imgproxy]
-    # Only runs after a successful image push — same gate as the push steps above.
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    # Only runs after a successful image push — same gate as the push steps
+    # above. Always staging only: prod is promoted by promote-prod.
+    if: ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && !inputs.promote_to_prod
 
     permissions:
       contents: read
@@ -402,18 +415,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # On main: update both staging and prod overlays in one PR so they
-          # are always in sync after a release. On any other branch (e.g. an
-          # integration branch workflow_dispatch): staging only for validation.
-          if [ "$GIT_REF" = "refs/heads/main" ]; then
-            OVERLAYS="apps/cove/overlays/staging/kustomization.yaml apps/cove/overlays/prod/kustomization.yaml"
-            BRANCH="deploy/cove-prod-sha-${SHORT_SHA}"
-            ENV_LABEL="staging + prod"
-          else
-            OVERLAYS="apps/cove/overlays/staging/kustomization.yaml"
-            BRANCH="deploy/cove-staging-sha-${SHORT_SHA}"
-            ENV_LABEL="staging"
-          fi
+          # Staging only, from main or any other branch. Prod is promoted
+          # separately (promote-prod), once staging has been checked, so a
+          # deploy that needs migrations never reaches prod with the images.
+          OVERLAYS="apps/cove/overlays/staging/kustomization.yaml"
+          BRANCH="deploy/cove-staging-sha-${SHORT_SHA}"
+          ENV_LABEL="staging"
 
           # Checkout the branch before running sed so the working tree is clean.
           # If the remote branch already exists (e.g. a CI re-run for the same
@@ -490,6 +497,100 @@ jobs:
             gh pr create \
               --repo danicajiao/homelab \
               --title "Bump cove services to SHA \`${SHORT_SHA}\`" \
+              --body-file /tmp/pr-body.md \
+              --base main \
+              --head "${BRANCH}"
+          fi
+
+  promote-prod:
+    name: Open homelab PR — promote staging to prod
+    runs-on: ubuntu-latest
+    # Manual only: workflow_dispatch with promote_to_prod, from main.
+    if: github.event_name == 'workflow_dispatch' && inputs.promote_to_prod
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Promote to prod from main (this run is on ${{ github.ref_name }})."
+          exit 1
+
+      - name: Checkout homelab
+        uses: actions/checkout@v6
+        with:
+          repository: danicajiao/homelab
+          token: ${{ secrets.HOMELAB_PAT }}
+
+      - name: Copy staging tags to prod and open PR
+        env:
+          GH_TOKEN: ${{ secrets.HOMELAB_PAT }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          STAGING=apps/cove/overlays/staging/kustomization.yaml
+          PROD=apps/cove/overlays/prod/kustomization.yaml
+          SERVICES="cove-api cove-media cove-catalog cove-directory cove-user"
+          REG=us-central1-docker.pkg.dev/cove-6a685/services
+
+          # The tag each service runs on staging: the newTag line after its name.
+          tag_in() { awk -v n="name: ${REG}/$2" '$0 ~ n"$" {f=1; next} f && /newTag:/ {print $2; exit}' "$1"; }
+
+          SUMMARY=""
+          for svc in $SERVICES; do
+            NEW=$(tag_in "$STAGING" "$svc"); OLD=$(tag_in "$PROD" "$svc")
+            if [ -z "$NEW" ] || [ -z "$OLD" ]; then
+              echo "::error::No images entry for ${svc} in staging or prod"
+              exit 1
+            fi
+            awk -v n="name: ${REG}/${svc}" -v t="$NEW" '
+              $0 ~ n"$" {f=1; print; next}
+              f && /newTag:/ {sub(/newTag: .*/, "newTag: " t); f=0}
+              {print}' "$PROD" > "$PROD.tmp" && mv "$PROD.tmp" "$PROD"
+            SUMMARY="${SUMMARY}| \`${svc}\` | \`${OLD}\` | \`${NEW}\` |"$'\n'
+          done
+
+          if git diff --quiet "$PROD"; then
+            echo "Prod already runs the staging tags. Nothing to promote."
+            exit 0
+          fi
+
+          # Name the branch after the cove-api tag (all services share one SHA
+          # after a normal staging deploy).
+          SHA=$(tag_in "$STAGING" cove-api); SHA=${SHA#sha-}; SHORT_SHA=${SHA:0:8}
+          BRANCH="deploy/cove-prod-sha-${SHORT_SHA}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${BRANCH}"
+          git add "$PROD"
+          git commit -m "Promote cove services to prod at sha-${SHORT_SHA}"
+          git push --force-with-lease origin "${BRANCH}"
+
+          {
+            echo "## Deploy — prod"
+            echo ""
+            echo "Sets the prod overlay to the tags staging runs now."
+            echo ""
+            echo "| Service | Prod now | Promoted from staging |"
+            echo "|---|---|---|"
+            printf '%s' "$SUMMARY"
+            echo ""
+            echo "**Source:** [danicajiao/cove@${SHORT_SHA}](https://github.com/danicajiao/cove/commit/${SHA})"
+            echo "**CI run:** https://github.com/danicajiao/cove/actions/runs/${RUN_ID}"
+            echo ""
+            echo "## Checklist"
+            echo "- [ ] Staging verified on these tags"
+            echo "- [ ] Prod migrations for this release applied (see docs/DATABASE_MIGRATIONS.md)"
+          } > /tmp/pr-body.md
+
+          EXISTING_PR=$(gh pr list --repo danicajiao/homelab --head "${BRANCH}" --json url --jq '.[0].url // ""')
+          if [ -n "$EXISTING_PR" ]; then
+            echo "Branch updated. PR already open: ${EXISTING_PR}"
+          else
+            gh pr create \
+              --repo danicajiao/homelab \
+              --title "Promote cove services to prod at \`${SHORT_SHA}\`" \
               --body-file /tmp/pr-body.md \
               --base main \
               --head "${BRANCH}"

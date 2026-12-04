@@ -157,6 +157,8 @@ kubectl exec -n cove-staging cove-db-1 -c postgres -- psql -U postgres -d cove -
 
 Migrations are run by hand, before the matching service images roll out. Most can go out ahead of the code, but a rename breaks the images that still use the old names, so the migrations and the new images must ship in the same deploy.
 
+A merge to `main` only opens a staging bump PR in `homelab`; prod gets its own PR when you promote staging by hand (see [CI - Services](CI_CD_WORKFLOWS.md#5-ci---services-ci-servicesyml)). So each environment's deploy is: run its migrations, then merge its bump PR straight away, since Argo CD rolls out a merged bump within minutes.
+
 ### Businesses operate places (epic #459)
 
 Run in this order, then roll out the new `cove-directory`, `cove-catalog` and `cove-user` images straight away. Roll out the new `cove-api` with them: it routes `/businesses/*`, which the new iOS build calls.
