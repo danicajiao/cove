@@ -281,7 +281,7 @@ All components are defined in the **Components page** of the Figma file. Views s
 | Section Header | `apps/ios/Cove/Components/SectionHeader.swift` | Title (Body LG) + optional link (Body MD) in `brand/accent`: "See all →" or "Map →". See [Section header links](#section-header-links) |
 | Wordmark | `apps/ios/Cove/Components/Wordmark.swift` | The "Cove." logo in Gazpacho Heavy: `.large` (60/66) on Welcome and `.regular` (40/44) above the auth and onboarding forms, both at -5%. Not a text style |
 | Divider | `apps/ios/Cove/Components/OrDivider.swift` | Plain line and "OR" variants. `OrDivider` is the "OR" variant (Caption in `text/quaternary` between two `fills/quaternary` rules), used in the sign-up sheet |
-| Item | `apps/ios/Cove/Components/ItemCard.swift` | Name (Heading XS), producer (Caption), price (Body SM Bold). The `On Sale` variant is design-only for now |
+| Item | `apps/ios/Cove/Components/ItemCard.swift` | Name (Heading XS), maker (Caption), price (Body SM Bold). The `On Sale` variant is design-only for now |
 | Category Card | `apps/ios/Cove/Components/CategoryCard.swift` | Home shelf card, 130×60: parent (Caption SM), name (Heading XS). One variant per category image |
 | Interest Category Card | `apps/ios/Cove/Components/InterestCategoryCard.swift` | Onboarding card: name (Heading MD), selected badge |
 | Chip | `apps/ios/Cove/Components/Chip.swift` | Onboarding interest pill (Body SM) |

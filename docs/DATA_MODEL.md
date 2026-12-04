@@ -1,12 +1,12 @@
 # Data Model
 
-> **Status:** Canonical data-model + services document (November 2026). This revision describes the producer/place model from epic #393, including the split of `cove-item` into `cove-catalog` and `cove-directory` (#413); the gateway, CI and homelab changes land in #398, #415 and #416. Phase 3 is complete — `cove-catalog` and `cove-user` are deployed to `cove-staging` (prod promotion follows the integration-branch merge to `main`) and the iOS app calls them via the cove-api gateway. Firebase Firestore and Storage have been retired. For cluster and phase plan see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md); for Postgres mechanics see [Postgres Primer](POSTGRES_PRIMER.md); for the image pipeline see [Media Architecture](MEDIA_ARCHITECTURE.md); for item kinds, secondhand items and visit lists see [Item Availability](ITEM_AVAILABILITY.md).
+> **Status:** Canonical data-model + services document (December 2026). This revision describes businesses operating places from epic #459: every place has one operating business, "producer" is renamed "business" throughout, signals attach to businesses and items only, and markets list their vendors. It builds on the place model from epic #393, including the split of `cove-item` into `cove-catalog` and `cove-directory` (#413); the gateway, CI and homelab changes land in #398, #415 and #416. Phase 3 is complete — `cove-catalog` and `cove-user` are deployed to `cove-staging` (prod promotion follows the integration-branch merge to `main`) and the iOS app calls them via the cove-api gateway. Firebase Firestore and Storage have been retired. For cluster and phase plan see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md); for Postgres mechanics see [Postgres Primer](POSTGRES_PRIMER.md); for the image pipeline see [Media Architecture](MEDIA_ARCHITECTURE.md); for item kinds, secondhand items and visit lists see [Item Availability](ITEM_AVAILABILITY.md).
 
 ## Contents
 
 - [Overview](#overview)
 - [The core reframe: the trust layer is the product](#the-core-reframe-the-trust-layer-is-the-product)
-- [Entity model: producer, place, item](#entity-model-producer-place-item)
+- [Entity model: business, place, item](#entity-model-business-place-item)
 - [Listings and ownership](#listings-and-ownership)
 - [Services](#services)
 - [Single Postgres cluster, schemas per service](#single-postgres-cluster-schemas-per-service)
@@ -29,7 +29,7 @@
 
 ## Overview
 
-Cove is a **local community discovery platform**. People explore what their community offers (producers, places, and later events), looking for things like "a good cortado," "handmade ceramics" or "Ethiopian food." Cove surfaces nearby producers and the places to find them, ranked by earned trust rather than ad spend or review volume. Cove doesn't sell anything: visits and purchases happen in person, and there is no order management or payment processing.
+Cove is a **local community discovery platform**. People explore what their community offers (businesses, places, and later events), looking for things like "a good cortado," "handmade ceramics" or "Ethiopian food." Cove surfaces nearby businesses and the places to find them, ranked by earned trust rather than ad spend or review volume. Cove doesn't sell anything: visits and purchases happen in person, and there is no order management or payment processing.
 
 The v1 backend uses:
 - **Postgres** (one CNPG cluster, schemas per service) for all structured data
@@ -61,28 +61,28 @@ The consequences for the data model:
 - **Trust signals are first-class structured data**, not display badges. They drive the ranking.
 - **Visibility is never for sale.** The ranking function consumes only trust, proximity, and relevance — never spend.
 
-This is why the model below centers the *producer + place graph and trust layer* rather than a product catalog. Products are the search surface; the trust-ranked graph is the product.
+This is why the model below centers the *business + place graph and trust layer* rather than a product catalog. Products are the search surface; the trust-ranked graph is the product.
 
 ---
 
-## Entity model: producer, place, item
+## Entity model: business, place, item
 
 Cove separates **who makes** a thing from **where you find it** — *"Cove tells you who near you makes or sells it."*
 
 | Entity | Role | Carries | Local-availability gate? |
 |---|---|---|---|
-| **producer** | Who makes it: a company *or* an individual (farm, roaster, chocolatier, baker, artist, musician, brewery), including a brand like Levi's | Provenance signals (B Corp, 1% for the Planet) + **tier** (Verified Business / Individual Lister) | No — can be national |
-| **place** | Where you go. `type` is one of café, restaurant, bar, bakery, dessert shop, shop, gallery, studio, market, venue, taproom | **location** + optional category tags (`place_categories`). Its trust signals are its operator's (planned: [Businesses, places and vendors](#businesses-places-and-vendors)) | **Yes — must be local** |
-| **item** | What a producer makes, and what a user searches for | Its own signals (USDA Organic); made by **one** producer, **sold at** many places; a **kind** that says how it's sold (planned) | Via its places |
+| **business** | Who makes it or runs a place: a company *or* an individual (farm, roaster, chocolatier, baker, artist, musician, brewery, boutique, market organizer), including a brand like Levi's | Provenance signals (B Corp, 1% for the Planet) + **tier** (Verified Business / Individual Lister) | No — can be national |
+| **place** | Where you go. `type` is one of café, restaurant, bar, bakery, dessert shop, shop, gallery, studio, market, venue, taproom | **location** + optional category tags (`place_categories`) + exactly one operating business, whose trust signals it shows ([Businesses, places and vendors](#businesses-places-and-vendors)) | **Yes — must be local** |
+| **item** | What a business makes, and what a user searches for | Its own signals (USDA Organic); made by **one** business, **sold at** many places; a **kind** that says how it's sold (planned) | Via its places |
 
-"Producer" and "place" are both the internal names and the consumer-facing words. A `type` carries the specifics: a market and a gallery are both places, of different types. On an item, the consumer labels are **"Made by"** (the producer) and **"Sold at"** (its places). On a place page, items split into **"Made here"** (from the producer that runs the place) and **"From local producers"**.
+"Business" and "place" are both the internal names and the consumer-facing words. A `type` carries the specifics: a market and a gallery are both places, of different types. On an item, the consumer labels are **"Made by"** (the business that makes it) and **"Sold at"** (its places). On a place page, items split into **"Made here"** (from the business that runs the place) and **"From local businesses"**.
 
-### Why separating producer from where-to-find-it matters
+### Why separating the maker from where-to-find-it matters
 
 It correctly handles real cases and reframes the "national chains" concern:
 
-- **A local boutique selling Patagonia.** Place = the boutique (`type: shop`, local), run by the boutique's business, which holds its signals. Producer = Patagonia (B Corp, national). The item carries Patagonia's producer trust *on top of* the boutique's local trust.
-- **An individual potter.** Producer = the potter (Individual Lister tier, her provenance signals). She's available at her **studio** (`type: studio`, by appointment), a **gallery** (`type: gallery`, someone else's), and the **Saturday market** (`type: market`, a shared place). One producer, one item, many places.
+- **A local boutique selling Patagonia.** Place = the boutique (`type: shop`, local), run by the boutique's business, which holds its signals. Maker = Patagonia (B Corp, national). The item carries Patagonia's trust *on top of* the boutique's local trust.
+- **An individual potter.** Business = the potter (Individual Lister tier, her provenance signals). She's available at her **studio** (`type: studio`, by appointment), a **gallery** (`type: gallery`, someone else's), and the **Saturday market** (`type: market`, a shared place). One business, one item, many places.
 - **Patagonia's own RiNo store.** Surfaces *because* it has a local place AND genuine signals — not excluded for being national.
 - **Walmart.** Has local stores too, but no meaningful trust signals, so the ranking buries it.
 
@@ -90,24 +90,24 @@ The rule is not "local only." It is **require a local point of availability, the
 
 ### Businesses, places and vendors
 
-> **Status:** Planned, not built. Today `places.run_by_producer_id` is nullable, places without it are "independent", and `catalog.entity_signals` can attach signals to a place.
+> **Status:** Built in epic #459 (cove-directory migrations `000005`–`000007`, cove-catalog `000008`–`000009`, cove-user `000004`). `GET /businesses/{id}` and `GET /places/{id}` return operators, vendors and "sells at" places, and the iOS app has business and place pages.
 
-**Every place is run by exactly one business.** A business is whoever operates it: a roaster with cafés, a boutique, a restaurant group, or the company that runs a farmers market. Some businesses make items (a producer), some only run places, and some do both. A brand like Levi's makes items and runs no place in Denver.
+**Every place is run by exactly one business.** A business is whoever operates it: a roaster with cafés, a boutique, a restaurant group, or the company that runs a farmers market. Some businesses make items, some only run places, and some do both. A brand like Levi's makes items and runs no place in Denver.
 
-| Relationship | Cardinality | Example |
-|---|---|---|
-| business **operates** place | Exactly one operator per place; a business runs any number of places | Mango Tree Coffee operates its Englewood and Littleton cafés |
-| business **sells at** place | Many-to-many, with an optional schedule and booth note | Mango Tree Coffee sells at South Pearl Street Market on Sundays |
-| business **makes** item | One maker per item | Mango Tree Coffee makes its Mafafas beans |
-| item **is available at** place | Many-to-many (`availability`) | Mafafas beans are available at South Pearl Street Market |
+| Relationship | Cardinality | Stored in | Example |
+|---|---|---|---|
+| business **operates** place | Exactly one operator per place; a business runs any number of places | `directory.places.operated_by` (`NOT NULL`) | Mango Tree Coffee operates its Englewood and Littleton cafés |
+| business **sells at** place | Many-to-many, with an optional schedule and booth note | `directory.place_vendors` | Mango Tree Coffee sells at South Pearl Street Market on Sundays |
+| business **makes** item | One maker per item | `catalog.items.business_id` | Mango Tree Coffee makes its Mafafas beans |
+| item **is available at** place | Many-to-many | `catalog.availability` | Mafafas beans are available at South Pearl Street Market |
 
-- **Operating and selling are different.** The operator owns the place's page and its signals. A vendor or supplier sells at the place without running it. A café that stocks Onyx beans and a market vendor are both "sells at"; only the market company or the café owner "operates".
-- **Signals live on businesses and items, never on places.** A place shows its operator's signals, no more and no fewer: every Mango Tree location shows Mango Tree's signals, and adding one to the business adds it to all of its places. An item at a place shows its maker's signals, the place operator's signals and its own.
-- **A business that makes nothing is not a producer.** It has a page listing the places it runs, but no "Made by" items, and it never appears as an item's maker.
+- **Operating and selling are different.** The operator owns the place's page and its signals. A vendor or supplier sells at the place without running it. A café that stocks Onyx beans and a market vendor are both "sells at"; only the market company or the café owner "operates". A trigger on each side stops a place's operator from also being listed as its vendor.
+- **Signals live on businesses and items, never on places.** A place shows its operator's signals, no more and no fewer: every Mango Tree location shows Mango Tree's signals, and adding one to the business adds it to all of its places. An item shows its own signals, its maker's, and those of the operators of the active places that have it, with each business listed once.
+- **A business that makes nothing has no "Made by" items.** Its page lists the places it runs and the places it sells at, and it never appears as an item's maker. Whether "makes items" becomes a stored flag is still open ([Open items](#open-items)); for now it is derived from having items.
 
 #### Markets and vendors
 
-A farmers market is a place of type `market`, run by the business that organizes it. Its vendors are businesses that sell there.
+A farmers market is a place of type `market`, run by the business that organizes it. Its vendors are businesses that sell there. This is the seed data in cove-directory `000007_seed_south_pearl_market` and cove-catalog `000009_seed_south_pearl_market`:
 
 ```
 Business: Jarman and Co                   ← operates the market, makes no items
@@ -115,28 +115,33 @@ Business: Jarman and Co                   ← operates the market, makes no item
 
 Place: South Pearl Street Market (type: market, Sundays May–Nov)
   ├─ operated by Jarman and Co
-  ├─ vendor: Mango Tree Coffee            ← sells at, also runs its own cafés
+  ├─ vendor: Mango Tree Coffee            ← sells at
   │    └─ items here: Mafafas beans, Cold Brew    (a subset of its catalog)
-  └─ vendor: Bonfire Burritos             ← sells at, also runs its own restaurants
+  └─ vendor: Bonfire Burritos             ← sells at
        └─ items here: Chupacabra Burrito
 ```
 
-- **The market lists its vendors from the "sells at" link,** so a vendor appears as soon as it joins, before any of its items are listed. Makers whose items are available at the place but who have no "sells at" link are listed after them.
-- **A vendor picks what it brings.** A market booth carries a reduced selection, so joining a market selects nothing. The vendor ticks the items it brings, and each one gets an `availability` row at the market. Seasonal items can carry a date range, or are unticked when the season ends, and the Availability Line's Stale state ("Seen here · 5w ago") covers items that stop being confirmed.
+Mango Tree Coffee and Bonfire Burritos also run cafés and restaurants of their own; those places aren't seeded yet.
+
+- **The market lists its vendors from the "sells at" link,** so a vendor appears as soon as it joins, before any of its items are listed. Makers whose items are available at the place but who have no "sells at" link are listed after them. The operator, the fallback business Other and inactive businesses are never listed as vendors. Each vendor carries its `tier` (businesses have no type column), its logo, its signals, and the schedule and note from its "sells at" row.
+- **A vendor picks what it brings.** A market booth carries a reduced selection, so joining a market selects nothing. The vendor ticks the items it brings, and each one gets an `availability` row at the market. Seasonal items can carry a date range, or are unticked when the season ends, and the Availability Line's Stale state ("Seen here · 5w ago") covers items that stop being confirmed. Today the rows are written by seed migrations; vendor self-service comes with [Listings and ownership](#listings-and-ownership).
 - **Items sold only at the market** are ordinary items whose only availability is the market.
 - **Before a vendor claims its page,** the market's operator or the community can add the vendor and its items, and the vendor takes them over when it claims ([Listings and ownership](#listings-and-ownership)).
-- **On the vendor's own page,** the market appears under "Also available at" with just the items brought there, next to the vendor's own locations under "Their locations".
+- **On the vendor's own page,** the market appears under "Also available at" (the `sells_at` list from `GET /businesses/{id}`), next to the vendor's own locations under "Their locations" (`places`).
 
-#### Schema direction
+#### Schema
 
-- `directory.places.run_by_producer_id` becomes `operated_by` and `NOT NULL`. Seed places with no operator today get a business of their own.
-- `catalog.items.producer_id` becomes `business_id`: an item's maker is a business.
-- **"Producer" is renamed "business" everywhere:** `directory.producers` becomes `directory.businesses`, every `producer_id` becomes `business_id`, `run_by_producer_id` becomes `operated_by`, the API's producer endpoints and types become business ones, and the app and Figma say "business". "Made by" stays as the label for an item's maker. Whether "makes items" is a stored flag or derived from having items is settled in the migration.
-- A new `directory.place_vendors (business_id, place_id, schedule, note)` records "sells at". Item selection stays in `catalog.availability`.
-- `catalog.entity_signals.place_id` is dropped, and `places.trust_score` with it: a place's trust is its operator's.
-- A place claim becomes a claim of its operator, so `directory.memberships` only needs the business side.
+What epic #459 changed, all with `ALTER ... RENAME` in new migrations so existing follows and favorites carry over:
 
-When an item's maker operates the place being viewed, the item reads "Made by them, sold here" instead of linking out. A business like New Belgium is still a **business** (B Corp) plus a **place** (`type: taproom`) it operates: the business is also sold at other places, and the taproom can carry guest producers.
+- `directory.producers` became `directory.businesses`, and every `producer_id` became `business_id` (`catalog.items`, `catalog.entity_signals`, `catalog.media`, `profile.follows`). `catalog.availability.listing_source` `producer_listed` became `business_listed`.
+- `directory.places.run_by_producer_id` became `operated_by` and `NOT NULL`. Each place that had no operator got a business of its own, named after the place and in the same city.
+- `directory.place_vendors (business_id, place_id, schedule, note)` records "sells at". Item selection stays in `catalog.availability`.
+- Place signals moved onto each place's operator, keeping the stronger status when both had one, and `catalog.entity_signals.place_id` was dropped. `places.trust_score` was dropped too: a place's trust is its operator's.
+- The API's producer endpoint and types became business ones: `GET /businesses/{id}`, with `GET /producers/{id}` kept as a deprecated alias until an iOS build that calls `/businesses/{id}` has shipped. The app says "business" too; "Made by" stays as the label for an item's maker.
+
+Still planned: a place claim becomes a claim of its operator, so `directory.memberships` only needs the business side. The table doesn't exist yet; it comes with [Listings and ownership](#listings-and-ownership).
+
+When an item's maker operates the place being viewed, the item reads "Made by them, sold here" instead of linking out. A business like New Belgium is still a **business** (B Corp) plus a **place** (`type: taproom`) it operates: the business is also sold at other places, and the taproom can carry guest businesses' beers.
 
 ### Item kinds
 
@@ -147,23 +152,23 @@ An item's **kind** says how it's sold, and so which places can have it:
 | Kind | Which places have it | Example |
 |---|---|---|
 | **Goods** (default) | Any place that carries it, new or secondhand | Onyx beans, an art print, a vintage lamp |
-| **House-made** | Only places its producer runs | A Call Your Mother bagel |
+| **House-made** | Only places its maker runs | A Call Your Mother bagel |
 | **One of a kind** | One place, until it sells | An original painting |
 
-- **House-made items follow the producer.** By default one is at every place its producer runs (`items.at_every_location`). That's worked out when it's read, so a new location has the menu the day it opens. Stored `availability` rows only record exceptions: turned off at one place, or a different price there. A location's own special is set to "only some" and lists each place that has it.
+- **House-made items follow the maker.** By default one is at every place its maker runs (`items.at_every_location`). That's worked out when it's read, so a new location has the menu the day it opens. Stored `availability` rows only record exceptions: turned off at one place, or a different price there. A location's own special is set to "only some" and lists each place that has it.
 - **One of a kind means only one was ever made.** A vintage copy of a design made many times is Goods. Being secondhand belongs to the copy, so it goes on each shop's `availability` row along with that shop's price.
 - **The `catalog.item_places` view** applies these rules. Every query that asks where an item is, including [the discovery query](#the-discovery-query), reads the view rather than `availability`.
 
 ### Brands and unknown makers
 
-> **Status:** Planned, not built. Today `catalog.items.producer_id` is nullable, and `catalog.items.brand` holds a plain brand name for items without a producer.
+> **Status:** Partly built. The fallback business Other exists (cove-directory `000005_businesses`, fixed ID `f1000001-c0ff-0000-0000-000000000000`). The rest is planned: `catalog.items.business_id` is still nullable, and `catalog.items.brand` still holds a plain brand name for items without a maker.
 
-Every item has a producer:
+Every item has a maker, and the maker is a business:
 
-- **Brands are producers.** Levi's and DWR get producer pages like any other maker. The community can start one, and the business claims it later ([Listings and ownership](#listings-and-ownership)). A page doesn't mean a boost: a brand with no trust signals adds nothing to the ranking. Vintage Levi's at a family-owned consignment shop has Levi's as its producer, and the shop is still what Cove promotes. Resale is itself a values signal on the place.
-- **Unknown makers share one fallback producer, Other** (slug `other`). It has no page and stays out of producer listings and trust scoring. Whoever adds the item picks "Other" as the maker; item cards and Item Details show "Other" as plain text, and "More at" the place instead of "More from" the producer.
+- **Brands are businesses.** Levi's and DWR get business pages like any other maker. The community can start one, and the business claims it later ([Listings and ownership](#listings-and-ownership)). A page doesn't mean a boost: a brand with no trust signals adds nothing to the ranking. Vintage Levi's at a family-owned consignment shop has Levi's as its maker, and the shop is still what Cove promotes. Resale is itself a values signal on the shop's business.
+- **Unknown makers share one fallback business, Other** (slug `other`). It has no page: `GET /businesses/{id}` returns 404 for it, a place never shows it as its operator, it is never a vendor (a `CHECK` on `place_vendors`) and it can't be followed. It stays out of business listings and trust scoring, and discovery returns no `business` for its items. It must stay active, since discovery hides items whose maker is inactive. Whoever adds the item picks "Other" as the maker; item cards and Item Details show "Other" as plain text, and "More at" the place instead of "More from" the maker.
 
-Once brands are backfilled as producers, `producer_id` becomes `NOT NULL` and `brand` is dropped. Whether the community can start a page for an individual maker is still open ([Open items](#open-items)).
+Once brands are backfilled as businesses, `business_id` becomes `NOT NULL` and `brand` is dropped. Whether the community can start a page for an individual maker is still open ([Open items](#open-items)).
 
 ### Place categories
 
@@ -187,7 +192,7 @@ A listing can start with Cove or with the community, and the business can claim 
 
 | Data | Before a claim | After a claim |
 |---|---|---|
-| **Facts:** name, address, hours, type, categories, linked producer | Anyone suggests a change; Cove approves it | The business edits directly; the community can flag errors |
+| **Facts:** name, address, hours, type, categories, operating business | Anyone suggests a change; Cove approves it | The business edits directly; the community can flag errors |
 | **Official content:** description, photos, items, events | Cove or the community fills it in | The business controls it |
 | **Community voice:** visits, photos, reviews, vouches | Belongs to the community | Stays with the community; the business can reply or report, not delete |
 | **Trust signals** | Verified by Cove | Verified by Cove; the business can submit evidence |
@@ -196,7 +201,7 @@ A listing can start with Cove or with the community, and the business can claim 
 
 - **Adding a place:** anyone can submit one. It needs a real Denver-area address and a duplicate check, and Cove approves it before it goes live. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
 - **Editing a listing:** people suggest edits, and nobody edits an unclaimed page directly.
-- **Adding a producer:** anyone can submit a company, including a brand like Levi's, since every item needs a producer ([Brands and unknown makers](#brands-and-unknown-makers)). An individual appears only as a name attached to a place until they opt in, because a producer can be one person working from home.
+- **Adding a business:** anyone can submit a company, including a brand like Levi's, since every item needs a maker ([Brands and unknown makers](#brands-and-unknown-makers)). An individual appears only as a name attached to a place until they opt in, because a maker can be one person working from home.
 - **Claiming a listing:** Cove verifies the claim through a contact already tied to the business, such as its public phone number or website domain, never a contact the claimant supplies. A claim proves control of the listing. `tier` and the trust signals stay separate from it.
 - **Running a listing:** the claimant becomes the owner and can add admins and staff. These are normal Cove accounts, and one person can manage several listings.
 - **Leaving:** a business can give up its claim, which returns the listing to unclaimed. It cannot delete the listing or the community's content, except to remove a home address or to honor an individual's privacy request.
@@ -252,30 +257,25 @@ Steps 1 to 3 belong to brief phase v2, and steps 4 and 5 to v3.
 
 These changes are additive, and all of them live in `directory` so `cove-directory` keeps to the ownership rule. Names are a starting point, to be settled in the migrations.
 
-- **Provenance on `producers` and `places`:** `source` (`seed`, `community`, `business`), `created_by`, and `published_at` so a submission can exist before it goes live. Once people can edit listings, a seed migration must not overwrite those rows.
-- **`claimed_at` on `producers` and `places`:** claim status is tracked apart from `tier`. Today `tier` defaults to `individual_lister`, which would wrongly label an unclaimed company, so it needs to become nullable until a tier is established.
-- **Individuals on `producers`:** a flag recording that the person opted in. Without it, only the name renders, and only on the place it is attached to.
+- **Provenance on `businesses` and `places`:** `source` (`seed`, `community`, `business`), `created_by`, and `published_at` so a submission can exist before it goes live. Once people can edit listings, a seed migration must not overwrite those rows.
+- **`claimed_at` on `businesses` and `places`:** claim status is tracked apart from `tier`. Today `tier` defaults to `individual_lister`, which would wrongly label an unclaimed company, so it needs to become nullable until a tier is established.
+- **Individuals on `businesses`:** a flag recording that the person opted in. Without it, only the name renders, and only on the place it is attached to.
 - **`directory.suggestions`:** proposed new listings and edits, with their status and reviewer.
 - **`directory.claims`:** claim requests, how each was verified, and the outcome.
-- **`directory.confirmations`:** one row per person per page (`user_id`, and exactly one of `producer_id`, `place_id` or `item_id`), with `confirmed_at` and how it was confirmed. The [verification level](#verification-levels) is computed from these, the claim and any upheld reports.
+- **`directory.confirmations`:** one row per person per page (`user_id`, and exactly one of `business_id`, `place_id` or `item_id`), with `confirmed_at` and how it was confirmed. The [verification level](#verification-levels) is computed from these, the claim and any upheld reports.
 
-Memberships link a user to a listing with a named role:
+Memberships link a user to a business with a named role. A place claim is a claim of its operator ([Businesses, places and vendors](#businesses-places-and-vendors)), so managing a place goes through its business and memberships need only the business side:
 
 ```sql
--- Exclusive arc: a membership is to either a producer or a place, not both.
 CREATE TABLE directory.memberships (
-    user_id     uuid        NOT NULL REFERENCES profile.users(id)  ON DELETE CASCADE,
-    producer_id uuid        REFERENCES directory.producers(id)     ON DELETE CASCADE,
-    place_id    uuid        REFERENCES directory.places(id)        ON DELETE CASCADE,
+    user_id     uuid        NOT NULL REFERENCES profile.users(id)        ON DELETE CASCADE,
+    business_id uuid        NOT NULL REFERENCES directory.businesses(id) ON DELETE CASCADE,
     role        text        NOT NULL CHECK (role IN ('owner', 'admin', 'staff')),
     created_at  timestamptz NOT NULL DEFAULT now(),
-    CHECK (num_nonnulls(producer_id, place_id) = 1)
+    PRIMARY KEY (user_id, business_id)
 );
 
-CREATE UNIQUE INDEX ON directory.memberships (user_id, producer_id) WHERE producer_id IS NOT NULL;
-CREATE UNIQUE INDEX ON directory.memberships (user_id, place_id)    WHERE place_id IS NOT NULL;
-CREATE INDEX ON directory.memberships (producer_id);
-CREATE INDEX ON directory.memberships (place_id);
+CREATE INDEX ON directory.memberships (business_id);
 ```
 
 Platform-level admin (Cove internal staff who can manage any listing) is handled separately via an `is_platform_admin` flag on `profile.users` or a dedicated internal tooling layer, not via memberships.
@@ -288,10 +288,10 @@ Platform-level admin (Cove internal staff who can manage any listing) is handled
 |---|---|---|
 | `cove-api` | `services/cove-api/` | Single ingress (BFF gateway). Validates Firebase ID tokens, routes to backend services, forwards UID via `X-Cove-Uid` and guest status via `X-Cove-Guest`. |
 | `cove-catalog` | `services/cove-catalog/` | Categories, items, availability, trust signals, media metadata, and the discovery endpoint (`GET /discovery`). Owns the `catalog` schema; reads `directory` for discovery. |
-| `cove-directory` | `services/cove-directory/` | Producers, places and place categories: `GET /producers/{id}`, `GET /places/{id}`, and next places by category and places for you. Owns the `directory` schema; reads `catalog` for signals, items sold at a place, and category matching. Self-serve onboarding and listing management land here later. |
+| `cove-directory` | `services/cove-directory/` | Businesses, places, market vendors and place categories: `GET /businesses/{id}` (with the places it runs and the places it sells at; `GET /producers/{id}` is a deprecated alias) and `GET /places/{id}` (with its operator, the operator's signals, its items and its vendors). Next: places by category and places for you. Owns the `directory` schema; reads `catalog` for signals, items sold at a place, and category matching. Self-serve onboarding and listing management land here later. |
 | `cove-user` | `services/cove-user/` | User profiles (including guest profiles and their daily cleanup), interest management, `GET /recommendations/categories` (level 1 home shelf ranking), `POST /users/me/activity` (attention activity). Visit lists are planned here. |
 | `cove-media` | `services/cove-media/` | Authenticated image uploads to Garage and signed-URL fetch via imgproxy. Stateless. |
-**Ownership rule:** each service writes only its own schema. Reads across schemas are allowed and granted explicitly: `cove-catalog` reads `directory` for discovery, `cove-directory` reads `catalog` for place and producer pages, and `cove-user` reads both. Directory data is seeded by migrations until community listings ship; see [Listings and ownership](#listings-and-ownership).
+**Ownership rule:** each service writes only its own schema. Reads across schemas are allowed and granted explicitly: `cove-catalog` reads `directory` for discovery, `cove-directory` reads `catalog` for place and business pages, and `cove-user` reads both. Directory data is seeded by migrations until community listings ship; see [Listings and ownership](#listings-and-ownership).
 
 The iOS app uses `swift-openapi-generator` to produce a typed Swift client per service. ViewModels never construct URLs or call `URLSession` directly — they consume repository protocols backed by the generated clients (see [iOS App Architecture](IOS_APP_ARCHITECTURE.md)).
 
@@ -303,13 +303,13 @@ All v1 services share one CNPG `Cluster` (`cove-db`) and one database (`cove`), 
 
 | Schema | Owning service | Tables |
 |---|---|---|
-| `directory` | `cove-directory` | `producers`, `places`, `place_categories` |
+| `directory` | `cove-directory` | `businesses`, `places`, `place_vendors`, `place_categories` |
 | `catalog` | `cove-catalog` | `categories`, `items`, `availability`, `media`, `signals`, `entity_signals` |
 | `profile` | `cove-user` | `users`, `user_flags`, `favorites`, `follows`, `interests`, `activity` |
 
 ### Why one cluster, not one per service
 
-The microservices orthodoxy is "one database per service" for failure isolation and team autonomy. None of those preconditions apply at Cove's v1 scale (one developer, single-node K3s, one product surface). What does apply is the cost of giving up referential integrity, JOINs, and atomic writes — and the **discovery query alone JOINs five tables across two schemas** (`catalog`'s items + availability + signals, `directory`'s producers + places). Pull in favorites and follows and the relational graph spans all three schemas. One cluster with schemas keeps logical service ownership while preserving Postgres's relational guarantees across the whole graph. Splitting later is a known, low-risk migration.
+The microservices orthodoxy is "one database per service" for failure isolation and team autonomy. None of those preconditions apply at Cove's v1 scale (one developer, single-node K3s, one product surface). What does apply is the cost of giving up referential integrity, JOINs, and atomic writes — and the **discovery query alone JOINs five tables across two schemas** (`catalog`'s items + availability + signals, `directory`'s businesses + places). Pull in favorites and follows and the relational graph spans all three schemas. One cluster with schemas keeps logical service ownership while preserving Postgres's relational guarantees across the whole graph. Splitting later is a known, low-risk migration.
 
 ### Cross-schema foreign keys
 
@@ -318,8 +318,9 @@ The relational graph spans all three schemas, enforced by real FKs with `ON DELE
 ```mermaid
 flowchart LR
     subgraph directory["directory schema"]
-        producers[(producers)]
+        businesses[(businesses)]
         places[(places)]
+        place_vendors[(place_vendors)]
         place_categories[(place_categories)]
     end
     subgraph catalog["catalog schema"]
@@ -336,21 +337,22 @@ flowchart LR
         interests[(interests)]
     end
 
-    items -->|"producer_id (nullable)"| producers
+    items -->|"business_id (nullable)"| businesses
     items -->|category_id| categories
-    places -->|"run_by_producer_id (nullable)"| producers
+    places -->|operated_by| businesses
+    place_vendors -->|business_id| businesses
+    place_vendors -->|place_id| places
     availability -->|item_id| items
     availability -->|place_id| places
     place_categories -->|place_id| places
     place_categories -.->|"category_id (plain ID, no FK)"| categories
     entity_signals -->|signal_id| signals
-    entity_signals -.->|"polymorphic: exactly one of<br/>producer_id / place_id / item_id"| producers
-    entity_signals -.-> places
+    entity_signals -.->|"exactly one of<br/>business_id / item_id"| businesses
     entity_signals -.-> items
     favorites -->|user_id| users
     favorites -->|item_id| items
     follows -->|user_id| users
-    follows -.->|"one of producer_id / place_id"| producers
+    follows -.->|"one of business_id / place_id"| businesses
     follows -.-> places
     interests -->|user_id| users
     interests -->|category_id| categories
@@ -360,48 +362,48 @@ flowchart LR
 
 ## The trust signal system
 
-Signals attach at **three levels** — producer, place, and item. This is **one signal taxonomy with one polymorphic attachment table**, not three separate systems.
+Signals attach at **two levels** — business and item — through **one signal taxonomy with one polymorphic attachment table**. A place has no signals of its own: it shows its operator's ([Businesses, places and vendors](#businesses-places-and-vendors)).
 
 ### Worked example: New Belgium Brewing
 
 ```
-Producer: New Belgium Brewing
-  └─ signal: B Corp Certified          ← company-level (the producer)
+Business: New Belgium Brewing
+  └─ signal: B Corp Certified          ← company-level (the business)
 
-Place: New Belgium Taproom (RiNo, type: taproom, run by the producer)
-  └─ (inherits B Corp)                 ← producer-run: no signals of its own
+Place: New Belgium Taproom (RiNo, type: taproom, operated by New Belgium)
+  └─ (shows B Corp)                    ← a place shows its operator's signals
 
-Place: Mango Tree Coffee (Englewood, type: café, run by Mango Tree Coffee the business)
-  └─ (inherits Nonprofit Owned)        ← from its operator, which holds the signal
+Place: Mango Tree Coffee (Englewood, type: café, operated by Mango Tree Coffee)
+  └─ (shows Nonprofit Owned)           ← from its operator, which holds the signal
 
 Item: "The Purist Clean Lager"  (made by New Belgium)
   └─ signal: USDA Organic              ← item-level (this beer only)
 
 Item: "Fat Tire"  (made by New Belgium)
-  └─ (no organic signal)               ← same producer, no item-level cert
+  └─ (no organic signal)               ← same maker, no item-level cert
 ```
 
-Discovering "Purist Clean Lager" at the taproom yields **B Corp (from the maker, which also operates the taproom) + USDA Organic (from the item)**. The same beer at Mango Tree's Englewood café yields **B Corp + Nonprofit Owned (from Mango Tree, the café's operator) + USDA Organic**. "Fat Tire" carries B Corp but not organic. Item-level signals differentiate items from the same producer.
+Discovering "Purist Clean Lager" at the taproom yields **B Corp (from the maker, which also operates the taproom, counted once) + USDA Organic (from the item)**. The same beer at Mango Tree's Englewood café yields **B Corp + Nonprofit Owned (from Mango Tree, the café's operator) + USDA Organic**. "Fat Tire" carries B Corp but not organic. Item-level signals differentiate items from the same maker.
 
-> **Planned:** signals attach to businesses and items only, and a place resolves its signals from its operator ([Businesses, places and vendors](#businesses-places-and-vendors)). Today `entity_signals` can still attach a signal to a place.
+`GET /items/{id}` returns the item's own signals plus those of its maker and of the operators of the active places that have it (active listings and active operators only), with each business included once and Other contributing nothing. `GET /places/{id}` returns the operator's signals, and `GET /businesses/{id}` the business's own.
 
 ### Signal taxonomy
 
 | Signal | Verification method | Typical level |
 |---|---|---|
-| B Corp Certified | Cross-reference B Lab directory | producer |
-| USDA Organic | Cross-reference USDA directory | item (sometimes producer) |
-| Fair Trade Certified | Cross-reference issuing body | item / producer |
-| 1% for the Planet | Cross-reference member directory | producer |
-| Colorado Proud | CO Dept. of Agriculture (location-tied) | producer / item |
+| B Corp Certified | Cross-reference B Lab directory | business |
+| USDA Organic | Cross-reference USDA directory | item (sometimes business) |
+| Fair Trade Certified | Cross-reference issuing body | item / business |
+| 1% for the Planet | Cross-reference member directory | business |
+| Colorado Proud | CO Dept. of Agriculture (location-tied) | business / item |
 | Living Wage Certified | Cross-reference Living Wage directory | business |
 | Resale / secondhand | Declared by the business | business |
-| Colorado-grown (market sourcing rule) | Published market rules | business (a market's operator) |
-| DUNS-verified ("Verified Business" tier) | DUNS number lookup | producer (drives `tier`) |
+| Colorado-grown (market sourcing rule) | Published market rules (`manual_review`) | business (a market's operator) |
+| DUNS-verified ("Verified Business" tier) | DUNS number lookup | business (drives `tier`) |
 
 ### The exclusive-arc attachment
 
-The taxonomy is defined once; attachments use an **exclusive arc** — three nullable FKs with a `CHECK` enforcing exactly one is set. This preserves real foreign keys (deleting an entity cascades its signals away) while keeping a single attachment table.
+The taxonomy is defined once; attachments use an **exclusive arc** — two nullable FKs with a `CHECK` enforcing exactly one is set. This preserves real foreign keys (deleting an entity cascades its signals away) while keeping a single attachment table.
 
 ```sql
 -- Reference taxonomy — one row per signal type
@@ -420,9 +422,8 @@ CREATE TABLE catalog.signals (
 CREATE TABLE catalog.entity_signals (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     signal_id       uuid        NOT NULL REFERENCES catalog.signals(id),
-    producer_id     uuid        REFERENCES directory.producers(id) ON DELETE CASCADE,
-    place_id        uuid        REFERENCES directory.places(id)    ON DELETE CASCADE,
-    item_id         uuid        REFERENCES catalog.items(id)       ON DELETE CASCADE,
+    business_id     uuid        REFERENCES directory.businesses(id) ON DELETE CASCADE,
+    item_id         uuid        REFERENCES catalog.items(id)        ON DELETE CASCADE,
     status          text        NOT NULL DEFAULT 'pending',  -- 'verified' | 'pending' | 'community_vouched'
     verified_at     timestamptz,
     verified_via    text,                             -- directory URL, DUNS #, voucher reference
@@ -430,11 +431,11 @@ CREATE TABLE catalog.entity_signals (
     cert_expires_at timestamptz,
     verified_by     text,
     created_at      timestamptz NOT NULL DEFAULT now(),
-    CHECK (num_nonnulls(producer_id, place_id, item_id) = 1)
+    CONSTRAINT entity_signals_one_entity_check
+        CHECK (num_nonnulls(business_id, item_id) = 1)
 );
 
-CREATE INDEX ON catalog.entity_signals (producer_id);
-CREATE INDEX ON catalog.entity_signals (place_id);
+CREATE INDEX ON catalog.entity_signals (business_id);
 CREATE INDEX ON catalog.entity_signals (item_id);
 ```
 
@@ -444,20 +445,22 @@ Adding a new signal type (e.g. "Certified Plastic Negative") is a single `INSERT
 
 ## Composite trust scoring
 
-A discovery result aggregates trust across the three levels:
+A discovery result aggregates trust from the item's maker and the operator of the place it is found at:
 
 ```
-result_trust_score(item, producer, place) =
-      producer.trust_score          -- materialized from producer signals (B Corp, etc.)
-    + place.trust_score     -- materialized from place signals (Living Wage, etc.)
-    + Σ item's own signals       -- USDA Organic, etc. — usually 0–2, added at query time
+result_trust_score(item, place) =
+      maker.trust_score              -- materialized from the maker's signals (B Corp, etc.)
+    + operator.trust_score           -- the place's operator; skipped when it is the maker
 ```
 
-**Planned:** `place.trust_score` goes away and the place term becomes the operator's `trust_score`. When the item's maker also operates the place, the business is counted once, not twice.
+- **A business is counted once.** When the item's maker also operates the place, its `trust_score` is added once, not twice.
+- **Other counts 0,** as a maker or an operator. An inactive operator also counts 0.
+- **A place's trust is its operator's.** `places.trust_score` was dropped in epic #459, and `GET /places/{id}` returns the operator's `trust_score` (0 when the operator has no page).
+- **Item signals are not in the score yet.** The item's own signals are returned by `GET /items/{id}`, but discovery's `base_trust` is the maker and operator terms only.
 
-**Materialize** `producer.trust_score` and `place.trust_score` (recompute when their signals change — rare; for v1, computed once at seed time) and B-tree index them so the discovery `ORDER BY` is cheap. Add the item's own signals live.
+**Materialize** `businesses.trust_score` (recompute when its signals change — rare; for v1, computed once at seed time) and B-tree index it (`businesses_trust_score_idx`) so the discovery `ORDER BY` is cheap.
 
-The brief's "rewards breadth and diversity of trust signals rather than any single credential" is a refinement of *how* the sum works — diminishing returns on stacking similar signals, a bonus for spanning categories — and the `producer.tier` (Individual Lister vs Verified Business) shifts the weighting (Individual Listers lean more on community vouching). **Start with flat additive weights**; tune the function later. This does not block the schema.
+The brief's "rewards breadth and diversity of trust signals rather than any single credential" is a refinement of *how* the sum works — diminishing returns on stacking similar signals, a bonus for spanning categories — and the business's `tier` (Individual Lister vs Verified Business) shifts the weighting (Individual Listers lean more on community vouching). **Start with flat additive weights**; tune the function later. This does not block the schema.
 
 ---
 
@@ -471,7 +474,7 @@ Two users search for the same thing — "specialty coffee near me." One cares de
 
 ### Signal dimensions
 
-B Corp is a holistic cert — it covers Workers, Community, Environment, Customers, and Governance. It is **not** an "ethical trading" signal specifically. Fair Trade is the most direct signal for ethical supply chains (fair prices to producers, no exploitative sourcing). Mapping user preferences to signals requires understanding what each signal actually certifies:
+B Corp is a holistic cert — it covers Workers, Community, Environment, Customers, and Governance. It is **not** an "ethical trading" signal specifically. Fair Trade is the most direct signal for ethical supply chains (fair prices to growers and makers, no exploitative sourcing). Mapping user preferences to signals requires understanding what each signal actually certifies:
 
 | User preference | Most relevant signals | Partially relevant |
 |---|---|---|
@@ -509,18 +512,18 @@ INSERT INTO catalog.preference_signal_weights VALUES
 Scoring formula at query time:
 
 ```sql
--- Personalized trust score for a producer, given a user's preference tags
+-- Personalized trust score for a business, given a user's preference tags
 SELECT
-    pr.name,
+    b.name,
     SUM(s.weight * COALESCE(psw.relevance, 0)) AS personalized_score
-FROM directory.producers pr
-JOIN catalog.entity_signals es ON es.producer_id = pr.id AND es.status = 'verified'
+FROM directory.businesses b
+JOIN catalog.entity_signals es ON es.business_id = b.id AND es.status = 'verified'
 JOIN catalog.signals s ON s.id = es.signal_id
 LEFT JOIN catalog.preference_signal_weights psw
     ON psw.signal_code = s.code
     AND psw.preference_tag = ANY($user_preference_tags)
-WHERE pr.id = $producer_id
-GROUP BY pr.id;
+WHERE b.id = $business_id
+GROUP BY b.id;
 ```
 
 Onyx Coffee Lab example with user preference `ethical_trading`:
@@ -549,7 +552,7 @@ Tradeoff vs. Approach A: simpler to maintain, but loses the per-pair relevance g
 
 - **Good On You** (fashion sustainability app — closest analog to Cove): Rates brands on Labor, Environment, and Animal. Users can filter or sort by dimension. Simple tag-overlap scoring at small catalog scale — no ML.
 - **Etsy**: Tag matching + engagement signals. Personalization is additive on top of a base relevance score; explicit preferences seed it, behavior refines it.
-- **Spotify/Netflix**: Collaborative filtering — "users like you also liked X." Only meaningful once behavioral data exists (what producers users viewed, saved, purchased from). Overkill until Cove has that data.
+- **Spotify/Netflix**: Collaborative filtering — "users like you also liked X." Only meaningful once behavioral data exists (which businesses users viewed, saved, purchased from). Overkill until Cove has that data.
 
 ### Evolution path
 
@@ -564,19 +567,19 @@ Steps 2–4 are additive — no existing tables change.
 
 ## Geospatial: the local availability gate
 
-Location is the proximity dimension of discovery and the integrity gate: every place has a verifiable local address within the Denver metro area and appears in radius search. There is no online-only place type. A producer that sells only online reaches Cove through the local places that carry its items. (The four placeholder seed places still use a temporary `online` type with no location; the Denver seed data in #406 replaces them and drops the value.) This prevents national chains from self-listing as local and diluting the trust layer.
+Location is the proximity dimension of discovery and the integrity gate: every place has a verifiable local address within the Denver metro area and appears in radius search. There is no online-only place type. A business that sells only online reaches Cove through the local places that carry its items. (The four placeholder seed places still use a temporary `online` type with no location; the Denver seed data in #406 replaces them and drops the value.) This prevents national chains from self-listing as local and diluting the trust layer.
 
-**Distance is measured from the area being browsed.** Onboarding asks for location services, and by default distance and ranking use where the person is. Once Cove covers more than one city, someone planning a trip can browse another one, and distances follow it. Being local shows through distance and ranking: items, places and producers never carry a "Local" badge.
+**Distance is measured from the area being browsed.** Onboarding asks for location services, and by default distance and ranking use where the person is. Once Cove covers more than one city, someone planning a trip can browse another one, and distances follow it. Being local shows through distance and ranking: items, places and businesses never carry a "Local" badge.
 
 The Figma mock-ups put the person at Denver Union Station (1701 Wynkoop St). Every distance in them is the straight line from there, so a place shows the same distance on every screen.
 
-Both `directory.producers` and `directory.places` carry a `geography(Point,4326)` column with a GiST index (from `migrations/000002_directory.up.sql`). It is nullable on producers, which can be national. The PostGIS extension is enabled in `migrations/000001_setup.up.sql`.
+Both `directory.businesses` and `directory.places` carry a `geography(Point,4326)` column with a GiST index (from `migrations/000002_directory.up.sql`, renamed with the table in `000005_businesses`). It is nullable on businesses, which can be national. The PostGIS extension is enabled in `migrations/000001_setup.up.sql`.
 
 ```sql
 location geography(Point,4326)
--- GiST index on both producers and places
-CREATE INDEX ON directory.places    USING GIST (location);
-CREATE INDEX ON directory.producers USING GIST (location);
+-- GiST index on both businesses and places
+CREATE INDEX ON directory.places     USING GIST (location);
+CREATE INDEX ON directory.businesses USING GIST (location);
 
 -- "places within 20 miles of Denver" — 20 mi = 32186.9 meters
 SELECT * FROM directory.places
@@ -688,11 +691,11 @@ GRANT USAGE ON SCHEMA profile   TO cove_user;
 
 -- cove_catalog reads + references the directory graph for discovery
 GRANT USAGE      ON SCHEMA directory                          TO cove_catalog;
-GRANT SELECT     ON directory.producers, directory.places,
-                    directory.place_categories                TO cove_catalog;
-GRANT REFERENCES ON directory.producers, directory.places   TO cove_catalog;
+GRANT SELECT     ON directory.businesses, directory.places,
+                    directory.place_categories, directory.place_vendors TO cove_catalog;
+GRANT REFERENCES ON directory.businesses, directory.places  TO cove_catalog;
 
--- cove_directory reads catalog for place and producer pages and category matching
+-- cove_directory reads catalog for place and business pages and category matching
 GRANT USAGE      ON SCHEMA catalog                            TO cove_directory;
 GRANT SELECT     ON catalog.categories, catalog.signals, catalog.entity_signals,
                     catalog.items, catalog.availability, catalog.media TO cove_directory;
@@ -700,9 +703,9 @@ GRANT SELECT     ON catalog.categories, catalog.signals, catalog.entity_signals,
 -- cove_user references items + the directory graph for favorites/follows
 GRANT USAGE      ON SCHEMA catalog, directory                 TO cove_user;
 GRANT SELECT     ON catalog.items                             TO cove_user;
-GRANT SELECT     ON directory.producers, directory.places   TO cove_user;
+GRANT SELECT     ON directory.businesses, directory.places  TO cove_user;
 GRANT REFERENCES ON catalog.items                             TO cove_user;
-GRANT REFERENCES ON directory.producers, directory.places   TO cove_user;
+GRANT REFERENCES ON directory.businesses, directory.places  TO cove_user;
 
 ALTER ROLE cove_directory SET search_path = directory, catalog, public;
 ALTER ROLE cove_catalog   SET search_path = catalog, directory, public;
@@ -712,35 +715,59 @@ ALTER ROLE cove_user      SET search_path = profile, public;
 ### `directory` schema
 
 ```sql
--- The producer. A company OR an individual; carries provenance signals.
-CREATE TABLE directory.producers (
+-- The business. A company OR an individual that makes items, runs places,
+-- sells at other places as a vendor, or any mix; carries provenance signals.
+-- Renamed from directory.producers in 000005_businesses.
+CREATE TABLE directory.businesses (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     name        text        NOT NULL,
+    slug        text        UNIQUE,
     description text,
     tier        text        NOT NULL DEFAULT 'individual_lister',  -- 'verified_business' | 'individual_lister'
-    trust_score numeric     NOT NULL DEFAULT 0,    -- materialized from producer signals
+    trust_score numeric     NOT NULL DEFAULT 0,    -- materialized from the business's signals
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 
+-- The fallback maker for unknown makers: no page, no vendor rows, no follows,
+-- no trust. Services identify it by this fixed ID.
+INSERT INTO directory.businesses (id, name, slug)
+VALUES ('f1000001-c0ff-0000-0000-000000000000', 'Other', 'other');
+
 -- Where you go. Must have a verifiable local address (the integrity gate).
 CREATE TABLE directory.places (
-    id                 uuid                  PRIMARY KEY DEFAULT gen_random_uuid(),
-    name               text                  NOT NULL,
-    description        text,
-    type               text                  NOT NULL CHECK (type IN (
-                           'cafe', 'restaurant', 'bar', 'bakery', 'dessert_shop', 'shop',
-                           'gallery', 'studio', 'market', 'venue', 'taproom')),
-    address            text                  NOT NULL,
-    location           geography(Point,4326) NOT NULL,   -- proximity dimension + integrity gate
-    run_by_producer_id uuid REFERENCES directory.producers(id),  -- nullable: the producer's own place
-    trust_score        numeric               NOT NULL DEFAULT 0,   -- materialized from place signals
-    created_at         timestamptz           NOT NULL DEFAULT now()
+    id          uuid                  PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        text                  NOT NULL,
+    description text,
+    type        text                  NOT NULL CHECK (type IN (
+                    'cafe', 'restaurant', 'bar', 'bakery', 'dessert_shop', 'shop',
+                    'gallery', 'studio', 'market', 'venue', 'taproom')),
+    address     text                  NOT NULL,
+    location    geography(Point,4326) NOT NULL,   -- proximity dimension + integrity gate
+    operated_by uuid                  NOT NULL REFERENCES directory.businesses(id),  -- the one business that runs it
+    created_at  timestamptz           NOT NULL DEFAULT now()
+);
+-- No trust_score: a place's trust is its operator's.
+
+CREATE INDEX ON directory.places     USING GIST (location);
+CREATE INDEX ON directory.places     (operated_by);
+CREATE INDEX ON directory.businesses (trust_score DESC);
+
+-- "Sells at": a business that sells at a place without running it, such as a
+-- market vendor. Item selection stays in catalog.availability.
+CREATE TABLE directory.place_vendors (
+    business_id uuid        NOT NULL REFERENCES directory.businesses(id) ON DELETE CASCADE,
+    place_id    uuid        NOT NULL REFERENCES directory.places(id)     ON DELETE CASCADE,
+    schedule    text,                    -- free text, such as "Sundays, May–Nov"
+    note        text,                    -- free text, such as a booth number
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (business_id, place_id),
+    CONSTRAINT place_vendors_not_other
+        CHECK (business_id <> 'f1000001-c0ff-0000-0000-000000000000')
 );
 
-CREATE INDEX ON directory.places    USING GIST (location);
-CREATE INDEX ON directory.places    (run_by_producer_id);
-CREATE INDEX ON directory.producers (trust_score DESC);
-CREATE INDEX ON directory.places    (trust_score DESC);
+CREATE INDEX ON directory.place_vendors (place_id);
+-- Triggers on place_vendors (insert/update) and places (update of operated_by)
+-- reject a place's operator being its vendor too.
 
 -- Categories a place is tagged with directly: cuisine tags, and places with no items.
 -- Item roll-up through availability covers everything else. See "Place categories".
@@ -761,10 +788,10 @@ CREATE INDEX ON directory.place_categories (category_id);
 ```sql
 CREATE TABLE catalog.items (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    producer_id uuid        REFERENCES directory.producers(id),  -- nullable today; planned NOT NULL
+    business_id uuid        REFERENCES directory.businesses(id),  -- the maker; nullable today, planned NOT NULL
     category_id uuid        NOT NULL REFERENCES catalog.categories(id),
     name        text        NOT NULL,
-    brand       text,                                -- plain brand name; dropped once brands are producers
+    brand       text,                                -- plain brand name; dropped once brands are businesses
     description text,
     price_cents integer,                             -- nullable: informational; no transactions in v1
     attributes  jsonb       NOT NULL DEFAULT '{}',   -- filter facets (dietary preference, season, ...)
@@ -779,14 +806,14 @@ CREATE TABLE catalog.items (
 CREATE INDEX ON catalog.items USING GIN (search_vec);
 CREATE INDEX ON catalog.items USING GIN (attributes);
 CREATE INDEX ON catalog.items (category_id) WHERE is_active = true;
-CREATE INDEX ON catalog.items (producer_id);
+CREATE INDEX ON catalog.items (business_id);
 
 -- Where each item is available: many-to-many item ↔ place.
--- A producer's mug can be at her studio AND a gallery AND the Saturday market.
+-- A potter's mug can be at her studio AND a gallery AND the Saturday market.
 CREATE TABLE catalog.availability (
     item_id        uuid        NOT NULL REFERENCES catalog.items(id)    ON DELETE CASCADE,
     place_id       uuid        NOT NULL REFERENCES directory.places(id) ON DELETE CASCADE,
-    listing_source text,
+    listing_source text CHECK (listing_source IN ('business_listed', 'place_listed')),
     listing_url    text,
     is_active      boolean     NOT NULL DEFAULT true,
     created_at     timestamptz NOT NULL DEFAULT now(),
@@ -797,13 +824,13 @@ CREATE INDEX ON catalog.availability (place_id);
 
 -- categories, signals, entity_signals defined in their sections above.
 
--- Images. Polymorphic: producer logos, place photos, item images.
+-- Images. Polymorphic: business logos, place photos, item images.
 -- See docs/MEDIA_ARCHITECTURE.md for the storage + serving pipeline.
 CREATE TABLE catalog.media (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    producer_id uuid REFERENCES directory.producers(id) ON DELETE CASCADE,
-    place_id    uuid REFERENCES directory.places(id)    ON DELETE CASCADE,
-    item_id     uuid REFERENCES catalog.items(id)       ON DELETE CASCADE,
+    business_id uuid REFERENCES directory.businesses(id) ON DELETE CASCADE,
+    place_id    uuid REFERENCES directory.places(id)     ON DELETE CASCADE,
+    item_id     uuid REFERENCES catalog.items(id)        ON DELETE CASCADE,
     media_key   text        NOT NULL,              -- Garage cove-media object key (content-addressed)
     role        text        NOT NULL DEFAULT 'gallery',    -- 'primary' | 'gallery' | 'logo'
     sort_order  integer     NOT NULL DEFAULT 0,
@@ -811,12 +838,12 @@ CREATE TABLE catalog.media (
     width       integer     NOT NULL,
     height      integer     NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
-    CHECK (num_nonnulls(producer_id, place_id, item_id) = 1)
+    CHECK (num_nonnulls(business_id, place_id, item_id) = 1)
 );
 
 CREATE INDEX ON catalog.media (item_id, sort_order);
 CREATE INDEX ON catalog.media (place_id);
-CREATE INDEX ON catalog.media (producer_id);
+CREATE INDEX ON catalog.media (business_id);
 ```
 
 Planned additions ([Item Availability](ITEM_AVAILABILITY.md#schema-changes)): `kind`, `at_every_location` and `sold_at` on `items`; `price_cents`, `condition`, `quantity`, `note`, `last_seen_at` and `seen_count` on `availability`; and the `catalog.item_places` view.
@@ -854,13 +881,15 @@ CREATE TABLE profile.favorites (
 
 CREATE INDEX ON profile.favorites (user_id, created_at DESC);
 
--- Follows can target a producer OR a place (exclusive arc).
+-- Follows can target a business OR a place (exclusive arc). Following the
+-- fallback business Other, or a missing business, returns 404.
 CREATE TABLE profile.follows (
     user_id     uuid        NOT NULL REFERENCES profile.users(id) ON DELETE CASCADE,
-    producer_id uuid REFERENCES directory.producers(id)           ON DELETE CASCADE,
+    business_id uuid REFERENCES directory.businesses(id)          ON DELETE CASCADE,
     place_id    uuid REFERENCES directory.places(id)              ON DELETE CASCADE,
     created_at  timestamptz NOT NULL DEFAULT now(),
-    CHECK (num_nonnulls(producer_id, place_id) = 1)
+    CONSTRAINT follows_one_target_check
+        CHECK (num_nonnulls(business_id, place_id) = 1)
 );
 
 CREATE INDEX ON profile.follows (user_id, created_at DESC);
@@ -894,7 +923,7 @@ CREATE INDEX ON profile.activity (user_id, item_id)     WHERE item_id     IS NOT
 
 **Guest profiles** (cove-user migrations `000002_guest_profiles` and `000003_guest_last_seen`). A guest is a Firebase anonymous user with a `profile.users` row that has `is_guest = true` and no username; `UNIQUE` allows any number of `NULL` usernames. Guests can save interests and activity but not favorites or follows (cove-user returns 403 `account_required`). Signing up links a real login to the same Firebase UID, so the row carries over: `is_guest` is cleared and the username is set with `PATCH /users/me`. Guests with no username and a `last_seen_at` more than 30 days old are deleted daily, and their flags, interests and activity cascade with them. See [Guest identity](BACKEND_INFRASTRUCTURE.md#guest-identity).
 
-Planned ([Visit lists](ITEM_AVAILABILITY.md#visit-lists)): `profile.visit_lists`, `profile.visit_list_places` and `profile.visit_list_items`. People can make as many visit lists as they want, each with an optional city, and a saved place remembers the items it was saved from, shown as rows inside its card. Favorites stay for items, and follows for keeping up with a producer or place.
+Planned ([Visit lists](ITEM_AVAILABILITY.md#visit-lists)): `profile.visit_lists`, `profile.visit_list_places` and `profile.visit_list_items`. People can make as many visit lists as they want, each with an optional city, and a saved place remembers the items it was saved from, shown as rows inside its card. Favorites stay for items, and follows for keeping up with a business or place.
 
 ---
 
@@ -905,31 +934,40 @@ The discovery query is the product. "handmade ceramics near me" composes **three
 ```sql
 SELECT DISTINCT ON (i.id)
     i.id, i.name, i.brand,
-    pr.name AS producer_name,
+    mk.name AS business_name,                            -- the maker; omitted for Other
     pl.name AS place_name,
     pl.type AS place_type,
     ST_Distance(pl.location, $loc)                        AS distance_m,
     ts_rank(i.search_vec, q)                              AS relevance,
-    COALESCE(pr.trust_score, 0) + pl.trust_score          AS base_trust   -- item signals added in app
+    COALESCE(CASE WHEN mk.id <> $other THEN mk.trust_score END, 0)
+      + CASE WHEN op.id IS DISTINCT FROM mk.id
+             THEN COALESCE(op.trust_score, 0) ELSE 0 END AS base_trust  -- maker + operator, each once
 FROM catalog.items i
-LEFT JOIN directory.producers pr ON pr.id = i.producer_id   -- LEFT: an item may have no producer
-JOIN catalog.availability     a  ON a.item_id = i.id
-JOIN directory.places         pl ON pl.id = a.place_id,
+LEFT JOIN directory.businesses mk ON mk.id = i.business_id   -- LEFT: an item may have no maker
+JOIN catalog.availability      a  ON a.item_id = i.id
+JOIN directory.places          pl ON pl.id = a.place_id
+LEFT JOIN directory.businesses op ON op.id = pl.operated_by  -- the place's operator; counts 0
+                                 AND op.is_active            -- when inactive or Other
+                                 AND op.id <> $other,
      websearch_to_tsquery('english', $query) q
 WHERE i.is_active
+  AND (mk.id IS NULL OR mk.is_active)
+  AND a.is_active AND pl.is_active
   AND ST_DWithin(pl.location, $loc, $radius)  -- GiST: proximity gate + integrity
   AND i.search_vec @@ q                        -- GIN: relevance match
 ORDER BY i.id, (
-      $w_trust     * (COALESCE(pr.trust_score, 0) + pl.trust_score)
+      $w_trust     * base_trust
     + $w_relevance * ts_rank(i.search_vec, q)
     + $w_proximity * (1.0 / (1 + ST_Distance(pl.location, $loc)))
 ) DESC;
 -- outer query re-sorts the DISTINCT ON results by the same blended score for the final ranking
 ```
 
+This is a simplified form of `buildDiscoverySQL` in `services/cove-catalog/internal/handler/discovery.go`, which repeats the expressions instead of naming them, uses weights of 0.40 trust, 0.30 relevance and 0.30 proximity, drops the relevance and proximity terms when there is no `q` or location, and adds the category filter and the primary image. `$other` is the fallback business Other's fixed ID.
+
 That blended score is Cove's secret sauce. Yelp ranks by ad spend, Google by review volume; Cove ranks by **trust + proximity + relevance** — the thing competitors cannot cheaply copy, because it requires rebuilding the incentive structure. (An item available at several nearby places collapses to one result via `DISTINCT ON (i.id)` keeping the best place; the response can still list all nearby places under "Sold at.")
 
-**Planned changes.** Once item kinds ship, the query joins `catalog.item_places` instead of `availability`, so every-location house-made items match at each place their producer runs. With `producer_id` required, the producer join becomes an inner join and `i.brand` goes.
+**Planned changes.** Once item kinds ship, the query joins `catalog.item_places` instead of `availability`, so every-location house-made items match at each place their maker runs. With `business_id` required, the maker join becomes an inner join and `i.brand` goes.
 
 ---
 
@@ -945,7 +983,7 @@ sequenceDiagram
     CF->>API: forward request
     API->>API: validate Firebase ID token
     API->>Item: route /discovery · inject X-Cove-Uid, X-Cove-Guest
-    Item->>Item: discovery query<br/>items ⋈ producers ⋈ availability ⋈ places<br/>(trust + proximity + relevance)
+    Item->>Item: discovery query<br/>items ⋈ businesses ⋈ availability ⋈ places<br/>(trust + proximity + relevance)
     Item->>Item: resolve signals · sign imgproxy URLs for media
     Item-->>iOS: HTTP 200 — results
 ```
@@ -963,7 +1001,7 @@ let results = try response.ok.body.json
 
 ## iOS networking layer
 
-ViewModels never call the network directly. They depend on repository protocols (`ItemRepository`, `UserRepository`, `FavoritesRepository`, `ImageRepository`) whose active implementations are backed by the generated `CoveAPIClient` (`CoveAPIItemRepository`, `CoveAPIUserRepository`, `CoveAPIFavoritesRepository`, `CoveAPIImageRepository`). The abstraction was introduced in Phase 0 (#222–#227) to swap Firebase implementations for REST-backed ones at the DI site without touching ViewModels. See [iOS App Architecture](IOS_APP_ARCHITECTURE.md) for the full repository layer, the generated-client pipeline, and `FirebaseAuthMiddleware`.
+ViewModels never call the network directly. They depend on repository protocols (`ItemRepository`, `PlaceRepository`, `BusinessRepository`, `UserRepository`, `FavoritesRepository`, `ImageRepository`) whose active implementations are backed by the generated `CoveAPIClient` (`CoveAPIItemRepository`, `CoveAPIPlaceRepository`, `CoveAPIBusinessRepository`, `CoveAPIUserRepository`, `CoveAPIFavoritesRepository`, `CoveAPIImageRepository`). The abstraction was introduced in Phase 0 (#222–#227) to swap Firebase implementations for REST-backed ones at the DI site without touching ViewModels. See [iOS App Architecture](IOS_APP_ARCHITECTURE.md) for the full repository layer, the generated-client pipeline, and `FirebaseAuthMiddleware`.
 
 **Categories are API-driven** — the Firestore-era `ProductTypes.swift` enum (three hardcoded document IDs) was removed in Phase 3. `InterestOnboardingView` reads the tree from `GET /categories` and writes picks to `profile.interests` via `PUT /users/me/interests`; the homepage renders `CategoryCard`s from `GET /recommendations/categories`; tapping one triggers `GET /discovery?category=<path>&lat=...` into `CategoryResultsView`.
 
@@ -984,11 +1022,11 @@ See [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md) for cluster topology and
 ## What is deliberately not modeled
 
 - **Orders, payments, inventory, fulfillment** — Cove connects, it does not transact (v1 scope). The planned `availability.quantity` is what a listing or a local reported, not tracked stock
-- **Item variants / SKUs** — over-built for a no-transaction discovery app; an item is "what a producer makes," not a purchasable SKU
+- **Item variants / SKUs** — over-built for a no-transaction discovery app; an item is "what a business makes," not a purchasable SKU
 - **Sophisticated trust scoring** — start flat-additive; add diversity/diminishing-returns tuning later
 - **pgvector / semantic search** — Postgres full-text (`tsvector`/GIN) is sufficient for v1 keyword discovery; vector embeddings become relevant when AI-assisted discovery is scoped (leave room, don't build now)
-- **Hours and schedules** (market days, gallery hours, studio pop-up dates) — brief v3; `availability` carries only the item↔place link, schedule metadata comes later
-- **Events** — something happening at a place on a date, featuring producers (shows, openings, pop-ups, festivals). Brief v3; the entity is not modeled yet. A recurring market at a fixed spot is a `market` place, not an event.
+- **Hours and schedules** (market days, gallery hours, studio pop-up dates) — brief v3; `availability` carries only the item↔place link, and a vendor's `place_vendors.schedule` is free text. Places have no hours column, so South Pearl Street Market's hours are in its description. Structured schedules come later, along with per-date vendor lineups and booth maps
+- **Events** — something happening at a place on a date, featuring businesses (shows, openings, pop-ups, festivals). Brief v3; the entity is not modeled yet. A recurring market at a fixed spot is a `market` place, not an event.
 - **Community contributions** (visits, what people ordered, photos, reviews) — brief v3. Contributions will order items within trusted places and feed the [verification level](#verification-levels); they never decide which places surface
 - **Values signals beyond certifications** (LGBTQ+-owned, worker-owned, ...) and how each was established (certified, declared, community-confirmed) — brief v1.1 amendment A3; the source will extend `entity_signals.status`
 - **Multi-currency, historical pricing** — `price_cents` is informational USD
@@ -1007,11 +1045,11 @@ Items resolved in Phase 3:
 Items still open:
 
 4. **Trust score recomputation** — for v1 it is seeded once at seed time; define the trigger/job model for when signals change post-onboarding.
-5. **"Makes items" flag** — with every place operated by a business and "producer" renamed "business" ([Businesses, places and vendors](#businesses-places-and-vendors)), whether a business that makes items is marked by a stored flag or derived from having items. A boutique's `tier` lives on its business like any other.
+5. **"Makes items" flag** — with every place operated by a business ([Businesses, places and vendors](#businesses-places-and-vendors)), whether a business that makes items is marked by a stored flag or derived from having items. Epic #459 derives it from having items for now. A boutique's `tier` lives on its business like any other.
 6. **`details` on products vs a separate table** — folded into a `details` JSONB column here; split back out only if payloads get large enough to hurt list queries.
 7. **`user_flags`** — the table and its one flag (`interests_onboarded`) are documented in the `profile` schema above; #368 tracks defining further flags and their owner.
 8. **Place sourcing** — whether people add a place by searching an existing maps source instead of typing it in, and which source's terms allow Cove to keep that data.
-9. **Community pages for individual makers** — brands get community-started producer pages. Whether the community can start one for an individual, who otherwise appears only as a name until they opt in, is undecided. The other open questions about item kinds and the place list are in [Item Availability](ITEM_AVAILABILITY.md#decisions-and-open-questions).
+9. **Community pages for individual makers** — brands get community-started business pages. Whether the community can start one for an individual, who otherwise appears only as a name until they opt in, is undecided. The other open questions about item kinds and the place list are in [Item Availability](ITEM_AVAILABILITY.md#decisions-and-open-questions).
 
 ---
 
@@ -1023,7 +1061,7 @@ Items still open:
 - [iOS App Architecture](IOS_APP_ARCHITECTURE.md) — iOS app structure, ViewModels, repository layer
 - [Category Taxonomy](CATEGORY_TAXONOMY.md) — full v1 tree, design principles, add/remove runbook
 - [Item Availability](ITEM_AVAILABILITY.md) — item kinds, house-made items at chains, secondhand items, the place list on Item Details, visit lists
-- Product Brief v1.2 — the trust layer, the wedge, the signal taxonomy; amendments A1–A12 cover the producer/place model, Eat & Drink, community contributions, and community listings and claiming
+- Product Brief v1.2 — the trust layer, the wedge, the signal taxonomy; amendments A1–A12 cover the business and place model, Eat & Drink, community contributions, and community listings and claiming
 
 ---
 
@@ -1046,3 +1084,4 @@ Items still open:
 - **Version 7.0** (November 2026) — **Data Model.** Renamed from Marketplace Architecture, since Cove doesn't sell anything. Added the planned model from [Item Availability](ITEM_AVAILABILITY.md): item kinds (goods, house-made, one of a kind) with the every-location setting and the `catalog.item_places` view; secondhand copies as Goods, with the condition on the availability row; brands as producers with community-started pages, a shared Unknown maker, a required `items.producer_id` and no `items.brand`; visit lists back in `profile` (removed in 3.0); and distance measured from the area being browsed, with no Local badge.
 - **Version 7.1** (November 2026) — **Guest browsing (epic #430).** `profile.users.username` became nullable, and `is_guest` and `last_seen_at` were added with the partial index `users_guest_last_seen_idx`, for guest profiles and their 30-day cleanup. `cove-api` forwards `X-Cove-Guest`.
 - **Version 7.2** (November 2026) — **Businesses operate places (planned).** Every place has exactly one operating business; signals live on businesses and items, never places; a place's trust is its operator's. Added vendors ("sells at", `directory.place_vendors`) and per-place item selection, with South Pearl Street Market as the worked example. "Producer" is renamed "business" throughout the planned schema, API and app; this document still uses "producer" for what is built today. Open item 5 became the "makes items" flag.
+- **Version 8.0** (December 2026) — **Businesses operate places (epic #459, built).** `directory.producers` → `directory.businesses` and every `producer_id` → `business_id`; `places.run_by_producer_id` → `operated_by NOT NULL`, with a business created for each place that had none; `places.trust_score` dropped. Place signals moved onto their operators and `entity_signals.place_id` was dropped, so signals attach to businesses and items only. Added `directory.place_vendors` ("sells at") and the fallback business Other. `listing_source` `producer_listed` → `business_listed`, and `profile.follows.producer_id` → `business_id`. `GET /businesses/{id}` replaces `/producers/{id}` (kept as a deprecated alias) and returns `places` and `sells_at`; `GET /places/{id}` returns `operated_by` and `vendors`. Discovery trust is the maker's plus the operator's, each business once. Seeded South Pearl Street Market. "Producer" now appears only in rename notes and this history. Planned `directory.memberships` keeps only the business side.

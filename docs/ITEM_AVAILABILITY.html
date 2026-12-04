@@ -368,9 +368,9 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
 <body>
 <div class="wrap">
   <header class="hero">
-    <p class="eyebrow">Cove · how items, producers and places fit</p>
+    <p class="eyebrow">Cove · how items, businesses and places fit</p>
     <h1>Who makes it, where it's sold, and how</h1>
-    <p class="lede">Every item has a producer who makes it and a list of places that carry it. The one thing we still need is how the item is sold. That decides what Item Details shows.</p>
+    <p class="lede">Every item has a business that makes it and a list of places that carry it, and every place is run by one business. The one thing we still need is how the item is sold. That decides what Item Details shows.</p>
     <div class="callout">
       <p><strong>House-made isn't one of a kind.</strong> Thump's cold brew is <b>house-made</b>: Thump makes it and serves it only at places Thump runs. If Thump opens a second café, the cold brew is there too. A painting is <b>one of a kind</b>: there's one of it, so it's at one place until it sells.</p>
     </div>
@@ -383,19 +383,19 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     </div>
     <div class="model">
       <div class="ent">
-        <span class="tag">directory.producers</span>
-        <h3>Producer</h3>
-        <p>Makes things: Thump, Onyx, a soda maker, an artist. Trust signals like B Corp live here and show on everything they make. The community can start a producer's page, and the producer claims it later.</p>
+        <span class="tag">directory.businesses</span>
+        <h3>Business</h3>
+        <p>Makes things, runs places, or both: Thump, Onyx, a soda maker, an artist, a gallery's owner. Trust signals like B Corp live here and show on everything it makes and every place it runs. The community can start a business's page, and the business claims it later.</p>
       </div>
       <div class="ent">
         <span class="tag">directory.places</span>
         <h3>Place</h3>
-        <p>Somewhere you can go. A producer can run it (Thump runs 1, Call Your Mother 5, Onyx 8), or no producer does (Gallery 12).</p>
+        <p>Somewhere you can go, run by exactly one business (Thump runs 1, Call Your Mother 5, Onyx 8, and Gallery 12 is run by its own business). Other businesses can sell there as vendors, like a market's.</p>
       </div>
       <div class="ent">
         <span class="tag">catalog.items</span>
         <h3>Item</h3>
-        <p>One thing a producer makes. Every item has one, even if it's the shared Other producer. It has one kind: <span class="kind k-goods">Goods</span> <span class="kind k-house">House-made</span> <span class="kind k-original">One of a kind</span></p>
+        <p>One thing a business makes. Every item has one, even if it's the shared Other business. It has one kind: <span class="kind k-goods">Goods</span> <span class="kind k-house">House-made</span> <span class="kind k-original">One of a kind</span></p>
       </div>
       <div class="ent link">
         <span class="tag">catalog.availability</span>
@@ -404,7 +404,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       </div>
     </div>
     <div class="prose">
-      <p>Thump the café and Thump the producer are the same business but two records. That's what lets Thump open a second café, lets Onyx run eight, and fits places that make nothing (a shop, a gallery) and producers with no shop (an artist, a soda maker).</p>
+      <p>Thump the business and Thump the café it runs are two records. That's what lets Thump open a second café, lets Onyx run eight, and fits businesses that make nothing but run a shop or a gallery, and businesses with no shop (an artist, a soda maker).</p>
     </div>
   </section>
 
@@ -439,11 +439,11 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
 
     <div class="explorer">
       <div class="panel">
-        <div class="graph-scroll"><svg id="graph" role="img" aria-label="Producers, items and places, with lines for who makes what and which places carry it"></svg></div>
+        <div class="graph-scroll"><svg id="graph" role="img" aria-label="Businesses, items and places, with lines for who makes what and which places carry it"></svg></div>
         <div class="legend">
           <span><i class="make"></i>makes</span>
           <span><i></i>carries (listed)</span>
-          <span><i class="dash"></i>carries (follows the producer: house-made, every location)</span>
+          <span><i class="dash"></i>carries (follows the maker: house-made, every location)</span>
         </div>
       </div>
       <div class="phone-col">
@@ -516,7 +516,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
           <tr>
             <td><span class="kind k-goods">Goods</span><br><em>default</em></td>
             <td>Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's</td>
-            <td>Any place: the producer's own places and any place that carries it, new or secondhand</td>
+            <td>Any place: the maker's own places and any place that carries it, new or secondhand</td>
             <td>"Find it nearby", or "Available here" then "Also nearby" from a place. Places more than 25 mi away still show last, with their distance highlighted. Empty state asks people to add a place.</td>
             <td>"List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it</td>
             <td>Add to visit list</td>
@@ -525,8 +525,8 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
           <tr>
             <td><span class="kind k-house">House-made</span></td>
             <td>Thump's cold brew, an Onyx latte, a Call Your Mother bagel</td>
-            <td>Only places its producer runs. Every location by default, new ones included, or only some locations.</td>
-            <td>"Where to get it" lists the producer's places, or sums them up ("All 5 Call Your Mother locations") with the nearest first. From a place, "Available here" shows it and the list shows only the others. No "add a place" prompt.</td>
+            <td>Only places its maker runs. Every location by default, new ones included, or only some locations.</td>
+            <td>"Where to get it" lists the maker's places, or sums them up ("All 5 Call Your Mother locations") with the nearest first. From a place, "Available here" shows it and the list shows only the others. No "add a place" prompt.</td>
             <td>"$5 at Thump · Denver, CO"</td>
             <td>Add to visit list</td>
             <td>Had this lately? Let others know it's still on the menu.</td>
@@ -549,7 +549,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     <div class="section-head">
       <p class="eyebrow">Adding an item</p>
       <h2 id="choose-h">Two questions pick the kind</h2>
-      <p class="muted" style="max-width:66ch">Whoever adds the item answers these. The answer defaults to Goods, and a producer who claims the listing can change it.</p>
+      <p class="muted" style="max-width:66ch">Whoever adds the item answers these. The answer defaults to Goods, and a maker who claims the listing can change it.</p>
     </div>
     <div class="decide">
       <div class="q">
@@ -588,18 +588,20 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       <div class="col">
         <span class="status built">Already in the database</span>
         <dl>
-          <div><dt>directory.places.run_by_producer_id</dt><dd>Which producer runs a place. Thump → 1 place, Onyx → 8, Gallery 12 → none.</dd></div>
-          <div><dt>catalog.items.producer_id</dt><dd>Who makes the item. Nullable today, for brand-only and secondhand items.</dd></div>
-          <div><dt>catalog.availability (item_id, place_id, listing_source)</dt><dd>Which places carry an item. <code>listing_source</code> already tells "their own place" (producer_listed) from a stockist (place_listed).</dd></div>
-          <div><dt>catalog.entity_signals</dt><dd>Trust signals like B Corp, attached to a producer, place or item.</dd></div>
+          <div><dt>directory.places.operated_by</dt><dd>The one business that runs a place, required. Thump → 1 place, Onyx → 8, Gallery 12's business → 1.</dd></div>
+          <div><dt>directory.place_vendors (business_id, place_id, schedule, note)</dt><dd>Businesses that sell at a place without running it, like a market's vendors.</dd></div>
+          <div><dt>catalog.items.business_id</dt><dd>Who makes the item. Nullable today, for brand-only and secondhand items.</dd></div>
+          <div><dt>directory.businesses: Other</dt><dd>The shared maker for items whose maker isn't known. No page, and it stays out of business listings and trust scoring.</dd></div>
+          <div><dt>catalog.availability (item_id, place_id, listing_source)</dt><dd>Which places carry an item. <code>listing_source</code> already tells "their own place" (business_listed) from a stockist (place_listed).</dd></div>
+          <div><dt>catalog.entity_signals</dt><dd>Trust signals like B Corp, attached to a business or an item. A place shows its operator's.</dd></div>
         </dl>
       </div>
       <div class="col new">
         <span class="status add">To add</span>
         <dl>
           <div><dt>catalog.items.kind<br>goods | house_made | original</dt><dd>Defaults to goods. Drives the nearby section, price line, button and community prompt.</dd></div>
-          <div><dt>catalog.items.producer_id becomes required</dt><dd>Every item has a producer. Brands get producer pages the community can start, and the <code>brand</code> column folds into them. Items with an unknown maker point at one shared Other row, which has no page and stays out of producer listings and trust scoring.</dd></div>
-          <div><dt>catalog.items.at_every_location</dt><dd>For house-made items; defaults to true. True means the item counts as available at every place its producer runs, worked out when read, so a new location needs no copying. False means it's only where an availability row lists it.</dd></div>
+          <div><dt>catalog.items.business_id becomes required</dt><dd>Every item has a maker. Brands get business pages the community can start, and the <code>brand</code> column folds into them. Items with an unknown maker point at the shared Other business.</dd></div>
+          <div><dt>catalog.items.at_every_location</dt><dd>For house-made items; defaults to true. True means the item counts as available at every place its maker runs, worked out when read, so a new location needs no copying. False means it's only where an availability row lists it.</dd></div>
           <div><dt>catalog.availability.price_cents</dt><dd>Per-place price ("$24 at Thump"). <code>items.price_cents</code> stays as the list price.</dd></div>
           <div><dt>catalog.availability.last_seen_at, seen_count</dt><dd>Backs "Seen here by 6 locals · 2 days ago" and the freshness sort.</dd></div>
           <div><dt>catalog.availability.condition, quantity, note<br>new | secondhand</dt><dd>What a shop's copies are like: "Secondhand · 2 available · sold as a pair". One row per item per shop, even with several sizes ("W30–W34"). It records what locals see, not inventory. Secondhand sightings go stale after about 2 weeks, new ones after about 4.</dd></div>
@@ -625,7 +627,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
           <li>The bookmark on place views and place cards always saves to Want to visit, with no picker. Tapping it again removes the place.</li>
           <li>"Add to visit list" opens a picker of the person's lists. A list can have a city, and the list for the place's city goes first, so a San Francisco bakery suggests the San Francisco trip. A place can be in several lists.</li>
           <li>Saving from Item Details remembers the item: in the list, the place's card shows each item saved with it as a row inside the card, so the list says why.</li>
-          <li>Visit lists hold places you want to go. Favorites stay for items, and following a producer or place keeps you up to date with it.</li>
+          <li>Visit lists hold places you want to go. Favorites stay for items, and following a business or place keeps you up to date with it.</li>
         </ul>
         <h3>In cove-user</h3>
         <dl class="mini">
@@ -673,14 +675,14 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       </li>
       <li>
         <div class="hd"><span class="st decided">Decided</span><strong>Location-based, with no Local tag</strong></div>
-        <p>Onboarding asks for location services, and Cove uses that location for distances and ranking. Distances are measured from the area being browsed, which is where you are by default, so someone in Denver can plan a New York trip and save places to a visit list for it. Items, places and producers don't show a Local tag. Switch "Browsing" in the explorer to see distances change. Browsing another city needs Cove to cover it; v1 is Denver only.</p>
+        <p>Onboarding asks for location services, and Cove uses that location for distances and ranking. Distances are measured from the area being browsed, which is where you are by default, so someone in Denver can plan a New York trip and save places to a visit list for it. Items, places and businesses don't show a Local tag. Switch "Browsing" in the explorer to see distances change. Browsing another city needs Cove to cover it; v1 is Denver only.</p>
       </li>
       <li>
-        <div class="hd"><span class="st decided">Decided</span><strong>Every item has a producer</strong></div>
+        <div class="hd"><span class="st decided">Decided</span><strong>Every item has a maker</strong></div>
         <ul>
-          <li><b>Brands are producers.</b> The community can start a producer's page, like DWR's for the Toto lamp, and the business claims it later. Try the lamp in the explorer.</li>
-          <li><b>Unknown makers</b> share one fallback producer, Other, which has no page. Item Details shows "Other" as plain text. Try the hand-carved chair.</li>
-          <li><b>With no producer page</b>, "More at" the place replaces "More from".</li>
+          <li><b>Brands are businesses.</b> The community can start a business's page, like DWR's for the Toto lamp, and the business claims it later. Try the lamp in the explorer.</li>
+          <li><b>Unknown makers</b> share one fallback business, Other, which has no page. Item Details shows "Other" as plain text. Try the hand-carved chair.</li>
+          <li><b>With no maker page</b>, "More at" the place replaces "More from".</li>
         </ul>
         <p>Still open: whether community pages cover individual makers, who today appear only as a name until they opt in.</p>
       </li>
@@ -699,12 +701,17 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
 
 <script>
 (function () {
-  const PRODUCERS = {
+  // Businesses make items, run places, or both. Every place is run by one of them.
+  const BUSINESSES = {
     thump:  { name: "Thump Coffee", short: "Thump", base: "Denver, CO", signals: [] },
     onyx:   { name: "Onyx Coffee Roasters", short: "Onyx", base: "Arizona", region: "Arizona", extra: 6, signals: ["B Corp"] },
     bakery: { name: "Saguaro Bakery", short: "Saguaro Bakery", base: "Tucson, AZ", signals: [] },
     soda:   { name: "Mile High Hemp Soda", short: "Mile High Hemp Soda", base: "Denver, CO", signals: [] },
     artist: { name: "Lena Ortiz", short: "Lena Ortiz", base: "Artist · Denver", signals: [] },
+    // These run a place and make nothing.
+    gallery12:   { name: "Gallery 12", short: "Gallery 12", base: "Denver, CO", signals: [] },
+    loft54:      { name: "Loft 54 Vintage", short: "Loft 54", base: "Denver, CO", signals: [] },
+    secondStory: { name: "Second Story Modern", short: "Second Story", base: "Scottsdale, AZ", signals: [] },
     // A brand's page the community started; DWR can claim it later.
     dwr:    { name: "DWR", short: "DWR", base: "Community page · unclaimed", signals: [], community: true },
     // One shared fallback for items whose maker isn't known. It has no page.
@@ -717,36 +724,36 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     onyxPhx:    { name: "Onyx Coffee", sub: "Phoenix, AZ", short: "Onyx Phoenix", run: "onyx", type: "Café", scen: null },
     onyxTempe:  { name: "Onyx Coffee", sub: "Tempe, AZ", short: "Onyx Tempe", run: "onyx", type: "Café", scen: null },
     bakeryShop: { name: "Saguaro Bakery", sub: "Tucson, AZ", short: "Saguaro Bakery", run: "bakery", type: "Bakery", scen: null },
-    gallery:    { name: "Gallery 12", sub: "Denver", short: "Gallery 12", run: null, type: "Gallery", scen: null },
-    loft:       { name: "Loft 54 Vintage", sub: "Denver", short: "Loft 54", run: null, type: "Vintage shop", scen: null },
-    ssm:        { name: "Second Story Modern", sub: "Scottsdale, AZ", short: "Second Story", run: null, type: "Vintage shop", scen: null }
+    gallery:    { name: "Gallery 12", sub: "Denver", short: "Gallery 12", run: "gallery12", type: "Gallery", scen: null },
+    loft:       { name: "Loft 54 Vintage", sub: "Denver", short: "Loft 54", run: "loft54", type: "Vintage shop", scen: null },
+    ssm:        { name: "Second Story Modern", sub: "Scottsdale, AZ", short: "Second Story", run: "secondStory", type: "Vintage shop", scen: null }
   };
   const PLACE_MI = {
     denver:  { thumpCap: 0.4, thumpHigh: 2.1, onyxPhx: 600, onyxTempe: 605, bakeryShop: 650, gallery: 1.3, loft: 2.4, ssm: 590 },
     phoenix: { thumpCap: 600, thumpHigh: 602, onyxPhx: 1.2, onyxTempe: 9, bakeryShop: 110, gallery: 600, loft: 600, ssm: 12 }
   };
   const ITEMS = [
-    { id: "coldbrew", name: "Cold Brew", producer: "thump", kind: "house", cat: "Coffee · Cold brew", price: 5,
+    { id: "coldbrew", name: "Cold Brew", maker: "thump", kind: "house", cat: "Coffee · Cold brew", price: 5,
       seen: { thumpCap: [9, "1 day ago"], thumpHigh: [2, "today"] } },
-    { id: "roast", name: "Thump House Roast", producer: "thump", kind: "goods", cat: "Coffee · Whole bean", list: 18, scen: "roast",
+    { id: "roast", name: "Thump House Roast", maker: "thump", kind: "goods", cat: "Coffee · Whole bean", list: 18, scen: "roast",
       avail: [["thumpCap", 18, [3, "2 days ago"]], ["thumpHigh", 18, [1, "today"]]] },
-    { id: "latte", name: "Honey Oat Latte", producer: "onyx", kind: "house", cat: "Coffee · Espresso drink", price: 6,
+    { id: "latte", name: "Honey Oat Latte", maker: "onyx", kind: "house", cat: "Coffee · Espresso drink", price: 6,
       seen: { onyxPhx: [12, "today"], onyxTempe: [5, "3 days ago"] } },
-    { id: "beans", name: "Espresso Blend, 12 oz", producer: "onyx", kind: "goods", cat: "Coffee · Whole bean", list: 22,
+    { id: "beans", name: "Espresso Blend, 12 oz", maker: "onyx", kind: "goods", cat: "Coffee · Whole bean", list: 22,
       avail: [["thumpCap", 24, [6, "2 days ago"]], ["onyxPhx", 22, [8, "today"]], ["onyxTempe", 22, [3, "4 days ago"]]] },
-    { id: "croissant", name: "Almond Croissant", producer: "bakery", kind: "goods", cat: "Bakery · Pastry", list: 5,
+    { id: "croissant", name: "Almond Croissant", maker: "bakery", kind: "goods", cat: "Bakery · Pastry", list: 5,
       avail: [["bakeryShop", 4.5, [7, "today"]], ["onyxPhx", 5, [4, "1 day ago"]], ["onyxTempe", 5, [1, "5 weeks ago"]]] },
-    { id: "soda", name: "Lavender Hemp Soda", producer: "soda", kind: "goods", cat: "Drinks · Soda", list: 4,
+    { id: "soda", name: "Lavender Hemp Soda", maker: "soda", kind: "goods", cat: "Drinks · Soda", list: 4,
       avail: [["thumpCap", 5, [4, "5 days ago"]]] },
-    { id: "print", name: "River at Dusk, print", producer: "artist", kind: "goods", cat: "Art · Print", list: 40,
+    { id: "print", name: "River at Dusk, print", maker: "artist", kind: "goods", cat: "Art · Print", list: 40,
       avail: [["gallery", 40, [2, "1 week ago"]], ["thumpCap", 45, [1, "3 weeks ago"]]] },
     // Secondhand copies of a design made many times: Goods, with the condition on each place's row.
-    { id: "lamp", name: "Toto Cube Lamp, 1996", producer: "dwr", kind: "goods", cat: "Home · Lighting", list: null,
+    { id: "lamp", name: "Toto Cube Lamp, 1996", maker: "dwr", kind: "goods", cat: "Home · Lighting", list: null,
       avail: [["loft", 450, [3, "3 days ago"], { cond: "secondhand", qty: 2, note: "sold as a pair" }],
               ["ssm", 520, [1, "3 weeks ago"], { cond: "secondhand", qty: 1 }]] },
-    { id: "chair", name: "Hand-carved side chair", producer: "unknown", kind: "original", cat: "Home · Furniture", price: 380,
+    { id: "chair", name: "Hand-carved side chair", maker: "unknown", kind: "original", cat: "Home · Furniture", price: 380,
       avail: [["loft", 380, [2, "5 days ago"]]] },
-    { id: "painting", name: "River at Dusk", producer: "artist", kind: "original", cat: "Art · Painting", price: 1200, soldBy: "sold",
+    { id: "painting", name: "River at Dusk", maker: "artist", kind: "original", cat: "Art · Painting", price: 1200, soldBy: "sold",
       avail: [["gallery", 1200, [3, "3 days ago"]]] }
   ];
   const KIND = {
@@ -775,13 +782,13 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
   const isSold = (it) => !!it.soldBy && state[it.soldBy];
   const visibleItems = () => ITEMS.filter(itemOn);
   const visiblePlaces = () => Object.keys(PLACES).filter(placeOn);
-  const runsCount = (pid) => visiblePlaces().filter((id) => PLACES[id].run === pid).length + (PRODUCERS[pid].extra || 0);
+  const runsCount = (pid) => visiblePlaces().filter((id) => PLACES[id].run === pid).length + (BUSINESSES[pid].extra || 0);
 
   // Availability rows for an item: { place, price, seen:[n, ago], auto }
   function rowsFor(it) {
     if (it.kind === "house") {
       return visiblePlaces()
-        .filter((id) => PLACES[id].run === it.producer)
+        .filter((id) => PLACES[id].run === it.maker)
         .map((id) => ({ place: id, price: it.price, seen: (it.seen && it.seen[id]) || [1, "today"], auto: true }));
     }
     return (it.avail || [])
@@ -814,7 +821,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     const svg = $("graph");
     const W = 760, NW = 184, NH = 44, STEP = 56, TOP = 34;
     const X = { p: 8, i: 288, l: 568 };
-    const prods = Object.keys(PRODUCERS);
+    const prods = Object.keys(BUSINESSES);
     const items = visibleItems();
     const places = visiblePlaces();
     const maxN = Math.max(prods.length, items.length, places.length);
@@ -834,7 +841,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     items.forEach((it) => {
       const on = it.id === sel.id;
       const yi = pos["i:" + it.id] + NH / 2;
-      const yp = pos["p:" + it.producer] + NH / 2;
+      const yp = pos["p:" + it.maker] + NH / 2;
       edges += `<path class="edge make ${on ? "on" : "dim"}" d="${curve(X.p + NW, yp, X.i, yi)}"/>`;
       rowsFor(it).forEach((r) => {
         const yl = pos["l:" + r.place] + NH / 2;
@@ -850,11 +857,13 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
 
     let nodes = "";
     prods.forEach((id) => {
-      const p = PRODUCERS[id];
+      const p = BUSINESSES[id];
       const n = runsCount(id);
       const special = p.community || p.placeholder;
       const sub = special ? p.base : (n ? `Runs ${n} place${n > 1 ? "s" : ""}` : "Runs no places") + " · " + p.base.replace("Artist · ", "");
-      nodes += node("p:" + id, X.p, pos["p:" + id], p.name, sub, (id === sel.producer ? "on" : "dim") + (special ? " brand" : ""));
+      // The maker and the operators of the places that have the item are lit.
+      const lit = id === sel.maker || selRows.some((r) => PLACES[r.place].run === id);
+      nodes += node("p:" + id, X.p, pos["p:" + id], p.name, sub, (lit ? "on" : "dim") + (special ? " brand" : ""));
     });
     items.forEach((it) => {
       const dot = `<circle cx="14" cy="22" r="5" fill="${KIND[it.kind].color}"/>`;
@@ -863,17 +872,17 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     });
     places.forEach((id) => {
       const pl = PLACES[id];
-      const sub = (pl.run ? "Run by " + PRODUCERS[pl.run].short : "Independent") + " · " + pl.sub;
+      const sub = "Run by " + BUSINESSES[pl.run].short + " · " + pl.sub;
       const cls = selPlaces.has(id) ? (state.ctx === id ? "on ctx" : "on") : "dim";
       nodes += node("l:" + id, X.l, pos["l:" + id], pl.name, sub, cls);
     });
-    if (PRODUCERS.onyx.extra) {
+    if (BUSINESSES.onyx.extra) {
       const yT = pos["l:onyxTempe"];
-      nodes += `<text class="n2" x="${X.l + 12}" y="${yT + NH + 9}" style="font:400 10px var(--body);fill:var(--muted)">+ ${PRODUCERS.onyx.extra} more Onyx cafés</text>`;
+      nodes += `<text class="n2" x="${X.l + 12}" y="${yT + NH + 9}" style="font:400 10px var(--body);fill:var(--muted)">+ ${BUSINESSES.onyx.extra} more Onyx cafés</text>`;
     }
 
     const labels =
-      `<text class="col-label" x="${X.p}" y="16">Producers · make</text>` +
+      `<text class="col-label" x="${X.p}" y="16">Businesses · make or run</text>` +
       `<text class="col-label" x="${X.i}" y="16">Items</text>` +
       `<text class="col-label" x="${X.l}" y="16">Places · sell</text>`;
     svg.setAttribute("viewBox", `0 0 ${W} ${H + 12}`);
@@ -883,7 +892,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
   /* ---------- Item Details mock ---------- */
   function placeCard(it, r, isFar) {
     const pl = PLACES[r.place];
-    const own = pl.run === it.producer;
+    const own = pl.run === it.maker;
     const mi = PLACE_MI[state.city][r.place];
     const [n, ago] = r.seen;
     const used = r.cond === "secondhand";
@@ -906,7 +915,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
   const FAR_SHOWN = 2;
   function placeList(it, near, far, label) {
     const farSorted = far.slice().sort((a, b) => PLACES_MI(a.place) - PLACES_MI(b.place));
-    const extra = it.kind === "house" ? PRODUCERS[it.producer].extra || 0 : 0;
+    const extra = it.kind === "house" ? BUSINESSES[it.maker].extra || 0 : 0;
     const total = near.length + far.length + extra;
     const shown = near.length + Math.min(far.length, FAR_SHOWN);
     return near.map((r) => placeCard(it, r)).join("") +
@@ -917,7 +926,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
 
   function renderMock() {
     const it = ITEMS.find((i) => i.id === state.item);
-    const prod = PRODUCERS[it.producer];
+    const prod = BUSINESSES[it.maker];
     const rows = rowsFor(it);
     const ctxRow = rows.find((r) => r.place === state.ctx);
     const ctxPlace = ctxRow ? PLACES[ctxRow.place] : null;
@@ -932,12 +941,22 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     })[it.kind]);
     if (used) why.push("Vintage, but not one of a kind: the same design was made many times. Each shop's copies are a row marked secondhand, with its own price and how many it has.");
 
-    // Signals like B Corp come from the producer. There's no Local tag: distances are
-    // measured from the area being browsed, so planning a trip works anywhere.
-    const sigs = prod.signals.slice();
-    if (prod.signals.length) why.push(`${prod.signals.join(", ")} comes from the producer, so it shows on everything ${prod.short} makes.`);
+    // Signals like B Corp come from businesses: the maker, and the operator of each
+    // place that has the item, each business once. Places have none of their own.
+    // There's no Local tag: distances are measured from the area being browsed,
+    // so planning a trip works anywhere.
+    const sigs = prod.placeholder ? [] : prod.signals.slice();
+    if (sigs.length) why.push(`${prod.signals.join(", ")} comes from the maker, so it shows on everything ${prod.short} makes.`);
+    const operators = [...new Set(rows.map((r) => PLACES[r.place].run))].filter((id) => id !== it.maker);
+    operators.forEach((id) => {
+      const op = BUSINESSES[id];
+      const added = op.signals.filter((sg) => !sigs.includes(sg));
+      if (!added.length) return;
+      sigs.push(...added);
+      why.push(`${added.join(", ")} comes from ${op.short}, which runs a place that has it. A place shows its operator's signals.`);
+    });
     if (prod.community) why.push(`${prod.short}'s page was started by the community and hasn't been claimed. ${prod.short} can claim it later.`);
-    if (prod.placeholder) why.push(`The maker isn't known, so the item uses the shared Other producer: "Other" as plain text, with no page to link to.`);
+    if (prod.placeholder) why.push(`The maker isn't known, so the item uses the shared Other business: "Other" as plain text, with no page to link to.`);
     why.push(`Distances are from the area you're browsing (${CITY[state.city]}). Switch it to plan a trip somewhere else.`);
 
     // Price line
@@ -961,7 +980,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
     else if (it.kind === "goods") { price = money(it.list); priceNote = "List price"; }
     else if (it.kind === "house") {
       price = money(it.price);
-      priceNote = runsCount(it.producer) === 1 ? `at ${PLACES[rows[0].place].short}` : `at ${prod.short} (${runsCount(it.producer)} locations)`;
+      priceNote = runsCount(it.maker) === 1 ? `at ${PLACES[rows[0].place].short}` : `at ${prod.short} (${runsCount(it.maker)} locations)`;
     } else { price = money(rows[0].price); priceNote = `at ${PLACES[rows[0].place].short}`; }
 
     // Nearby section. Opened from a place, "Available here" shows just that place first.
@@ -995,7 +1014,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         const title = ctxRow ? `Other ${prod.short} locations` : "Where to get it";
         nearby += `<div class="m-sec"><h4>${title}</h4>${placeList(it, near, far, prod.short + " locations")}</div>`;
         if (far.length) why.push(`Locations more than ${RADIUS} mi away still show last, with their distance highlighted.`);
-        if (state.second && it.producer === "thump") why.push("The Highlands café was added and the cold brew followed it automatically.");
+        if (state.second && it.maker === "thump") why.push("The Highlands café was added and the cold brew followed it automatically.");
       }
     } else {
       if (!ctxRow) nearby = `<div class="m-sec"><h4>Where it is</h4>${rows.map((r) => placeCard(it, r)).join("")}</div>`;
@@ -1007,8 +1026,8 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
       more = `More at ${PLACES[rows[0].place].short}`;
       why.push(`No maker page, so "${more}" replaces "More from".`);
     } else {
-      more = it.kind === "goods" && it.producer !== "artist" ? "Similar to this" : `More from ${prod.short}`;
-      if (it.kind !== "goods") why.push(`"${more}" replaces "Similar to this": the producer's other things are the better next step.`);
+      more = it.kind === "goods" && it.maker !== "artist" ? "Similar to this" : `More from ${prod.short}`;
+      if (it.kind !== "goods") why.push(`"${more}" replaces "Similar to this": the maker's other things are the better next step.`);
     }
 
     // Community prompt (shown at the Community added level)
@@ -1073,7 +1092,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
   function activate(key) {
     const [kind, id] = key.split(":");
     if (kind === "i") { state.item = id; state.ctx = ""; }
-    else if (kind === "p") { const first = visibleItems().find((i) => i.producer === id); if (first) { state.item = first.id; state.ctx = ""; } }
+    else if (kind === "p") { const first = visibleItems().find((i) => i.maker === id); if (first) { state.item = first.id; state.ctx = ""; } }
     else if (kind === "l") {
       const it = ITEMS.find((i) => i.id === state.item);
       if (rowsFor(it).find((r) => r.place === id)) state.ctx = state.ctx === id ? "" : id;
@@ -1094,7 +1113,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
 </script>
 
 <script>
-/* Chains and menus: one producer (Call Your Mother), its delis, and each item's
+/* Chains and menus: one business (Call Your Mother), its delis, and each item's
    every-location / only-some setting. Only exceptions are stored as rows. */
 (function () {
   const PROD = "Call Your Mother";
