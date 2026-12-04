@@ -323,10 +323,10 @@ func (d *Deps) GetFollowsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	const q = `
-SELECT 'producer' AS entity_type, pr.id, pr.name, f.created_at
+SELECT 'business' AS entity_type, b.id, b.name, f.created_at
 FROM profile.follows f
-JOIN directory.producers pr ON pr.id = f.producer_id
-WHERE f.user_id = $1 AND f.producer_id IS NOT NULL
+JOIN directory.businesses b ON b.id = f.business_id
+WHERE f.user_id = $1 AND f.business_id IS NOT NULL
 
 UNION ALL
 
@@ -370,12 +370,25 @@ ORDER BY 4 DESC`
 	writeJSON(w, http.StatusOK, followsResponse{Follows: follows})
 }
 
+// otherBusinessID is the fallback business for unknown makers (cove-directory
+// migration 000005). It has no page, so nobody can follow it.
+const otherBusinessID = "f1000001-c0ff-0000-0000-000000000000"
+
 type addFollowRequest struct {
-	ProducerID *string `json:"producer_id"`
+	BusinessID *string `json:"business_id"`
 	PlaceID    *string `json:"place_id"`
 }
 
+// followTarget is the one side of the profile.follows exclusive arc a request names.
+type followTarget struct {
+	column   string // "business_id" or "place_id"; never user input
+	id       string // canonical lowercase UUID
+	notFound string // 404 message when the target doesn't exist
+}
+
 // AddFollowHandler handles POST /users/me/follows.
+// Exactly one of business_id or place_id. A business or place that doesn't
+// exist, and the fallback business "Other", return 404.
 // profile.follows has no unique constraint — query before insert to detect duplicates.
 func (d *Deps) AddFollowHandler(w http.ResponseWriter, r *http.Request) {
 	authUID := r.Header.Get("X-Cove-Uid")
@@ -391,68 +404,63 @@ func (d *Deps) AddFollowHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.ProducerID == nil && req.PlaceID == nil {
-		writeError(w, http.StatusBadRequest, "exactly one of producer_id or place_id must be provided")
-		return
-	}
-	if req.ProducerID != nil && req.PlaceID != nil {
-		writeError(w, http.StatusBadRequest, "exactly one of producer_id or place_id must be provided")
+	if (req.BusinessID == nil) == (req.PlaceID == nil) {
+		writeError(w, http.StatusBadRequest, "exactly one of business_id or place_id must be provided")
 		return
 	}
 
-	if req.ProducerID != nil {
-		var existing int
-		err := d.DB.QueryRow(r.Context(),
-			`SELECT COUNT(*) FROM profile.follows WHERE user_id = $1 AND producer_id = $2`,
-			userID, *req.ProducerID).Scan(&existing)
-		if err != nil {
-			log.Printf("ERROR AddFollowHandler check producer user_id=%s producer=%s: %v", userID, *req.ProducerID, err)
-			writeError(w, http.StatusInternalServerError, "follow check failed")
-			return
-		}
-		if existing > 0 {
-			writeError(w, http.StatusConflict, "already following")
-			return
-		}
-
-		_, err = d.DB.Exec(r.Context(),
-			`INSERT INTO profile.follows (user_id, producer_id) VALUES ($1, $2)`,
-			userID, *req.ProducerID)
-		if err != nil {
-			log.Printf("ERROR AddFollowHandler insert producer user_id=%s producer=%s: %v", userID, *req.ProducerID, err)
-			writeError(w, http.StatusInternalServerError, "add follow failed")
-			return
-		}
+	var target followTarget
+	if req.BusinessID != nil {
+		target = followTarget{column: "business_id", id: *req.BusinessID, notFound: "business not found"}
 	} else {
-		var existing int
-		err := d.DB.QueryRow(r.Context(),
-			`SELECT COUNT(*) FROM profile.follows WHERE user_id = $1 AND place_id = $2`,
-			userID, *req.PlaceID).Scan(&existing)
-		if err != nil {
-			log.Printf("ERROR AddFollowHandler check place user_id=%s place=%s: %v", userID, *req.PlaceID, err)
-			writeError(w, http.StatusInternalServerError, "follow check failed")
-			return
-		}
-		if existing > 0 {
-			writeError(w, http.StatusConflict, "already following")
-			return
-		}
+		target = followTarget{column: "place_id", id: *req.PlaceID, notFound: "place not found"}
+	}
 
-		_, err = d.DB.Exec(r.Context(),
-			`INSERT INTO profile.follows (user_id, place_id) VALUES ($1, $2)`,
-			userID, *req.PlaceID)
-		if err != nil {
-			log.Printf("ERROR AddFollowHandler insert place user_id=%s place=%s: %v", userID, *req.PlaceID, err)
-			writeError(w, http.StatusInternalServerError, "add follow failed")
+	var parsed pgtype.UUID
+	if err := parsed.Scan(target.id); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid "+target.column)
+		return
+	}
+	target.id = formatUUID(parsed)
+
+	if target.column == "business_id" && target.id == otherBusinessID {
+		writeError(w, http.StatusNotFound, target.notFound)
+		return
+	}
+
+	var existing int
+	err := d.DB.QueryRow(r.Context(),
+		`SELECT COUNT(*) FROM profile.follows WHERE user_id = $1 AND `+target.column+` = $2`,
+		userID, target.id).Scan(&existing)
+	if err != nil {
+		log.Printf("ERROR AddFollowHandler check user_id=%s %s=%s: %v", userID, target.column, target.id, err)
+		writeError(w, http.StatusInternalServerError, "follow check failed")
+		return
+	}
+	if existing > 0 {
+		writeError(w, http.StatusConflict, "already following")
+		return
+	}
+
+	_, err = d.DB.Exec(r.Context(),
+		`INSERT INTO profile.follows (user_id, `+target.column+`) VALUES ($1, $2)`,
+		userID, target.id)
+	if err != nil {
+		// The foreign key rejects a business or place that doesn't exist.
+		if isForeignKeyViolation(err) {
+			writeError(w, http.StatusNotFound, target.notFound)
 			return
 		}
+		log.Printf("ERROR AddFollowHandler insert user_id=%s %s=%s: %v", userID, target.column, target.id, err)
+		writeError(w, http.StatusInternalServerError, "add follow failed")
+		return
 	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // RemoveFollowHandler handles DELETE /users/me/follows/{entityId}.
-// Tries both producer_id and place_id columns.
+// The ID can be a business or a place; one statement removes either follow.
 func (d *Deps) RemoveFollowHandler(w http.ResponseWriter, r *http.Request) {
 	authUID := r.Header.Get("X-Cove-Uid")
 	entityID := chi.URLParam(r, "entityId")
@@ -462,22 +470,17 @@ func (d *Deps) RemoveFollowHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ct, err := d.DB.Exec(r.Context(),
-		`DELETE FROM profile.follows WHERE user_id = $1 AND producer_id = $2`, userID, entityID)
-	if err != nil {
-		log.Printf("ERROR RemoveFollowHandler producer user_id=%s entity=%s: %v", userID, entityID, err)
-		writeError(w, http.StatusInternalServerError, "remove follow failed")
-		return
-	}
-	if ct.RowsAffected() > 0 {
-		w.WriteHeader(http.StatusNoContent)
+	var parsed pgtype.UUID
+	if err := parsed.Scan(entityID); err != nil {
+		writeError(w, http.StatusNotFound, "follow not found")
 		return
 	}
 
-	ct, err = d.DB.Exec(r.Context(),
-		`DELETE FROM profile.follows WHERE user_id = $1 AND place_id = $2`, userID, entityID)
+	ct, err := d.DB.Exec(r.Context(),
+		`DELETE FROM profile.follows WHERE user_id = $1 AND (business_id = $2 OR place_id = $2)`,
+		userID, formatUUID(parsed))
 	if err != nil {
-		log.Printf("ERROR RemoveFollowHandler place user_id=%s entity=%s: %v", userID, entityID, err)
+		log.Printf("ERROR RemoveFollowHandler user_id=%s entity=%s: %v", userID, entityID, err)
 		writeError(w, http.StatusInternalServerError, "remove follow failed")
 		return
 	}
