@@ -22,7 +22,7 @@ for r in app cove_catalog cove_directory cove_user; do
   q -q -c "DO \$\$BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='$r') THEN CREATE ROLE $r; END IF; END\$\$"
 done
 q -q -c "CREATE DATABASE $DB OWNER app"
-q -q -d "$DB" -c "CREATE EXTENSION postgis; CREATE EXTENSION ltree;"
+q -q -d "$DB" -c "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS ltree;"
 
 apply() {
   for f in "$@"; do
