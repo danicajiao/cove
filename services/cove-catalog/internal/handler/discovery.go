@@ -18,7 +18,7 @@ type discoveryResult struct {
 	Description  *string          `json:"description,omitempty"`
 	PriceCents   *int             `json:"price_cents,omitempty"`
 	Brand        *string          `json:"brand,omitempty"`
-	Producer     *producerSummary `json:"producer,omitempty"` // nil for brand-only and secondhand items
+	Business     *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items
 	NearestPlace placeSummary     `json:"nearest_place"`
 	Places       []placeSummary   `json:"places"`
 	PrimaryImage *ImageVariants   `json:"primary_image,omitempty"`
@@ -26,7 +26,8 @@ type discoveryResult struct {
 	Score        float64          `json:"score"`
 }
 
-type producerSummary struct {
+// businessSummary is an item's maker.
+type businessSummary struct {
 	ID         string  `json:"id"`
 	Name       string  `json:"name"`
 	TrustScore float64 `json:"trust_score"`
@@ -97,9 +98,9 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		description        *string
 		priceCents         *int32
 		brand              *string
-		producerID         pgtype.UUID
-		producerName       *string
-		producerTrustScore *float64
+		businessID         pgtype.UUID
+		businessName       *string
+		businessTrustScore *float64
 		plID               pgtype.UUID
 		plName             string
 		plType             string
@@ -119,7 +120,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		var rw rawRow
 		if err := rows.Scan(
 			&rw.itemID, &rw.itemName, &rw.description, &rw.priceCents, &rw.brand,
-			&rw.producerID, &rw.producerName, &rw.producerTrustScore,
+			&rw.businessID, &rw.businessName, &rw.businessTrustScore,
 			&rw.plID, &rw.plName, &rw.plType, &rw.plListingURL,
 			&rw.distanceM, &rw.baseTrust, &rw.score,
 			&rw.mediaKey, &rw.imgWidth, &rw.imgHeight,
@@ -171,12 +172,12 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 			primaryImage = d.signListVariants(*rw.mediaKey, w2, h2)
 		}
 
-		var producer *producerSummary
-		if rw.producerID.Valid {
-			producer = &producerSummary{
-				ID:         formatUUID(rw.producerID),
-				Name:       *rw.producerName,
-				TrustScore: *rw.producerTrustScore,
+		var business *businessSummary
+		if rw.businessID.Valid {
+			business = &businessSummary{
+				ID:         formatUUID(rw.businessID),
+				Name:       *rw.businessName,
+				TrustScore: *rw.businessTrustScore,
 			}
 		}
 
@@ -186,7 +187,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 			Description: rw.description,
 			PriceCents:  priceCents,
 			Brand:       rw.brand,
-			Producer:    producer,
+			Business:    business,
 			NearestPlace: placeSummary{
 				ID:         formatUUID(rw.plID),
 				Name:       rw.plName,
@@ -203,6 +204,15 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
+
+// discoveryTrustExpr is an item's trust at a place: its maker's trust_score
+// plus the place operator's. A business that both makes the item and runs the
+// place counts once. The fallback business Other adds nothing, and an inactive
+// operator adds nothing (op is NULL for both).
+var discoveryTrustExpr = fmt.Sprintf(`(
+            coalesce(CASE WHEN mk.id <> '%s' THEN mk.trust_score END, 0)
+          + CASE WHEN op.id IS DISTINCT FROM mk.id THEN coalesce(op.trust_score, 0) ELSE 0 END
+        )`, OtherBusinessID)
 
 // buildDiscoverySQL constructs the discovery SELECT and its bound arguments.
 // All parameters except the active flags are optional; the query degrades
@@ -244,7 +254,7 @@ func buildDiscoverySQL(q string, lat, lon, radiusM *float64, category string) (s
 
 	// Blended score: trust 40 %, relevance 30 %, proximity 30 %.
 	var scoreParts []string
-	scoreParts = append(scoreParts, "0.40 * (coalesce(pr.trust_score, 0) + pl.trust_score)")
+	scoreParts = append(scoreParts, "0.40 * "+discoveryTrustExpr)
 	if hasQ {
 		scoreParts = append(scoreParts,
 			fmt.Sprintf("0.30 * ts_rank(p.search_vec, websearch_to_tsquery('english', %s))", qRef))
@@ -263,8 +273,8 @@ func buildDiscoverySQL(q string, lat, lon, radiusM *float64, category string) (s
 
 	// WHERE predicates.
 	var where []string
-	// An item may have no producer; when it has one, the producer must be active.
-	where = append(where, "p.is_active", "(pr.id IS NULL OR pr.is_active)", "a.is_active", "pl.is_active")
+	// An item may have no maker; when it has one, the maker must be active.
+	where = append(where, "p.is_active", "(mk.id IS NULL OR mk.is_active)", "a.is_active", "pl.is_active")
 	if hasQ {
 		where = append(where, fmt.Sprintf(
 			"p.search_vec @@ websearch_to_tsquery('english', %s)", qRef))
@@ -287,23 +297,26 @@ WITH ranked AS (
         p.description,
         p.price_cents,
         p.brand,
-        pr.id                               AS producer_id,
-        pr.name                             AS producer_name,
-        pr.trust_score                      AS producer_trust_score,
+        mk.id                               AS business_id,
+        mk.name                             AS business_name,
+        mk.trust_score                      AS business_trust_score,
         pl.id                               AS pl_id,
         pl.name                             AS pl_name,
         pl.type                             AS pl_type,
         a.listing_url                       AS pl_listing_url,
         %s                                  AS distance_m,
-        (coalesce(pr.trust_score, 0) + pl.trust_score) AS base_trust,
+        %s                                  AS base_trust,
         (%s)                                AS score,
         img.media_key,
         img.width                           AS img_width,
         img.height                          AS img_height
     FROM catalog.items             p
-    LEFT JOIN directory.producers  pr ON pr.id = p.producer_id
+    LEFT JOIN directory.businesses mk ON mk.id = p.business_id
     JOIN catalog.availability      a  ON a.item_id = p.id
     JOIN directory.places          pl ON pl.id = a.place_id
+    LEFT JOIN directory.businesses op ON op.id = pl.operated_by
+                                     AND op.is_active
+                                     AND op.id <> '%s'
     LEFT JOIN LATERAL (
         SELECT media_key, width, height
         FROM   catalog.media
@@ -315,7 +328,7 @@ WITH ranked AS (
 )
 SELECT
     id, name, description, price_cents, brand,
-    producer_id, producer_name, producer_trust_score,
+    business_id, business_name, business_trust_score,
     pl_id, pl_name, pl_type, pl_listing_url,
     distance_m, base_trust, score,
     media_key, img_width, img_height
@@ -323,7 +336,9 @@ FROM ranked
 ORDER BY score DESC
 LIMIT 25`,
 		distanceExpr,
+		discoveryTrustExpr,
 		scoreExpr,
+		OtherBusinessID,
 		whereClause,
 		scoreExpr,
 	)

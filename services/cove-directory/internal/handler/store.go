@@ -106,15 +106,12 @@ WHERE  id = $1 AND is_active`
 }
 
 // BusinessSignals implements Store.
-//
-// catalog.entity_signals still names the column producer_id until the
-// cove-catalog rename (#462), which ships in the same deploy and renames it here.
 func (s *PGStore) BusinessSignals(ctx context.Context, businessID string) ([]Signal, error) {
 	const q = `
 SELECT s.code, s.name, s.description, s.weight, es.status, es.verified_at, es.cert_number
 FROM   catalog.entity_signals es
 JOIN   catalog.signals s ON s.id = es.signal_id
-WHERE  es.producer_id = $1 AND s.is_active
+WHERE  es.business_id = $1 AND s.is_active
 ORDER  BY s.weight DESC, s.name`
 
 	rows, err := s.DB.Query(ctx, q, businessID)
