@@ -1,0 +1,69 @@
+# Decisions
+
+A short record of decisions that shape Cove's model and architecture: what was decided, why, and where the detail lives. The design docs hold the full description; this page is the index of *why*, so a decision made in a PR or an issue comment can still be found later.
+
+Add an entry when a decision changes the model, an API contract, or how things ship. Keep each one to a few lines and link to the doc section, issue or PR that has the detail. Newest first. If a decision is reversed, don't delete it: add a new entry and mark the old one **Superseded** with a link.
+
+---
+
+## 2026-12 · Businesses operate places (epic [#459](https://github.com/danicajiao/cove/issues/459))
+
+### Every place is run by a business
+**Decision:** a place always has an operator (`directory.places.operated_by`, `NOT NULL`). The migration created a business for each place that had none. Places have no trust score of their own; `places.trust_score` was dropped.
+**Why:** trust and verification belong to who runs a place, not to the storefront. One model for cafés, shops, chains and markets.
+**Detail:** [Data Model](DATA_MODEL.md) · [#460](https://github.com/danicajiao/cove/issues/460)
+
+### Unknown makers share one fallback business, "Other"
+**Decision:** items whose maker is unknown point at the fallback business Other (slug `other`). Other has no page, never appears in listings, adds nothing to trust or signals, can't be a vendor or followed, and items made by Other return no `business` in the API.
+**Why:** keeps `items.business_id` meaningful without inventing businesses, and keeps a placeholder out of everything people see.
+**Detail:** [Data Model](DATA_MODEL.md) · [#460](https://github.com/danicajiao/cove/issues/460), [#484](https://github.com/danicajiao/cove/pull/484)
+
+### Signals attach to businesses or items, never places
+**Decision:** `catalog.entity_signals` targets a business or an item. A place shows its operator's signals. When place signals were moved onto operators, the stronger status won (verified, then community vouched, then pending); on a tie the operator's row stayed.
+**Why:** a place's claims are its operator's claims. Keeping the stronger status means no business ends up weaker than one of its places was.
+**Detail:** [Data Model](DATA_MODEL.md) · [#462](https://github.com/danicajiao/cove/issues/462), [#484](https://github.com/danicajiao/cove/pull/484)
+
+### Trust and signals count each business once
+**Decision:** an item shows its own signals plus those of its maker and of the operators of active places that carry it, each business once. Discovery trust is the maker's score plus the nearest operator's, counting a shared business once; Other counts 0. Item signals aren't part of `base_trust`.
+**Why:** a business that makes an item and runs the place selling it shouldn't be counted twice.
+**Detail:** [Data Model](DATA_MODEL.md) · [#462](https://github.com/danicajiao/cove/issues/462)
+
+### Market vendors are their own link
+**Decision:** `directory.place_vendors` links a business that sells at a place without running it, with an optional schedule and note. A place's vendors are the businesses with a vendor row first, then makers of items available there, each group by name; the operator, Other and inactive businesses are left out. A database trigger stops a place's operator from also being its vendor.
+**Why:** a market lists its vendors before any of their items are on Cove. The rule lives in the database because vendor rows will come from several writers (seeds, claims, community edits).
+**Detail:** [Data Model](DATA_MODEL.md) · [Item Availability](ITEM_AVAILABILITY.md) · [#461](https://github.com/danicajiao/cove/issues/461)
+
+### Vendor "type" is the business tier, for now
+**Decision:** businesses have no type ("Events", "Coffee roaster"), so the API's vendor type is `tier`. Place hours live in the place description until places have an hours field.
+**Why:** not worth a column before the product decides what a business type is.
+**Detail:** [#492](https://github.com/danicajiao/cove/issues/492) tracks the missing fields.
+
+### `/producers/{id}` stays as an alias
+**Decision:** the gateway and cove-directory keep `/producers/{id}` as a deprecated alias of `/businesses/{id}`.
+**Why:** shipped iOS builds call it. Remove it once an iOS build that calls `/businesses/{id}` has shipped.
+**Detail:** [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md) · [#464](https://github.com/danicajiao/cove/issues/464)
+
+### `operated_by` is an optional field in the specs
+**Decision:** in the gateway and cove-directory specs, `operated_by` is a plain optional `$ref`, not `oneOf` with `null`. The server always sends it; `null` means the operator has no page.
+**Why:** swift-openapi-generator silently drops a `oneOf` with a `null` branch, so the iOS client had no `operated_by` at all.
+**Detail:** [#490](https://github.com/danicajiao/cove/pull/490)
+
+### The iOS spec copy ships with the iOS rename
+**Decision:** a gateway spec change that renames generated types is copied into iOS in the PR that updates the app code, not in the gateway PR.
+**Why:** regenerating the client breaks the iOS build until the app code is renamed.
+**Detail:** [#464](https://github.com/danicajiao/cove/issues/464), [#466](https://github.com/danicajiao/cove/issues/466)
+
+### Schema renames deploy with their images
+**Decision:** migrations that rename tables or columns run in the same deploy as the new service images, in the order directory, catalog, user. Merging to an integration branch deploys nothing; staging only runs `main`.
+**Why:** old images query the old names and fail against the new schema. An empty database needs a stepped order until [#494](https://github.com/danicajiao/cove/issues/494) is fixed.
+**Detail:** [Database Migrations](DATABASE_MIGRATIONS.md)
+
+### Guests sign in to save places and confirm details
+**Decision:** saving a place to a visit list and confirming a page's details both need an account. Guests are asked to sign in.
+**Why:** visit lists are personal, and confirmations only count from accounts the verification rules can check.
+**Detail:** [Item Availability: Visit lists](ITEM_AVAILABILITY.md#visit-lists) · [Data Model: Verification levels](DATA_MODEL.md#verification-levels)
+
+### Item views: generic everywhere except from a place
+**Decision:** an item opened from a place's view is tied to that place ("Available here" first, then "More at this location"). Opened from anywhere else, it's the generic view with the nearby place list. "Add to visit list" on an item with several places first asks "Which location?", nearest first.
+**Why:** people coming from a place want that place's details; everyone else wants to find where to get it.
+**Detail:** [Item Availability](ITEM_AVAILABILITY.md) · [#469](https://github.com/danicajiao/cove/pull/469)
