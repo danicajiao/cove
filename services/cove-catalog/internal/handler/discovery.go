@@ -196,7 +196,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 				DistanceM:  rw.distanceM,
 				ListingURL: rw.plListingURL,
 			},
-			Places:       plMap[itemIDStr],
+			Places:       nonNil(plMap[itemIDStr]),
 			PrimaryImage: primaryImage,
 			BaseTrust:    rw.baseTrust,
 			Score:        rw.score,
