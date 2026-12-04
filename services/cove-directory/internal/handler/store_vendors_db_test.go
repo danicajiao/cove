@@ -1,0 +1,232 @@
+package handler
+
+// Database tests for vendors: PGStore.PlaceVendors, PGStore.BusinessSellsAt,
+// PGStore.SignalsByBusiness and the place_vendors rules from migration
+// 000006_place_vendors. Like store_db_test.go they need a Postgres with the
+// cove-directory and cove-catalog migrations applied, skip unless
+// COVE_DIRECTORY_TEST_DATABASE_URL is set, and remove the rows they add.
+
+import (
+	"context"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/danicajiao/cove/packages/imgproxy"
+)
+
+func vendorTestDB(t *testing.T) (*pgxpool.Pool, context.Context) {
+	t.Helper()
+	dsn := os.Getenv("COVE_DIRECTORY_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("COVE_DIRECTORY_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(db.Close)
+	return db, ctx
+}
+
+// vendorFixture is a market with an operator and vendors of every kind.
+type vendorFixture struct {
+	categoryID, signalID                                   string
+	operator, rowVendor, itemMaker, inactive, rowWithItems string
+	market, cafe                                           string
+	itemIDs                                                []string
+}
+
+func newVendorFixture(t *testing.T, db *pgxpool.Pool, ctx context.Context) vendorFixture {
+	t.Helper()
+	f := vendorFixture{
+		categoryID: newTestUUID(t), signalID: newTestUUID(t),
+		operator: newTestUUID(t), rowVendor: newTestUUID(t), itemMaker: newTestUUID(t),
+		inactive: newTestUUID(t), rowWithItems: newTestUUID(t),
+		market: newTestUUID(t), cafe: newTestUUID(t),
+		itemIDs: []string{newTestUUID(t), newTestUUID(t), newTestUUID(t), newTestUUID(t), newTestUUID(t)},
+	}
+	path := "vendor_test_" + strings.ReplaceAll(f.categoryID, "-", "")
+	businesses := []string{f.operator, f.rowVendor, f.itemMaker, f.inactive, f.rowWithItems}
+	places := []string{f.market, f.cafe}
+
+	t.Cleanup(func() {
+		_, _ = db.Exec(ctx, `DELETE FROM catalog.availability WHERE item_id = ANY($1::uuid[])`, f.itemIDs)
+		_, _ = db.Exec(ctx, `DELETE FROM catalog.items WHERE id = ANY($1::uuid[])`, f.itemIDs)
+		_, _ = db.Exec(ctx, `DELETE FROM catalog.entity_signals WHERE signal_id = $1`, f.signalID)
+		_, _ = db.Exec(ctx, `DELETE FROM catalog.signals WHERE id = $1`, f.signalID)
+		_, _ = db.Exec(ctx, `DELETE FROM catalog.media WHERE business_id = ANY($1::uuid[])`, businesses)
+		_, _ = db.Exec(ctx, `DELETE FROM catalog.categories WHERE id = $1`, f.categoryID)
+		_, _ = db.Exec(ctx, `DELETE FROM directory.places WHERE id = ANY($1::uuid[])`, places)
+		_, _ = db.Exec(ctx, `DELETE FROM directory.businesses WHERE id = ANY($1::uuid[])`, businesses)
+	})
+
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("exec %q: %v", sql, err)
+		}
+	}
+	exec(`INSERT INTO directory.businesses (id, name) VALUES
+	        ($1, 'Vendor test operator'), ($2, 'Vendor test Zeal'), ($3, 'Vendor test Bonfire'),
+	        ($4, 'Vendor test Alpine')`,
+		f.operator, f.rowVendor, f.itemMaker, f.rowWithItems)
+	exec(`INSERT INTO directory.businesses (id, name, is_active) VALUES ($1, 'Vendor test Closed', false)`, f.inactive)
+	exec(`INSERT INTO directory.places (id, name, type, operated_by) VALUES
+	        ($1, 'Vendor test market', 'market', $3), ($2, 'Vendor test cafe', 'cafe', $3)`,
+		f.market, f.cafe, f.operator)
+	exec(`INSERT INTO catalog.categories (id, name, path) VALUES ($1, 'Vendor test', $2::ltree)`, f.categoryID, path)
+
+	// Items at the market: one by a maker with no vendor row, one by a vendor
+	// with a row, one by the operator, one by Other and one by the inactive
+	// business.
+	makers := []string{f.itemMaker, f.rowWithItems, f.operator, OtherBusinessID, f.inactive}
+	for i, maker := range makers {
+		exec(`INSERT INTO catalog.items (id, business_id, category_id, name) VALUES ($1, $2, $3, 'Vendor test item')`,
+			f.itemIDs[i], maker, f.categoryID)
+		exec(`INSERT INTO catalog.availability (item_id, place_id) VALUES ($1, $2)`, f.itemIDs[i], f.market)
+	}
+
+	exec(`INSERT INTO directory.place_vendors (business_id, place_id, schedule, note) VALUES
+	        ($1, $3, 'Sundays', 'Booth 4'), ($2, $3, NULL, NULL), ($4, $3, NULL, NULL)`,
+		f.rowVendor, f.inactive, f.market, f.rowWithItems)
+
+	exec(`INSERT INTO catalog.media (business_id, media_key, role, width, height) VALUES ($1, 'logos/zeal.png', 'logo', 256, 256)`,
+		f.rowVendor)
+	exec(`INSERT INTO catalog.signals (id, code, name, verification_method) VALUES ($1, $2, 'Vendor test signal', 'manual_review')`,
+		f.signalID, "test_"+f.signalID)
+	exec(`INSERT INTO catalog.entity_signals (signal_id, business_id, status) VALUES ($1, $2, 'verified')`,
+		f.signalID, f.rowVendor)
+	return f
+}
+
+func TestPGStore_PlaceVendors(t *testing.T) {
+	db, ctx := vendorTestDB(t)
+	f := newVendorFixture(t, db, ctx)
+	store := NewPGStore(db)
+
+	rows, err := store.PlaceVendors(ctx, f.market)
+	if err != nil {
+		t.Fatalf("PlaceVendors: %v", err)
+	}
+	byID := map[string]VendorRow{}
+	for _, r := range rows {
+		if _, dup := byID[r.ID]; dup {
+			t.Errorf("business %s listed twice", r.ID)
+		}
+		byID[r.ID] = r
+	}
+	// Every candidate, flagged; the handler does the dropping.
+	checks := map[string]struct{ hasRow, active, operator bool }{
+		f.rowVendor:     {hasRow: true, active: true},
+		f.rowWithItems:  {hasRow: true, active: true},
+		f.inactive:      {hasRow: true},
+		f.itemMaker:     {active: true},
+		f.operator:      {active: true, operator: true},
+		OtherBusinessID: {active: true},
+	}
+	if len(byID) != len(checks) {
+		t.Errorf("got %d candidates, want %d: %+v", len(byID), len(checks), rows)
+	}
+	for id, want := range checks {
+		got, ok := byID[id]
+		if !ok {
+			t.Errorf("candidate %s missing", id)
+			continue
+		}
+		if got.HasRow != want.hasRow || got.IsActive != want.active || got.IsOperator != want.operator {
+			t.Errorf("%s (%s): row=%v active=%v operator=%v, want %+v", id, got.Name, got.HasRow, got.IsActive, got.IsOperator, want)
+		}
+	}
+	zeal := byID[f.rowVendor]
+	if zeal.Schedule == nil || *zeal.Schedule != "Sundays" || zeal.LogoKey == nil || zeal.LogoWidth != 256 {
+		t.Errorf("zeal = %+v, want schedule and logo", zeal)
+	}
+
+	signals, err := store.SignalsByBusiness(ctx, []string{f.rowVendor, f.itemMaker})
+	if err != nil {
+		t.Fatalf("SignalsByBusiness: %v", err)
+	}
+	if len(signals[f.rowVendor]) != 1 || len(signals[f.itemMaker]) != 0 {
+		t.Errorf("signals = %+v, want one for the row vendor only", signals)
+	}
+
+	// Through the handler: the operator, Other and the inactive business are
+	// dropped, and row vendors come first.
+	vendors, err := (&Deps{Store: store, Signer: testSigner(t)}).placeVendors(ctx, f.market, f.operator)
+	if err != nil {
+		t.Fatalf("placeVendors: %v", err)
+	}
+	var names []string
+	for _, v := range vendors {
+		names = append(names, v.Name)
+	}
+	want := "Vendor test Alpine,Vendor test Zeal,Vendor test Bonfire"
+	if strings.Join(names, ",") != want {
+		t.Errorf("vendors = %v, want %s", names, want)
+	}
+}
+
+func TestPGStore_BusinessSellsAt(t *testing.T) {
+	db, ctx := vendorTestDB(t)
+	f := newVendorFixture(t, db, ctx)
+
+	places, err := NewPGStore(db).BusinessSellsAt(ctx, f.rowVendor)
+	if err != nil {
+		t.Fatalf("BusinessSellsAt: %v", err)
+	}
+	if len(places) != 1 || places[0].ID != f.market || places[0].Type != "market" ||
+		places[0].Schedule == nil || *places[0].Schedule != "Sundays" || places[0].Note == nil {
+		t.Errorf("sells at = %+v, want the market on Sundays", places)
+	}
+
+	// An inactive place drops out.
+	if _, err := db.Exec(ctx, `UPDATE directory.places SET is_active = false WHERE id = $1`, f.market); err != nil {
+		t.Fatal(err)
+	}
+	places, err = NewPGStore(db).BusinessSellsAt(ctx, f.rowVendor)
+	if err != nil || len(places) != 0 {
+		t.Errorf("sells at = %+v, %v; want none once the market is inactive", places, err)
+	}
+
+	// A business that only makes items there sells at nothing.
+	places, err = NewPGStore(db).BusinessSellsAt(ctx, f.itemMaker)
+	if err != nil || len(places) != 0 {
+		t.Errorf("item maker sells at = %+v, %v; want none", places, err)
+	}
+}
+
+func TestPlaceVendorsRules(t *testing.T) {
+	db, ctx := vendorTestDB(t)
+	f := newVendorFixture(t, db, ctx)
+
+	cases := map[string]string{
+		"operator as vendor": `INSERT INTO directory.place_vendors (business_id, place_id) VALUES ('` + f.operator + `', '` + f.market + `')`,
+		"Other as vendor": `INSERT INTO directory.place_vendors (business_id, place_id) VALUES ('` + OtherBusinessID + `', '` +
+			f.market + `')`,
+		"vendor made operator": `UPDATE directory.places SET operated_by = '` + f.rowVendor + `' WHERE id = '` + f.market + `'`,
+	}
+	for name, sql := range cases {
+		if _, err := db.Exec(ctx, sql); err == nil {
+			t.Errorf("%s: succeeded, want an error", name)
+		}
+	}
+
+	// A vendor at the market can still run another place.
+	if _, err := db.Exec(ctx, `UPDATE directory.places SET operated_by = $1 WHERE id = $2`, f.rowVendor, f.cafe); err != nil {
+		t.Errorf("vendor operating another place: %v", err)
+	}
+}
+
+func testSigner(t *testing.T) *imgproxy.Signer {
+	t.Helper()
+	signer, err := imgproxy.NewSigner(testKey, testSalt, "https://img.example.com", "cove-media", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer
+}
