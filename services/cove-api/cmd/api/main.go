@@ -58,39 +58,11 @@ func main() {
 		// which resolve within the same Kubernetes namespace without a full
 		// DNS path (e.g. http://cove-catalog:8080 resolves to
 		// cove-catalog.cove-staging.svc.cluster.local in staging).
-		coveMediaURL := envOr("COVE_MEDIA_URL", "http://cove-media:8080")
-		coveCatalogURL := envOr("COVE_CATALOG_URL", "http://cove-catalog:8080")
-		coveDirectoryURL := envOr("COVE_DIRECTORY_URL", "http://cove-directory:8080")
-		coveUserURL := envOr("COVE_USER_URL", "http://cove-user:8080")
-
-		// All routes except /health and /i/* are protected by Firebase
-		// ID-token validation. The verified UID is injected as X-Cove-Uid so
-		// downstream services can trust the identity without re-validating
-		// the token themselves.
-		r.Group(func(r chi.Router) {
-			r.Use(covauth.Middleware(authClient))
-
-			// cove-media: image uploads and signed imgproxy URL generation.
-			mediaHandler := uidProxy("cove-media", coveMediaURL)
-			r.Handle("/images", mediaHandler)
-			r.Handle("/images/*", mediaHandler)
-
-			// cove-catalog: discovery, category tree, item detail.
-			catalogHandler := uidProxy("cove-catalog", coveCatalogURL)
-			r.Handle("/discovery", catalogHandler)
-			r.Handle("/categories", catalogHandler)
-			r.Handle("/items/*", catalogHandler)
-
-			// cove-directory: producer and place detail.
-			directoryHandler := uidProxy("cove-directory", coveDirectoryURL)
-			r.Handle("/producers/*", directoryHandler)
-			r.Handle("/places/*", directoryHandler)
-
-			// cove-user: profile, favorites, follows, interests, activity,
-			// and personalized category recommendations.
-			userHandler := uidProxy("cove-user", coveUserURL)
-			r.Handle("/users/*", userHandler)
-			r.Handle("/recommendations/*", userHandler)
+		registerProtectedRoutes(r, authClient, upstreams{
+			media:     envOr("COVE_MEDIA_URL", "http://cove-media:8080"),
+			catalog:   envOr("COVE_CATALOG_URL", "http://cove-catalog:8080"),
+			directory: envOr("COVE_DIRECTORY_URL", "http://cove-directory:8080"),
+			user:      envOr("COVE_USER_URL", "http://cove-user:8080"),
 		})
 
 		log.Println("Firebase Auth initialised — protected routes active")
@@ -104,6 +76,48 @@ func main() {
 	if err := http.ListenAndServe(":"+port, r); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
+}
+
+// upstreams holds the base URLs of the services behind the gateway.
+type upstreams struct {
+	media     string
+	catalog   string
+	directory string
+	user      string
+}
+
+// registerProtectedRoutes wires every route that requires a Firebase ID token.
+// The verified UID is injected as X-Cove-Uid so downstream services can trust
+// the identity without re-validating the token themselves.
+func registerProtectedRoutes(r chi.Router, verifier covauth.TokenVerifier, u upstreams) {
+	r.Group(func(r chi.Router) {
+		r.Use(covauth.Middleware(verifier))
+
+		// cove-media: image uploads and signed imgproxy URL generation.
+		mediaHandler := uidProxy("cove-media", u.media)
+		r.Handle("/images", mediaHandler)
+		r.Handle("/images/*", mediaHandler)
+
+		// cove-catalog: discovery, category tree, item detail.
+		catalogHandler := uidProxy("cove-catalog", u.catalog)
+		r.Handle("/discovery", catalogHandler)
+		r.Handle("/categories", catalogHandler)
+		r.Handle("/items/*", catalogHandler)
+
+		// cove-directory: business and place detail. /producers/* is a
+		// deprecated alias of /businesses/*, kept until an iOS build that
+		// calls /businesses/{id} has shipped; cove-directory serves both.
+		directoryHandler := uidProxy("cove-directory", u.directory)
+		r.Handle("/businesses/*", directoryHandler)
+		r.Handle("/producers/*", directoryHandler)
+		r.Handle("/places/*", directoryHandler)
+
+		// cove-user: profile, favorites, follows, interests, activity,
+		// and personalized category recommendations.
+		userHandler := uidProxy("cove-user", u.user)
+		r.Handle("/users/*", userHandler)
+		r.Handle("/recommendations/*", userHandler)
+	})
 }
 
 // envOr returns the value of the named environment variable, or def if it
