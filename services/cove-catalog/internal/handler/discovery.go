@@ -18,7 +18,7 @@ type discoveryResult struct {
 	Description  *string          `json:"description,omitempty"`
 	PriceCents   *int             `json:"price_cents,omitempty"`
 	Brand        *string          `json:"brand,omitempty"`
-	Business     *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items
+	Business     *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
 	NearestPlace placeSummary     `json:"nearest_place"`
 	Places       []placeSummary   `json:"places"`
 	PrimaryImage *ImageVariants   `json:"primary_image,omitempty"`
@@ -172,8 +172,9 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 			primaryImage = d.signListVariants(*rw.mediaKey, w2, h2)
 		}
 
+		// Other (unknown maker) has no page, so the item shows no maker.
 		var business *businessSummary
-		if rw.businessID.Valid {
+		if rw.businessID.Valid && formatUUID(rw.businessID) != OtherBusinessID {
 			business = &businessSummary{
 				ID:         formatUUID(rw.businessID),
 				Name:       *rw.businessName,

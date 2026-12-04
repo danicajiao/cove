@@ -314,3 +314,46 @@ func TestDiscoveryTrust_ResolvesFromBusinesses(t *testing.T) {
 		t.Errorf("nearest_place = %s, want the operator's place %s", nearest[f.itemAtBothPlaces], f.operatorPlace)
 	}
 }
+
+func TestOtherMaker_ReturnsNoBusiness(t *testing.T) {
+	db := testPool(t)
+	f := setupFixture(t, db)
+	d := &Deps{DB: db}
+
+	for _, tc := range []struct {
+		item    string
+		wantBiz bool
+	}{
+		{f.itemByOtherAtOtherPlace, false},
+		{f.itemAtMakerPlace, true},
+	} {
+		var item struct {
+			Business *businessSummary `json:"business"`
+		}
+		getJSON(t, d, "/items/"+tc.item, &item)
+		if (item.Business != nil) != tc.wantBiz {
+			t.Errorf("item %s: business = %+v, want present=%v", tc.item, item.Business, tc.wantBiz)
+		}
+	}
+
+	var disc struct {
+		Results []struct {
+			ID       string           `json:"id"`
+			Business *businessSummary `json:"business"`
+		} `json:"results"`
+	}
+	getJSON(t, d, "/discovery?q="+url.QueryEscape(f.token), &disc)
+	seen := false
+	for _, r := range disc.Results {
+		if r.ID != f.itemByOtherAtOtherPlace {
+			continue
+		}
+		seen = true
+		if r.Business != nil {
+			t.Errorf("discovery: item made by Other has business %+v, want none", r.Business)
+		}
+	}
+	if !seen {
+		t.Errorf("discovery: item made by Other missing from results")
+	}
+}

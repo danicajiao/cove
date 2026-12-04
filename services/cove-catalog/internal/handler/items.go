@@ -20,7 +20,7 @@ type itemDetail struct {
 	Details     json.RawMessage  `json:"details,omitempty"`
 	CategoryID  string           `json:"category_id"`
 	Brand       *string          `json:"brand,omitempty"`
-	Business    *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items
+	Business    *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
 	Signals     []Signal         `json:"signals"`
 	Places      []placeDetail    `json:"places"`
 	Media       []ItemMedia      `json:"media"`
@@ -229,8 +229,9 @@ ORDER  BY sort_order`
 		pc = &v
 	}
 
+	// Other (unknown maker) has no page, so the item shows no maker.
 	var business *businessSummary
-	if businessID.Valid {
+	if businessID.Valid && formatUUID(businessID) != OtherBusinessID {
 		business = &businessSummary{
 			ID:         formatUUID(businessID),
 			Name:       *businessName,
