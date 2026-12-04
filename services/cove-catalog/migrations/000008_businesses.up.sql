@@ -70,39 +70,64 @@ SELECT catalog.rename_constraint_if_exists('catalog.entity_signals', 'entity_sig
 ALTER INDEX IF EXISTS catalog.entity_signals_producer_id_idx RENAME TO entity_signals_business_id_idx;
 
 -- ── Place signals move onto the place's operator ───────────────────────────
--- A place's signals are its operator's. Each place-attached signal moves to the
--- operator unless the operator already has that signal. When several places
--- with one operator carry the same signal, one row moves: the best-verified
--- (verified, then community_vouched, then pending), then the most recently
--- verified, then the oldest.
-WITH candidates AS (
-    SELECT DISTINCT ON (pl.operated_by, es.signal_id)
-           es.id, pl.operated_by
-    FROM   catalog.entity_signals es
-    JOIN   directory.places       pl ON pl.id = es.place_id
-    WHERE  es.place_id IS NOT NULL
-      AND  NOT EXISTS (
-               SELECT 1 FROM catalog.entity_signals own
-               WHERE  own.business_id = pl.operated_by
-                 AND  own.signal_id   = es.signal_id
-           )
-    ORDER  BY pl.operated_by, es.signal_id,
-              CASE es.status
+-- A place's signals are its operator's. For each operator and signal, the
+-- strongest place copy is picked: verified, then community_vouched, then
+-- pending, then the most recently verified, then the oldest. It moves to the
+-- operator unless the operator already has that signal at the same status or
+-- stronger. If the place copy is stronger, it replaces the operator's rows, so
+-- the operator never ends up with a weaker signal than one of its places had.
+CREATE TEMP TABLE place_signal_moves AS
+SELECT DISTINCT ON (pl.operated_by, es.signal_id)
+       es.id, pl.operated_by, es.signal_id,
+       CASE es.status
+                  WHEN 'verified'          THEN 0
+                  WHEN 'community_vouched' THEN 1
+                  ELSE 2
+              END AS strength
+FROM   catalog.entity_signals es
+JOIN   directory.places       pl ON pl.id = es.place_id
+WHERE  es.place_id IS NOT NULL
+ORDER  BY pl.operated_by, es.signal_id,
+          CASE es.status
                   WHEN 'verified'          THEN 0
                   WHEN 'community_vouched' THEN 1
                   ELSE 2
               END,
-              es.verified_at DESC NULLS LAST,
-              es.created_at,
-              es.id
-)
-UPDATE catalog.entity_signals es
-SET    business_id = c.operated_by,
-       place_id    = NULL
-FROM   candidates c
-WHERE  es.id = c.id;
+          es.verified_at DESC NULLS LAST,
+          es.created_at,
+          es.id;
 
--- What's left on a place is a duplicate of a signal its operator now has.
+-- The place copy is stronger than everything the operator has: drop the
+-- operator's rows so the place copy can take their place.
+DELETE FROM catalog.entity_signals own
+USING  place_signal_moves m
+WHERE  own.business_id = m.operated_by
+  AND  own.signal_id   = m.signal_id
+  AND  m.strength < (
+           SELECT min(CASE o2.status
+                  WHEN 'verified'          THEN 0
+                  WHEN 'community_vouched' THEN 1
+                  ELSE 2
+              END)
+           FROM   catalog.entity_signals o2
+           WHERE  o2.business_id = m.operated_by
+             AND  o2.signal_id   = m.signal_id
+       );
+
+UPDATE catalog.entity_signals es
+SET    business_id = m.operated_by,
+       place_id    = NULL
+FROM   place_signal_moves m
+WHERE  es.id = m.id
+  AND  NOT EXISTS (
+           SELECT 1 FROM catalog.entity_signals own
+           WHERE  own.business_id = m.operated_by
+             AND  own.signal_id   = m.signal_id
+       );
+
+DROP TABLE place_signal_moves;
+
+-- What's left on a place is a copy no stronger than one its operator has.
 DELETE FROM catalog.entity_signals WHERE place_id IS NOT NULL;
 
 -- ── Drop entity_signals.place_id ────────────────────────────────────────────
