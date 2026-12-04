@@ -112,7 +112,7 @@ struct HomeView: View {
                     .padding(.horizontal, Spacing.xl)
 
                 VStack(spacing: Spacing.lg) {
-                    SectionHeader(title: "Producers")
+                    SectionHeader(title: "Businesses with purpose")
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: Spacing.md) {

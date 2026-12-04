@@ -14,7 +14,7 @@ import UIKit
 /// no separate `ImageRepository.imageURL(for:)` call is required.
 ///
 /// `CoveAPIItemRepository` returns this type from every protocol method.
-/// Views that need the item name, producer, or image can read fields directly
+/// Views that need the item name, business, or image can read fields directly
 /// rather than downcasting to a category-specific type.
 struct DiscoveryItem: Item {
     // MARK: - Item protocol
@@ -40,16 +40,16 @@ struct DiscoveryItem: Item {
     // MARK: - Display
 
     var name: String
-    /// Absent for brand-only and secondhand items, which have no producer.
-    var producerName: String?
-    var producerID: String?
-    /// Plain brand name, set when the item's brand isn't a producer.
+    /// Absent for brand-only and secondhand items, and for items made by the fallback business "Other".
+    var businessName: String?
+    var businessID: String?
+    /// Plain brand name, set when the item's brand isn't a business.
     var brand: String?
     var itemDescription: String?
 
-    /// "Made by" line: the producer when there is one, otherwise the brand.
+    /// "Made by" line: the business when there is one, otherwise the brand.
     var madeBy: String {
-        producerName ?? brand ?? ""
+        businessName ?? brand ?? ""
     }
 
     /// Places that sell this item ("Where to find it"), nearest first for discovery results.
@@ -90,8 +90,8 @@ extension DiscoveryItem {
         itemDetailsId = discovery.id
 
         name = discovery.name
-        producerName = discovery.producer?.name
-        producerID = discovery.producer?.id
+        businessName = discovery.business?.name
+        businessID = discovery.business?.id
         brand = discovery.brand
         itemDescription = discovery.description
         places = discovery.places.map {
@@ -112,8 +112,8 @@ extension DiscoveryItem {
         itemDetailsId = detail.id
 
         name = detail.name
-        producerName = detail.producer?.name
-        producerID = detail.producer?.id
+        businessName = detail.business?.name
+        businessID = detail.business?.id
         brand = detail.brand
         itemDescription = detail.description
         places = (detail.places ?? []).map {

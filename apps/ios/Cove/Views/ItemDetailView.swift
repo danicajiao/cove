@@ -106,7 +106,7 @@ private struct ItemDetailContent: View {
         (item as? DiscoveryItem)?.name ?? "Title"
     }
 
-    /// The producer when there is one, otherwise the brand.
+    /// The business when there is one, otherwise the brand.
     var subtitleStr: String {
         (item as? DiscoveryItem)?.madeBy ?? ""
     }
