@@ -102,6 +102,29 @@ extension DiscoveryItem {
         media = []
     }
 
+    /// Creates a `DiscoveryItem` from an item in a `GET /places/{id}` response
+    /// ("Available here"). `PlaceItem` carries no maker or category, so
+    /// `madeBy` is empty and `categoryId` is `""`.
+    init(placeItem: Components.Schemas.PlaceItem) {
+        id = placeItem.id
+        createdAt = nil
+        categoryId = ""
+        defaultPrice = Float(placeItem.price_cents ?? 0) / 100
+        defaultImageURL = placeItem.image?.md ?? ""
+        isFavorite = nil
+        itemDetailsId = placeItem.id
+
+        name = placeItem.name
+        businessName = nil
+        businessID = nil
+        brand = nil
+        itemDescription = nil
+        places = []
+
+        primaryImage = placeItem.image
+        media = []
+    }
+
     /// Creates a `DiscoveryItem` from a `GET /items/{id}` response.
     init(detail: Components.Schemas.ItemDetail) {
         id = detail.id

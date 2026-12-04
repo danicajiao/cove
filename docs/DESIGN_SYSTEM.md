@@ -69,6 +69,7 @@ Surface colors for UI components (buttons, cards, chips, sheets, overlays) that 
 | `fills/tertiary` | `Color.Colors.Fills.tertiary` | Charcoal 60% opacity |
 | `fills/quaternary` | `Color.Colors.Fills.quaternary` | Charcoal 30% opacity |
 | `fills/quinary` | `Color.Colors.Fills.quinary` | Charcoal 10% opacity |
+| `fills/senary` | `Color.Colors.Fills.senary` | Charcoal 5% opacity — Business Logo and Place Card surfaces |
 
 ### Text
 
@@ -284,6 +285,11 @@ All components are defined in the **Components page** of the Figma file. Views s
 | Category Card | `apps/ios/Cove/Components/CategoryCard.swift` | Home shelf card, 130×60: parent (Caption SM), name (Heading XS). One variant per category image |
 | Interest Category Card | `apps/ios/Cove/Components/InterestCategoryCard.swift` | Onboarding card: name (Heading MD), selected badge |
 | Chip | `apps/ios/Cove/Components/Chip.swift` | Onboarding interest pill (Body SM) |
+| Signal chips (Place Header, Business Header, Business Card) | `apps/ios/Cove/Components/SignalChip.swift` | `SignalChip` (Caption in `support/success/fg` on `support/success/surface`); `SignalChipRow` shows up to three, wrapping in headers |
+| Business Logo | `apps/ios/Cove/Components/BusinessLogo.swift` | `.large` (64) on the business header, `.small` (48) on the Business Card. Logo image, or a monogram when there is none |
+| Business Card | `apps/ios/Cove/Components/VendorCard.swift` | A market vendor in the place view's Vendors row. No cover or description yet: the API has neither for vendors |
+| Place Card (Size=Compact) | `apps/ios/Cove/Components/PlaceCard.swift` | Their locations and Also available at. The photo slot shows a place-type symbol until places have photos; no distance badge or bookmark yet |
+| Divider (Thin), More details | `apps/ios/Cove/Components/DetailScreen.swift` | `SectionRule` and `MoreDetailsSection`, with `DetailScreen`, the cover and content sheet shared by the place and business views |
 | Bag Item | `apps/ios/Cove/Components/` | Quantity stepper in `brand/accent`, price in `text/primary` |
 | Store Card | `apps/ios/Cove/Components/` | Circular logo + store name |
 | Promotional Banner | `apps/ios/Cove/Components/PromotionalBanner.swift` | `.promo1` (image with card) and `.promo2` (compact) |

@@ -1384,7 +1384,7 @@ components:
             $ref: "#/components/schemas/Signal"
 
     PlaceDetail:
-      required: [id, name, type, trust_score, operated_by, signals, items, vendors]
+      required: [id, name, type, trust_score, signals, items, vendors]
       properties:
         id:
           type: string
@@ -1414,9 +1414,10 @@ components:
           description: |
             The business that operates this place. Null when the operator has
             no page (it is inactive, or it is the fallback business "Other").
-          oneOf:
-            - $ref: "#/components/schemas/PlaceOperator"
-            - type: "null"
+            Always sent. It is left out of `required` and written as a plain
+            `$ref` because swift-openapi-generator drops a `oneOf` with a
+            `null` branch; an optional property decodes `null` as absent.
+          $ref: "#/components/schemas/PlaceOperator"
         signals:
           type: array
           description: The operator's signals. Empty when `operated_by` is null.

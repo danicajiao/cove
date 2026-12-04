@@ -1,0 +1,182 @@
+//
+//  DetailScreen.swift
+//  Cove
+//
+
+import SwiftUI
+
+/// The frame shared by the place and business views: a 300 pt cover, a
+/// content sheet with 16 pt top corners that overlaps the cover by 16 pt, and
+/// the back button over the top safe area.
+///
+/// Places and businesses have no cover photo in the API yet, so the cover is
+/// `fills/quinary` with a symbol for the kind of page.
+struct DetailScreen<Content: View>: View {
+    let coverSymbol: String
+    @ViewBuilder let content: Content
+
+    private static var coverHeight: CGFloat {
+        300
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Color.Colors.Fills.quinary
+                    .frame(height: Self.coverHeight)
+                    .overlay {
+                        Image(systemName: coverSymbol)
+                            .font(.system(size: 56))
+                            .foregroundStyle(Color.Colors.Fills.quaternary)
+                    }
+                    .background(Color.Colors.Fills.quinary.padding(.top, -1000))
+                    .accessibilityHidden(true)
+
+                VStack(spacing: Spacing.xl) {
+                    content
+                }
+                .padding(.top, Spacing.xxxl)
+                .padding(.bottom, Spacing.xl)
+                .frame(maxWidth: .infinity)
+                .background(
+                    UnevenRoundedRectangle(topLeadingRadius: Radius.xl, topTrailingRadius: Radius.xl, style: .continuous)
+                        .fill(Color.Colors.Fills.inverse)
+                        .padding(.bottom, -1000)
+                )
+                .padding(.top, -Radius.xl)
+            }
+        }
+        .background(Color.Colors.Fills.inverse.ignoresSafeArea())
+        .overlay(alignment: .top) {
+            HStack {
+                BackButton()
+                Spacer()
+            }
+            .padding(.horizontal, Spacing.xl)
+        }
+        .navigationBarHidden(true)
+    }
+}
+
+/// The thin rule between sections (Figma Divider, Thin): 1 pt of
+/// `fills/quinary`, inset by the screen margin.
+struct SectionRule: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.Colors.Fills.quinary)
+            .frame(height: 1)
+            .padding(.horizontal, Spacing.xl)
+    }
+}
+
+/// The "More details" section: a title, then label and value rows split by
+/// hairlines. A row with a URL is a link in `brand/accent`.
+struct MoreDetailsSection: View {
+    struct Row: Identifiable {
+        let label: String
+        let value: String
+        var url: URL?
+
+        var id: String {
+            label
+        }
+    }
+
+    let rows: [Row]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("More details")
+                .textStyle(.bodyLG)
+                .foregroundStyle(Color.Colors.Text.primary)
+
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Color.Colors.Fills.quinary)
+                        .frame(height: 1)
+                }
+                rowView(row)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Spacing.xl)
+    }
+
+    private func rowView(_ row: Row) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Text(row.label)
+                .textStyle(.bodySM)
+                .foregroundStyle(Color.Colors.Text.tertiary)
+            if let url = row.url {
+                Link(destination: url) {
+                    Text(row.value)
+                        .textStyle(.bodyMD)
+                        .foregroundStyle(Color.Colors.Brand.accent)
+                }
+            } else {
+                Text(row.value)
+                    .textStyle(.bodyMD)
+                    .foregroundStyle(Color.Colors.Text.primary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14)
+    }
+}
+
+extension MoreDetailsSection.Row {
+    /// A Website row showing the bare host, e.g. `southpearlstreet.com`.
+    /// `nil` when `urlString` is missing or not a URL.
+    static func website(_ urlString: String?) -> Self? {
+        guard let urlString, let url = URL(string: urlString), let host = url.host() else { return nil }
+        let display = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        return .init(label: "Website", value: display, url: url)
+    }
+}
+
+/// Fills a detail screen while it loads or after it fails.
+struct DetailLoadState: View {
+    let isLoading: Bool
+    let errorMessage: String?
+    let retry: () async -> Void
+
+    var body: some View {
+        VStack(spacing: Spacing.md) {
+            if isLoading {
+                ProgressView()
+            } else if let errorMessage {
+                Text(errorMessage)
+                    .textStyle(.bodySM)
+                    .foregroundStyle(Color.Colors.Text.tertiary)
+                    .multilineTextAlignment(.center)
+                Button("Try again") {
+                    Task { await retry() }
+                }
+                .textStyle(.bodySMBold)
+                .foregroundStyle(Color.Colors.Brand.accent)
+            }
+        }
+        .padding(Spacing.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.Colors.Backgrounds.primary.ignoresSafeArea(.all))
+        .overlay(alignment: .topLeading) {
+            BackButton()
+                .padding(.horizontal, Spacing.xl)
+        }
+        .navigationBarHidden(true)
+    }
+}
+
+#Preview {
+    DetailScreen(coverSymbol: "basket") {
+        Text("Header")
+            .textStyle(.headingXL)
+            .foregroundStyle(Color.Colors.Text.primary)
+        SectionRule()
+        MoreDetailsSection(rows: [
+            .website("https://southpearlstreet.com"),
+            .init(label: "Address", value: "S Pearl St, Denver, CO")
+        ].compactMap(\.self))
+    }
+}

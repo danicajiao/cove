@@ -211,7 +211,10 @@ private struct ItemDetailContent: View {
 
                             VStack(spacing: Spacing.md) {
                                 ForEach(places) { place in
-                                    PlaceRow(place: place)
+                                    NavigationLink(value: Path.place(id: place.id)) {
+                                        PlaceRow(place: place)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }

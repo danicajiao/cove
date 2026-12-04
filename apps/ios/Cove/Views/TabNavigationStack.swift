@@ -17,6 +17,10 @@ struct TabNavigationStack<Content: View>: View {
                     switch path {
                     case let .item(id):
                         ItemDetailView(itemId: id)
+                    case let .place(id):
+                        PlaceView(placeId: id)
+                    case let .business(id):
+                        BusinessView(businessId: id)
                     case let .categoryResults(categoryPath, name):
                         CategoryResultsView(categoryPath: categoryPath, title: name)
                     default:
