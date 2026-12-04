@@ -24,7 +24,7 @@ Assumed starting point: comfortable with Firestore, new to relational databases.
 
 Cove runs one CNPG `Cluster` (`cove-db`) hosting a single database (`cove`). Inside that database, each service owns its own schema (`directory`, `catalog`, `user`). This primer covers the Postgres *mechanics* those schemas rely on; the **canonical schema, entities, and service ownership live in [Data Model](DATA_MODEL.md)** — refer there for the actual table definitions. The examples below are illustrative.
 
-Each service connects with a Postgres role whose `search_path` is set to its own schema, so application queries stay unqualified — `SELECT * FROM items` inside `cove-catalog` works without ever typing `catalog.items`. Cross-schema references (e.g., `user.favorites` → `catalog.items`, `catalog.items.producer_id` → `directory.producers`) use real foreign keys, since all schemas live in the same database.
+Each service connects with a Postgres role whose `search_path` is set to its own schema, so application queries stay unqualified — `SELECT * FROM items` inside `cove-catalog` works without ever typing `catalog.items`. Cross-schema references (e.g., `user.favorites` → `catalog.items`, `catalog.items.business_id` → `directory.businesses`) use real foreign keys, since all schemas live in the same database.
 
 ### Why one cluster, not one per service
 
@@ -193,10 +193,10 @@ Execution Time: 0.2 ms
 ANALYZE items;
 
 -- Seq Scan on a large table: missing index
-CREATE INDEX ON items (producer_id);
+CREATE INDEX ON items (business_id);
 
 -- Index Scan but Filter removes most rows: wrong index or need partial index
-CREATE INDEX ON items (producer_id) WHERE is_active = true;
+CREATE INDEX ON items (business_id) WHERE is_active = true;
 ```
 
 ---
@@ -238,7 +238,7 @@ Isolation controls what a transaction can see from concurrent transactions. Post
 -- check and the insert
 BEGIN ISOLATION LEVEL REPEATABLE READ;
 
-SELECT count(*) FROM items WHERE producer_id = $1;
+SELECT count(*) FROM items WHERE business_id = $1;
 -- ... application logic based on the count ...
 INSERT INTO items (...) VALUES (...);
 

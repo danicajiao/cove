@@ -36,13 +36,15 @@ apps/ios/Cove/
 ├── Models/               # Data models and global state (AppState, FavoritesStore, TabState, AccountPrompt, DiscoveryItem, etc.)
 │                         #   Note: Path, AuthState, AuthMethod enums are defined in AppState.swift;
 │                         #   Google and Facebook sign-in are in AppState+SocialSignIn.swift
-├── View Models/          # Business logic (HomeViewModel, FavoritesViewModel, etc.)
+├── View Models/          # Business logic (HomeViewModel, PlaceViewModel, BusinessViewModel, etc.)
 ├── Views/                # SwiftUI views organized by feature
 │   ├── Account/          # AccountSheetView (the guest sign-up sheet)
+│   ├── Business/         # BusinessView (a business's page)
 │   ├── Onboarding/       # UsernameOnboardingView, InterestOnboardingView
+│   ├── Place/            # PlaceView (a place's page, with a market's vendors)
 │   ├── Profile/          # ProfileHeaderView, StatsRowView, ProfileRowView, GuestPromptCardView
 │   └── ...               # HomeView, FavoritesView, ItemDetailView, ProfileLoadErrorView, auth views
-├── Components/           # Reusable UI components (ItemCard, CategoryCard, LikeButton, OrDivider, etc.)
+├── Components/           # Reusable UI components (ItemCard, CategoryCard, PlaceCard, VendorCard, SignalChip, BusinessLogo, DetailScreen, etc.)
 ├── Networking/           # CoveAPIClient, APIEnvironment, repositories, generated OpenAPI spec
 ├── Styles/               # Custom button styles and shadow modifiers
 ├── Constants/            # Design token constants (Spacing.swift, Radius.swift) and LevelOneCategories
@@ -141,6 +143,8 @@ enum Path: Hashable {
     case login
     case signup
     case item(id: String)
+    case place(id: String)
+    case business(id: String)
     /// Discovery results scoped to a category subtree (ltree path + display name).
     case categoryResults(path: String, name: String)
 }
@@ -166,13 +170,21 @@ Tab selection is managed by `TabState` (`Models/TabState.swift`) — an `Observa
 ## ViewModels
 
 ### HomeViewModel
-Serves `HomeView`. Fetches items and brands via `ItemRepository` (`CoveAPIItemRepository`). Items are cached in-memory with a 5-minute TTL; `fetchItems()` early-returns unless the cache is expired or `forceRefresh` is true. Also fetches the home category shelf from `GET /recommendations/categories` via `CoveAPIClient` (`fetchCategories()`): every level 1 category, with the user's picks first, kept in server order. It prefetches each card's signed image URL, and records `category_tap` attention events when a card is tapped.
+Serves `HomeView`. Fetches items and the "Businesses with purpose" row via `ItemRepository` (`CoveAPIItemRepository`). The row (`brands`, from `fetchBrands()`) is still built from the distinct nearest places in a `GET /discovery` response, not from businesses. Items are cached in-memory with a 5-minute TTL; `fetchItems()` early-returns unless the cache is expired or `forceRefresh` is true. Also fetches the home category shelf from `GET /recommendations/categories` via `CoveAPIClient` (`fetchCategories()`): every level 1 category, with the user's picks first, kept in server order. It prefetches each card's signed image URL, and records `category_tap` attention events when a card is tapped.
 
 ### ItemDetailViewModel
 Serves `ItemDetailView`. Initialized with an `itemId`, it runs three async fetches on init: the item itself, its type-specific details, and up to 5 similar items (same `categoryId`). Also manages `detailSelection` — the currently active tab, Description or About.
 
 ### FavoritesViewModel
 Serves `FavoritesView`. Fetches the current user's favorited items via the `FavoritesRepository` and `ItemRepository` protocols (backed by `CoveAPIFavoritesRepository` and `CoveAPIItemRepository`). Reads favorite item IDs from `cove-user`, then hydrates each one by fetching the corresponding item from `cove-catalog` through the gateway. Publishes `favorites: [any Item]` and `isLoading`.
+
+### PlaceViewModel
+Serves `PlaceView`. Initialized with a `placeId`, it loads `GET /places/{id}` through `PlaceRepository` (`CoveAPIPlaceRepository`, which calls `CoveAPIClient.place(id:)`) and publishes `place`, `isLoading` and `errorMessage`. The place carries its operator (`operated_by`, absent when the operator has no page), the operator's signals, the items available there and its vendors. `PlaceView` shows "Run by" the operator (linking to `Path.business`), a "Vendors" row of `VendorCard`s, "Available here" as `ItemCard`s, and the address and website.
+
+### BusinessViewModel
+Serves `BusinessView`. Initialized with a `businessId`, it loads `GET /businesses/{id}` through `BusinessRepository` (`CoveAPIBusinessRepository`, which calls `CoveAPIClient.business(id:)`) and publishes `business`, `isLoading` and `errorMessage`. `BusinessView` shows the business's signals, the places it runs under "Their locations" and the places it sells at under "Also available at", each as a `PlaceCard` that links to `Path.place`.
+
+Both pages use `DetailScreen` for the cover, sheet and back button, and `SignalChipRow` for signals. Places and businesses have no cover photo in the API yet, so the cover is a symbol for the kind of page. `PreviewDirectoryRepositories.swift` (`Networking/Repositories/Preview/`) has the preview implementations of both repositories.
 
 ### ProfileViewModel
 Serves `ProfileView`. Reads display name, initials and photo URL from `Auth.auth().currentUser`, and loads the `cove-user` profile via `UserRepository` (`CoveAPIUserRepository`) in `fetchProfile()`.
@@ -349,7 +361,7 @@ Category-specific types (coffee, music, apparel) and `ProductTypes.swift` were r
 4. CoveAPIItemRepository → GET /discovery (via CoveAPIClient)
 5. Each result decoded into a DiscoveryItem
 6. items array published → HomeView renders ItemCard grid
-7. brands array published → HomeView renders brand logo row
+7. brands array published → HomeView renders the "Businesses with purpose" row
 8. categories array published → HomeView renders CategoryCard scroll row
 ```
 
@@ -361,6 +373,16 @@ Category-specific types (coffee, music, apparel) and `ProductTypes.swift` were r
 3. TabNavigationStack routes to ItemDetailView(itemId:)
 4. ViewModel init → async fetch: item + details + similar items
 5. UI renders with Description / About tabs
+```
+
+### Place and Business Pages
+
+```
+1. User taps a place card on ItemDetailView → NavigationLink(value: Path.place(id:))
+2. TabNavigationStack routes to PlaceView(placeId:) → PlaceViewModel → GET /places/{id}
+3. User taps "Run by <operator>" or a VendorCard → Path.business(id:)
+4. TabNavigationStack routes to BusinessView(businessId:) → BusinessViewModel → GET /businesses/{id}
+5. A PlaceCard under "Their locations" or "Also available at" → Path.place(id:) again
 ```
 
 ### Sign Out
