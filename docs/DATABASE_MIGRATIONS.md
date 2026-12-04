@@ -180,9 +180,9 @@ Rolling back reverses the order (cove-user, then cove-catalog, then cove-directo
 
 ## Setting up an empty database
 
-> **Known issue:** running each service all the way `up` in turn fails on an empty database. cove-directory `000005_businesses` renames `directory.producers`, but the older cove-catalog `000002_catalog` and cove-user `000001_profile_schema` still create foreign keys to `directory.producers`. Existing databases are unaffected, since they applied those migrations before the rename. This isn't fixed yet.
+> **Known issue:** running each service all the way `up` in turn fails on an empty database. cove-directory `000005_businesses` renames `directory.producers`, but the older cove-catalog `000002_catalog` and cove-user `000001_profile_schema` still create foreign keys to `directory.producers`. Existing databases are unaffected, since they applied those migrations before the rename. This isn't fixed yet: [danicajiao/cove#494](https://github.com/danicajiao/cove/issues/494).
 
-Until it is, build an empty database by stepping each service to just before the rename, then finishing them in the usual order:
+Until it is, build an empty database by stepping each service to just before the rename, then finishing them in the usual order. This was tested on 2026-12-04 on an empty database on the staging cluster: it ends at directory 7, catalog 9 and user 4 with the full seed data. The database needs the `postgis` and `ltree` extensions first; the cluster bootstrap creates them, and creating them needs a superuser.
 
 ```bash
 DIR="postgres://app:<password>@localhost:5432/cove?sslmode=disable&x-migrations-table=schema_migrations_cove_directory"
