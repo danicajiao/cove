@@ -123,7 +123,7 @@ struct HomeView: View {
                                         .stroke(Color.Colors.Strokes.primary, lineWidth: 1)
                                         .frame(width: 131, height: 131)
                                         .overlay {
-                                            BrandLogo(imageKey: brand.imageURL)
+                                            BrandLogo(imageKey: brand.imageURL, name: brand.name)
                                         }
 
                                     Text(brand.name)
