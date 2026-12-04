@@ -69,6 +69,7 @@ Surface colors for UI components (buttons, cards, chips, sheets, overlays) that 
 | `fills/tertiary` | `Color.Colors.Fills.tertiary` | Charcoal 60% opacity |
 | `fills/quaternary` | `Color.Colors.Fills.quaternary` | Charcoal 30% opacity |
 | `fills/quinary` | `Color.Colors.Fills.quinary` | Charcoal 10% opacity |
+| `fills/senary` | `Color.Colors.Fills.senary` | Charcoal 5% opacity — Business Logo and Place Card surfaces |
 
 ### Text
 
@@ -277,19 +278,34 @@ All components are defined in the **Components page** of the Figma file. Views s
 | Buttons / Secondary | `apps/ios/Cove/Styles/SecondaryButton.swift` | Outlined style, uses `strokes/primary`. Dims to 40% when disabled |
 | Buttons / Social Login | `apps/ios/Cove/Components/SmallSocialButton.swift` | Google, Facebook, Apple variants. Apple sign-in isn't implemented: its button only logs the tap |
 | Text Field | `apps/ios/Cove/Components/CustomTextField.swift` | `State` Empty (placeholder) or Filled (`Value` in `text/primary`); Label, Placeholder, Leading Icon (off by default), Secure (eye toggle), Helper. Helper text lives in the view |
-| Section Header | `apps/ios/Cove/Components/SectionHeader.swift` | Title (Body LG) + optional "See all →" link (Body MD) in `brand/accent` |
+| Section Header | `apps/ios/Cove/Components/SectionHeader.swift` | Title (Body LG) + optional link (Body MD) in `brand/accent`: "See all →" or "Map →". See [Section header links](#section-header-links) |
 | Wordmark | `apps/ios/Cove/Components/Wordmark.swift` | The "Cove." logo in Gazpacho Heavy: `.large` (60/66) on Welcome and `.regular` (40/44) above the auth and onboarding forms, both at -5%. Not a text style |
 | Divider | `apps/ios/Cove/Components/OrDivider.swift` | Plain line and "OR" variants. `OrDivider` is the "OR" variant (Caption in `text/quaternary` between two `fills/quaternary` rules), used in the sign-up sheet |
-| Item | `apps/ios/Cove/Components/ItemCard.swift` | Name (Heading XS), producer (Caption), price (Body SM Bold). The `On Sale` variant is design-only for now |
+| Item | `apps/ios/Cove/Components/ItemCard.swift` | Name (Heading XS), maker (Caption), price (Body SM Bold). The `On Sale` variant is design-only for now |
 | Category Card | `apps/ios/Cove/Components/CategoryCard.swift` | Home shelf card, 130×60: parent (Caption SM), name (Heading XS). One variant per category image |
 | Interest Category Card | `apps/ios/Cove/Components/InterestCategoryCard.swift` | Onboarding card: name (Heading MD), selected badge |
 | Chip | `apps/ios/Cove/Components/Chip.swift` | Onboarding interest pill (Body SM) |
+| Signal chips (Place Header, Business Header, Business Card) | `apps/ios/Cove/Components/SignalChip.swift` | `SignalChip` (Caption in `support/success/fg` on `support/success/surface`); `SignalChipRow` shows up to three, wrapping in headers |
+| Business Logo | `apps/ios/Cove/Components/BusinessLogo.swift` | `.large` (64) on the business header, `.small` (48) on the Business Card. Logo image, or a monogram when there is none |
+| Business Card | `apps/ios/Cove/Components/VendorCard.swift` | A market vendor in the place view's Vendors row. No cover or description yet: the API has neither for vendors |
+| Place Card (Size=Compact) | `apps/ios/Cove/Components/PlaceCard.swift` | Their locations and Also available at. The photo slot shows a place-type symbol until places have photos; no distance badge or bookmark yet |
+| Divider (Thin), More details | `apps/ios/Cove/Components/DetailScreen.swift` | `SectionRule` and `MoreDetailsSection`, with `DetailScreen`, the cover and content sheet shared by the place and business views |
 | Bag Item | `apps/ios/Cove/Components/` | Quantity stepper in `brand/accent`, price in `text/primary` |
 | Store Card | `apps/ios/Cove/Components/` | Circular logo + store name |
 | Promotional Banner | `apps/ios/Cove/Components/PromotionalBanner.swift` | `.promo1` (image with card) and `.promo2` (compact) |
 | Hero Art | `apps/ios/Cove/Resources/` | Illustrative identity tiles — fixed colors by design |
 | Tiles | `apps/ios/Cove/Resources/` | Decorative loading indicator tiles — fixed colors by design |
 | Icons | `apps/ios/Cove/Resources/` | Social auth icons — third-party brand colors, intentionally fixed |
+
+### Section header links
+
+Whether a section header shows a link depends on what the section holds:
+
+| Section holds | Link | Examples |
+|---|---|---|
+| A list of places | Always "Map", even for one place | Their locations, Other {business} locations, Find it nearby, Also available at |
+| A grid of items | "See all" when there are more items than it shows. No link when it shows everything or is empty | Available here, From {business} |
+| A horizontal scroll row | Always "See all", since the row shows only the first few | More from {business}, More at this location |
 
 ---
 
