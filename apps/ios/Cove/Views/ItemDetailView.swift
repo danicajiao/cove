@@ -20,6 +20,7 @@ struct ItemDetailView: View {
     let itemId: String
 
     @State private var uiImage: UIImage?
+    @State private var hasNoImage = false
     @State private var averageColor: Color = .Colors.Backgrounds.primary
 
     init(itemId: String) {
@@ -35,6 +36,7 @@ struct ItemDetailView: View {
                     item: item,
                     viewModel: viewModel,
                     uiImage: $uiImage,
+                    hasNoImage: $hasNoImage,
                     averageColor: $averageColor
                 )
             } else {
@@ -59,6 +61,8 @@ private struct ItemDetailContent: View {
     let item: any Item
     @ObservedObject var viewModel: ItemDetailViewModel
     @Binding var uiImage: UIImage?
+    /// True once loading finished without a photo: the item has none, or it failed to load.
+    @Binding var hasNoImage: Bool
     @Binding var averageColor: Color
 
     @Environment(\.imageRepository) private var imageRepository
@@ -132,11 +136,16 @@ private struct ItemDetailContent: View {
                             Color.Colors.Brand.blue
                                 .padding(.top, -1000)
                         )
+                } else if hasNoImage {
+                    ItemImagePlaceholder(symbolSize: 56)
+                        .frame(height: 300)
+                        .background(Color.Colors.Fills.quinary.padding(.top, -1000))
                 } else {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .task {
                             await fetchImage()
+                            if uiImage == nil, !Task.isCancelled { hasNoImage = true }
                         }
                         .background(
                             Color.Colors.Brand.blue

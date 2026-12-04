@@ -22,6 +22,8 @@ struct ItemCard: View {
     @Environment(\.imageRepository) private var imageRepository
 
     @State private var uiImage: UIImage?
+    /// True once loading finished without a photo: the item has none, or it failed to load.
+    @State private var hasNoImage = false
     @State private var averageColor: Color = .white // Default background color
 
     init(item: any Item) {
@@ -57,11 +59,15 @@ struct ItemCard: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit) // Maintain aspect ratio
                     .frame(maxHeight: .infinity)
+            } else if hasNoImage {
+                ItemImagePlaceholder()
+                    .frame(maxHeight: .infinity)
             } else {
                 ProgressView()
                     .frame(maxHeight: .infinity)
                     .task {
                         await fetchImage()
+                        if uiImage == nil, !Task.isCancelled { hasNoImage = true }
                     }
             }
 

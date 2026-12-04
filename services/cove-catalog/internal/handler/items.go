@@ -249,9 +249,9 @@ ORDER  BY sort_order`
 		CategoryID:  categoryID,
 		Brand:       brand,
 		Business:    business,
-		Signals:     signals,
-		Places:      places,
-		Media:       media,
+		Signals:     nonNil(signals),
+		Places:      nonNil(places),
+		Media:       nonNil(media),
 	}
 
 	writeJSON(w, http.StatusOK, detail)

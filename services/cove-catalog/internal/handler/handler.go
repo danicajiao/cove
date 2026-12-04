@@ -75,6 +75,15 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
+// nonNil returns s, or an empty slice when s is nil, so required arrays
+// serialize as [] instead of null.
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
 // formatUUID converts a pgtype.UUID to its standard hyphenated hex string.
 func formatUUID(u pgtype.UUID) string {
 	if !u.Valid {
