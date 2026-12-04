@@ -27,6 +27,17 @@ type businessDetail struct {
 	WebsiteURL  *string         `json:"website_url,omitempty"`
 	Signals     []Signal        `json:"signals"`
 	Places      []BusinessPlace `json:"places"`
+	SellsAt     []SellsAtPlace  `json:"sells_at"`
+}
+
+// SellsAtPlace is a place where a business is a vendor ("Also available at").
+type SellsAtPlace struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Type     string  `json:"type"`
+	Slug     string  `json:"slug,omitempty"`
+	Schedule *string `json:"schedule,omitempty"`
+	Note     *string `json:"note,omitempty"`
 }
 
 // BusinessPlace is a place a business operates ("Their locations").
@@ -38,8 +49,8 @@ type BusinessPlace struct {
 }
 
 // BusinessHandler handles GET /businesses/{id} (and the deprecated
-// GET /producers/{id} alias). Returns the business with its signals and the
-// places it operates.
+// GET /producers/{id} alias). Returns the business with its signals, the
+// places it operates and the places where it is a vendor.
 func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 	// A malformed ID can't match a business. The fallback business has no page.
 	id, ok := parseID(chi.URLParam(r, "id"))
@@ -73,6 +84,13 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sellsAt, err := d.Store.BusinessSellsAt(ctx, id)
+	if err != nil {
+		log.Printf("ERROR business sells at id=%s: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "sells at query failed")
+		return
+	}
+
 	writeJSON(w, http.StatusOK, businessDetail{
 		ID:          b.ID,
 		Name:        b.Name,
@@ -85,5 +103,6 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		WebsiteURL:  b.WebsiteURL,
 		Signals:     nonNil(signals),
 		Places:      nonNil(places),
+		SellsAt:     nonNil(sellsAt),
 	})
 }

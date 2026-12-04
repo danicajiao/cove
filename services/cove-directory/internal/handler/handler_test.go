@@ -28,7 +28,31 @@ type fakeStore struct {
 	places     map[string]PlaceRow
 	opPlaces   map[string][]BusinessPlace // by operator ID
 	items      map[string][]PlaceItemRow  // by place ID
+	vendors    map[string][]VendorRow     // by place ID
+	sellsAt    map[string][]SellsAtPlace  // by business ID
 	err        error                      // returned by every call when set
+
+	// signalIDs records the IDs of the last SignalsByBusiness call.
+	signalIDs []string
+}
+
+func (f *fakeStore) PlaceVendors(_ context.Context, id string) ([]VendorRow, error) {
+	return f.vendors[id], f.err
+}
+
+func (f *fakeStore) SignalsByBusiness(_ context.Context, ids []string) (map[string][]Signal, error) {
+	f.signalIDs = ids
+	out := map[string][]Signal{}
+	for _, id := range ids {
+		if s, ok := f.signals[id]; ok {
+			out[id] = s
+		}
+	}
+	return out, f.err
+}
+
+func (f *fakeStore) BusinessSellsAt(_ context.Context, id string) ([]SellsAtPlace, error) {
+	return f.sellsAt[id], f.err
 }
 
 func (f *fakeStore) Business(_ context.Context, id string) (BusinessRow, error) {
@@ -76,6 +100,13 @@ const (
 	emptyID   = "b0000000-0000-0000-0000-000000000002"
 	hiddenOp  = "a0000000-0000-0000-0000-000000000003"
 	otherOp   = "a0000000-0000-0000-0000-000000000004"
+	pearlID   = "a0000000-0000-0000-0000-000000000005" // a market
+
+	jarmanOp  = "b0000000-0000-0000-0000-000000000010" // operates the market
+	zealID    = "b0000000-0000-0000-0000-000000000011" // vendor with no items yet
+	bonfireID = "b0000000-0000-0000-0000-000000000012" // items there, no vendor row
+	alpineID  = "b0000000-0000-0000-0000-000000000013" // items there, no vendor row
+	closedID  = "b0000000-0000-0000-0000-000000000014" // inactive vendor
 )
 
 func newTestStore() *fakeStore {
@@ -97,6 +128,10 @@ func newTestStore() *fakeStore {
 			cafeID: {
 				ID: cafeID, Name: "Mango Tree Englewood", Type: "cafe",
 				OperatorID: mangoID, OperatorName: "Mango Tree Coffee", OperatorTrustScore: 3,
+			},
+			pearlID: {
+				ID: pearlID, Name: "South Pearl Street Market", Type: "market",
+				OperatorID: jarmanOp, OperatorName: "Jarman and Co", OperatorTrustScore: 2,
 			},
 			// The store hides an inactive operator by returning no operator.
 			hiddenOp: {ID: hiddenOp, Name: "Closed Co Shop", Type: "shop"},
@@ -120,6 +155,27 @@ func newTestStore() *fakeStore {
 					ImageWidth: 800, ImageHeight: 800},
 				{ID: "c0000000-0000-0000-0000-000000000002", Name: "Cold Brew"},
 			},
+		},
+		// Out of order on purpose: the handler orders vendors and drops the
+		// operator, Other and inactive businesses.
+		vendors: map[string][]VendorRow{
+			pearlID: {
+				{ID: bonfireID, Name: "Bonfire Burritos", Tier: "verified_business", IsActive: true},
+				{ID: jarmanOp, Name: "Jarman and Co", Tier: "verified_business", IsActive: true, IsOperator: true},
+				{ID: zealID, Name: "Zeal Farm", Tier: "individual_lister", IsActive: true, HasRow: true},
+				{ID: otherID, Name: "Other", Tier: "individual_lister", IsActive: true},
+				{ID: closedID, Name: "Closed Co", Tier: "individual_lister", HasRow: true},
+				{
+					ID: mangoID, Name: "Mango Tree Coffee", Slug: strPtr("mango-tree-coffee"), Tier: "verified_business",
+					City: strPtr("Englewood"), State: strPtr("CO"), IsActive: true, HasRow: true,
+					Schedule: strPtr("Sundays, May–Nov"), Note: strPtr("Booth 12"),
+					LogoKey: strPtr("images/businesses/mango-logo.png"), LogoWidth: 512, LogoHeight: 512,
+				},
+				{ID: alpineID, Name: "alpine Honey", Tier: "individual_lister", IsActive: true},
+			},
+		},
+		sellsAt: map[string][]SellsAtPlace{
+			mangoID: {{ID: pearlID, Name: "South Pearl Street Market", Type: "market", Schedule: strPtr("Sundays, May–Nov")}},
 		},
 	}
 }
@@ -254,7 +310,7 @@ func TestBusinessHandler_EmptyListsAreArrays(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"signals", "places"} {
+	for _, key := range []string{"signals", "places", "sells_at"} {
 		if string(got[key]) != "[]" {
 			t.Errorf("%s = %s, want []", key, got[key])
 		}
@@ -308,11 +364,142 @@ func TestPlaceHandler_HiddenOperator(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		want := map[string]string{"operated_by": "null", "signals": "[]", "items": "[]", "trust_score": "0"}
+		want := map[string]string{"operated_by": "null", "signals": "[]", "items": "[]", "vendors": "[]", "trust_score": "0"}
 		for key, v := range want {
 			if string(got[key]) != v {
 				t.Errorf("%s: %s = %s, want %s", name, key, got[key], v)
 			}
 		}
+	}
+}
+
+func TestPlaceHandler_VendorsOrderAndExclusions(t *testing.T) {
+	store := newTestStore()
+	rec := serve(t, store, "/places/"+pearlID)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	var got placeDetailFull
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+
+	// Row vendors first by name, then item-derived vendors by name
+	// (case-insensitive). The operator, Other and the inactive vendor are gone.
+	want := []string{mangoID, zealID, alpineID, bonfireID}
+	var ids []string
+	for _, v := range got.Vendors {
+		ids = append(ids, v.ID)
+	}
+	if strings.Join(ids, ",") != strings.Join(want, ",") {
+		t.Fatalf("vendor IDs = %v, want %v", ids, want)
+	}
+
+	// Signals are fetched only for the vendors shown.
+	if strings.Join(store.signalIDs, ",") != strings.Join(want, ",") {
+		t.Errorf("signals fetched for %v, want %v", store.signalIDs, want)
+	}
+
+	mango := got.Vendors[0]
+	if mango.Name != "Mango Tree Coffee" || mango.Tier != "verified_business" ||
+		mango.City == nil || *mango.City != "Englewood" || mango.State == nil || *mango.State != "CO" {
+		t.Errorf("mango = %+v", mango)
+	}
+	if mango.Schedule == nil || *mango.Schedule != "Sundays, May–Nov" || mango.Note == nil || *mango.Note != "Booth 12" {
+		t.Errorf("mango schedule/note = %v/%v", mango.Schedule, mango.Note)
+	}
+	if mango.Logo == nil || mango.Logo.Thumb == "" || mango.Logo.Width != 512 {
+		t.Errorf("mango logo = %+v, want signed variants", mango.Logo)
+	}
+	if len(mango.Signals) != 1 || mango.Signals[0].Code != "b_corp" {
+		t.Errorf("mango signals = %+v, want b_corp", mango.Signals)
+	}
+	// The place's own signals are still only the operator's.
+	if len(got.Signals) != 0 {
+		t.Errorf("place signals = %+v, want the operator's (none)", got.Signals)
+	}
+}
+
+func TestPlaceHandler_VendorWithNoItems(t *testing.T) {
+	rec := serve(t, newTestStore(), "/places/"+pearlID)
+	var got struct {
+		Items   []json.RawMessage            `json:"items"`
+		Vendors []map[string]json.RawMessage `json:"vendors"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 0 {
+		t.Fatalf("items = %d, want none listed at the market", len(got.Items))
+	}
+	for _, v := range got.Vendors {
+		if string(v["id"]) != `"`+zealID+`"` {
+			continue
+		}
+		if string(v["signals"]) != "[]" {
+			t.Errorf("zeal signals = %s, want []", v["signals"])
+		}
+		for _, absent := range []string{"logo", "schedule", "note", "slug", "city", "state"} {
+			if _, ok := v[absent]; ok {
+				t.Errorf("zeal has %s, want it omitted", absent)
+			}
+		}
+		return
+	}
+	t.Errorf("vendors = %v, want Zeal Farm, which has a vendor row and no items", got.Vendors)
+}
+
+func TestPlaceHandler_VendorsEmpty(t *testing.T) {
+	store := newTestStore()
+	rec := serve(t, store, "/places/"+cafeID)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if string(got["vendors"]) != "[]" {
+		t.Errorf("vendors = %s, want []", got["vendors"])
+	}
+	if store.signalIDs != nil {
+		t.Errorf("signals fetched for %v, want no call", store.signalIDs)
+	}
+}
+
+func TestPlaceHandler_OnlyExcludedVendorsIsEmpty(t *testing.T) {
+	store := newTestStore()
+	store.vendors[cafeID] = []VendorRow{
+		// Not flagged by the store, but it's the visible operator.
+		{ID: mangoID, Name: "Mango Tree Coffee", IsActive: true},
+		{ID: otherID, Name: "Other", IsActive: true, HasRow: true},
+		{ID: closedID, Name: "Closed Co", HasRow: true},
+	}
+	rec := serve(t, store, "/places/"+cafeID)
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if string(got["vendors"]) != "[]" {
+		t.Errorf("vendors = %s, want []", got["vendors"])
+	}
+}
+
+func TestBusinessHandler_SellsAt(t *testing.T) {
+	rec := serve(t, newTestStore(), "/businesses/"+mangoID)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	var got businessDetail
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.SellsAt) != 1 || got.SellsAt[0].ID != pearlID || got.SellsAt[0].Type != "market" ||
+		got.SellsAt[0].Schedule == nil || *got.SellsAt[0].Schedule != "Sundays, May–Nov" {
+		t.Errorf("sells_at = %+v, want South Pearl Street Market on Sundays", got.SellsAt)
+	}
+	// Operated places stay separate from places it sells at.
+	if len(got.Places) != 2 {
+		t.Errorf("places = %+v, want its two cafés", got.Places)
 	}
 }

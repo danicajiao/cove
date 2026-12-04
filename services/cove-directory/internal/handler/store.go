@@ -28,6 +28,18 @@ type Store interface {
 	Place(ctx context.Context, id string) (PlaceRow, error)
 	// PlaceItems returns the active items available at a place, by name.
 	PlaceItems(ctx context.Context, placeID string) ([]PlaceItemRow, error)
+	// PlaceVendors returns the candidate vendors at a place: every business
+	// with a directory.place_vendors row there, and every business that makes
+	// an active item available there without one. It drops nothing else:
+	// PlaceHandler removes the operator, Other and inactive businesses and
+	// orders the rest.
+	PlaceVendors(ctx context.Context, placeID string) ([]VendorRow, error)
+	// SignalsByBusiness returns the active signals of each given business,
+	// keyed by business ID, each list ordered like BusinessSignals.
+	SignalsByBusiness(ctx context.Context, businessIDs []string) (map[string][]Signal, error)
+	// BusinessSellsAt returns the active places where a business is a vendor
+	// (has a directory.place_vendors row), by name.
+	BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtPlace, error)
 }
 
 // BusinessRow is a row of directory.businesses.
@@ -70,6 +82,29 @@ type PlaceItemRow struct {
 	MediaKey    *string
 	ImageWidth  int
 	ImageHeight int
+}
+
+// VendorRow is a business that sells at a place, from a place_vendors row
+// (HasRow) or from its items' availability there.
+type VendorRow struct {
+	ID       string
+	Name     string
+	Slug     *string
+	Tier     string
+	City     *string
+	State    *string
+	IsActive bool
+	// IsOperator is true when the business operates the place.
+	IsOperator bool
+	// HasRow is true when the business has a place_vendors row at the place.
+	HasRow bool
+	// Schedule and Note come from the place_vendors row; nil without one.
+	Schedule *string
+	Note     *string
+	// LogoKey is the media_key of the business's logo; nil without one.
+	LogoKey    *string
+	LogoWidth  int
+	LogoHeight int
 }
 
 // PGStore is the Postgres implementation of Store.
@@ -244,4 +279,127 @@ ORDER BY p.name`
 		items = append(items, it)
 	}
 	return items, rows.Err()
+}
+
+// PlaceVendors implements Store.
+func (s *PGStore) PlaceVendors(ctx context.Context, placeID string) ([]VendorRow, error) {
+	const q = `
+WITH candidates AS (
+    SELECT business_id, true AS has_row, schedule, note
+    FROM   directory.place_vendors
+    WHERE  place_id = $1
+    UNION
+    SELECT i.business_id, false, NULL, NULL
+    FROM   catalog.availability a
+    JOIN   catalog.items        i ON i.id = a.item_id
+    WHERE  a.place_id = $1 AND a.is_active AND i.is_active
+      AND  i.business_id IS NOT NULL
+      AND  NOT EXISTS (
+               SELECT 1 FROM directory.place_vendors pv
+               WHERE  pv.place_id = $1 AND pv.business_id = i.business_id
+           )
+)
+SELECT
+    b.id, b.name, b.slug, b.tier, b.city, b.state, b.is_active,
+    b.id = pl.operated_by,
+    c.has_row, c.schedule, c.note,
+    logo.media_key, logo.width, logo.height
+FROM candidates c
+JOIN directory.businesses b  ON b.id = c.business_id
+JOIN directory.places     pl ON pl.id = $1
+LEFT JOIN LATERAL (
+    SELECT media_key, width, height
+    FROM   catalog.media
+    WHERE  business_id = b.id AND role = 'logo'
+    ORDER  BY sort_order, created_at
+    LIMIT  1
+) logo ON TRUE
+ORDER BY c.has_row DESC, b.name, b.id`
+
+	rows, err := s.DB.Query(ctx, q, placeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var vendors []VendorRow
+	for rows.Next() {
+		var bID pgtype.UUID
+		var v VendorRow
+		var logoWidth, logoHeight *int32
+		if err := rows.Scan(&bID, &v.Name, &v.Slug, &v.Tier, &v.City, &v.State, &v.IsActive,
+			&v.IsOperator, &v.HasRow, &v.Schedule, &v.Note,
+			&v.LogoKey, &logoWidth, &logoHeight); err != nil {
+			return nil, err
+		}
+		v.ID = formatUUID(bID)
+		if logoWidth != nil {
+			v.LogoWidth = int(*logoWidth)
+		}
+		if logoHeight != nil {
+			v.LogoHeight = int(*logoHeight)
+		}
+		vendors = append(vendors, v)
+	}
+	return vendors, rows.Err()
+}
+
+// SignalsByBusiness implements Store.
+func (s *PGStore) SignalsByBusiness(ctx context.Context, businessIDs []string) (map[string][]Signal, error) {
+	signals := map[string][]Signal{}
+	if len(businessIDs) == 0 {
+		return signals, nil
+	}
+	const q = `
+SELECT es.business_id, s.code, s.name, s.description, s.weight, es.status, es.verified_at, es.cert_number
+FROM   catalog.entity_signals es
+JOIN   catalog.signals s ON s.id = es.signal_id
+WHERE  es.business_id = ANY($1::uuid[]) AND s.is_active
+ORDER  BY es.business_id, s.weight DESC, s.name`
+
+	rows, err := s.DB.Query(ctx, q, businessIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var bID pgtype.UUID
+		var sig Signal
+		if err := rows.Scan(&bID, &sig.Code, &sig.Name, &sig.Description, &sig.Weight,
+			&sig.Status, &sig.VerifiedAt, &sig.CertNumber); err != nil {
+			return nil, err
+		}
+		id := formatUUID(bID)
+		signals[id] = append(signals[id], sig)
+	}
+	return signals, rows.Err()
+}
+
+// BusinessSellsAt implements Store.
+func (s *PGStore) BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtPlace, error) {
+	const q = `
+SELECT pl.id, pl.name, pl.type, coalesce(pl.slug, ''), pv.schedule, pv.note
+FROM   directory.place_vendors pv
+JOIN   directory.places        pl ON pl.id = pv.place_id
+WHERE  pv.business_id = $1 AND pl.is_active
+ORDER  BY pl.name, pl.id`
+
+	rows, err := s.DB.Query(ctx, q, businessID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var places []SellsAtPlace
+	for rows.Next() {
+		var plID pgtype.UUID
+		var p SellsAtPlace
+		if err := rows.Scan(&plID, &p.Name, &p.Type, &p.Slug, &p.Schedule, &p.Note); err != nil {
+			return nil, err
+		}
+		p.ID = formatUUID(plID)
+		places = append(places, p)
+	}
+	return places, rows.Err()
 }
