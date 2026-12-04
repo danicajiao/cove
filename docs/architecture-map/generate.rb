@@ -101,8 +101,9 @@ tables = JSON.parse(File.read(schema_path)).map do |t|
     trg: t['triggers'] || [], count: t['data']['count'], rows: t['data']['rows'] }
 end
 
-commit = `git -C #{root} rev-parse --short HEAD`.strip
-branch = `git -C #{root} rev-parse --abbrev-ref HEAD`.strip
+# CI sets these: a pull request checks out a merge commit, not the branch.
+commit = (ENV['MAP_COMMIT'] || `git -C #{root} rev-parse HEAD`).strip[0, 7]
+branch = (ENV['MAP_BRANCH'] || `git -C #{root} rev-parse --abbrev-ref HEAD`).strip
 data = { gateway: { routes: routes }, services: services, tables: tables, ios: ios,
          meta: { date: Date.today.strftime('%-d %B %Y'), commit: commit, branch: branch } }
 html = File.read(File.join(__dir__, 'template.html'))

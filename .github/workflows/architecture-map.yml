@@ -60,6 +60,9 @@ jobs:
       PGUSER: postgres
       PGPASSWORD: postgres
       PGDATABASE: postgres
+      # Label the map with the branch and commit it was built from.
+      MAP_BRANCH: ${{ github.head_ref || github.ref_name }}
+      MAP_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
 
     steps:
       - name: Checkout code
