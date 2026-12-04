@@ -18,7 +18,7 @@ import Foundation
 ///
 /// **Polymorphism:** Methods return `[any Item]` or `any Item`. The cove-api
 /// implementation always returns `DiscoveryItem`; callers cast with `as?` to
-/// read its producer, brand, places and image variants.
+/// read its business, brand, places and image variants.
 protocol ItemRepository {
     /// Fetches the full item catalogue for the home feed.
     func fetchHome() async throws -> [any Item]
