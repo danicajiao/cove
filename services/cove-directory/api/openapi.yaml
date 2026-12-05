@@ -44,6 +44,65 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
 
+  /businesses:
+    get:
+      operationId: listFeaturedBusinesses
+      summary: List businesses to feature
+      description: |
+        Active businesses with at least one active signal, for Home's
+        "Businesses with purpose". The fallback business "Other" is never
+        listed. With lat and lon, ordered by the distance to each business's
+        nearest place (one it operates or sells at), and businesses without
+        a place come last; without them, by name.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: lat
+          in: query
+          required: false
+          description: Latitude in decimal degrees (-90 to 90). Optional; send with lon.
+          schema:
+            type: number
+            format: double
+        - name: lon
+          in: query
+          required: false
+          description: Longitude in decimal degrees (-180 to 180). Optional; send with lat.
+          schema:
+            type: number
+            format: double
+        - name: limit
+          in: query
+          required: false
+          description: Most results to return, 1 to 50. Defaults to 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeaturedBusinessesResponse"
+        "400":
+          description: Only one of lat and lon, a coordinate out of range, or limit out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or empty X-Cove-Uid header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /businesses/{id}:
     get:
       operationId: getBusiness
@@ -124,6 +183,63 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Business not found or inactive, the fallback business "Other", or an ID that isn't a UUID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /places:
+    get:
+      operationId: listNearbyPlaces
+      summary: List places near a location
+      description: |
+        Active places with a location, nearest first, for Home's "Places near
+        you". Online stores are never listed. Each place carries its
+        operator's signals, as on the place view.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: lat
+          in: query
+          required: true
+          description: Latitude in decimal degrees (-90 to 90).
+          schema:
+            type: number
+            format: double
+        - name: lon
+          in: query
+          required: true
+          description: Longitude in decimal degrees (-180 to 180).
+          schema:
+            type: number
+            format: double
+        - name: limit
+          in: query
+          required: false
+          description: Most results to return, 1 to 50. Defaults to 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NearbyPlacesResponse"
+        "400":
+          description: lat or lon missing or out of range, or limit out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or empty X-Cove-Uid header
           content:
             application/json:
               schema:
@@ -318,6 +434,10 @@ components:
         name:
           type: string
           example: B Corp Certified
+        short_name:
+          type: string
+          description: The label on signal chips, when shorter than name. Clients show short_name, falling back to name.
+          example: B Corp
         description:
           type: string
         weight:
@@ -333,6 +453,100 @@ components:
           format: date-time
         cert_number:
           type: string
+
+    # ── Home lists ──────────────────────────────────────────────────────────
+
+    NearbyPlace:
+      description: A place in the nearby list (the Place Card).
+      required: [id, name, type, distance_m, signals]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: South Pearl Street Market
+        type:
+          type: string
+          enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom]
+          example: market
+        kind:
+          type: string
+          description: A label that overrides the type's label on the card, such as "Vintage & Bar". Absent when the type's label is used.
+        city:
+          type: string
+        state:
+          type: string
+        description:
+          type: string
+        distance_m:
+          type: number
+          description: Distance in metres from the requested location.
+          example: 1234.5
+        operated_by:
+          description: |
+            The business that operates this place. Null when the operator has
+            no page (inactive, or the fallback business "Other"). Always sent;
+            a plain optional `$ref` like PlaceDetail.operated_by.
+          $ref: "#/components/schemas/PlaceOperator"
+        signals:
+          type: array
+          description: The operator's signals. Empty when the operator has no page.
+          items:
+            $ref: "#/components/schemas/Signal"
+        image:
+          description: The place's primary photo. Absent without one.
+          $ref: "#/components/schemas/ImageVariants"
+
+    NearbyPlacesResponse:
+      required: [places]
+      properties:
+        places:
+          type: array
+          items:
+            $ref: "#/components/schemas/NearbyPlace"
+
+    FeaturedBusiness:
+      description: A business in the featured list (the Business Card).
+      required: [id, name, signals]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Jarman and Co
+        kind:
+          type: string
+          description: The label on the card, such as "Roaster" or "Events".
+          example: Events
+        city:
+          type: string
+        state:
+          type: string
+        description:
+          type: string
+        distance_m:
+          type: number
+          description: Distance in metres to the business's nearest place. Absent without a location or a place.
+        signals:
+          type: array
+          items:
+            $ref: "#/components/schemas/Signal"
+        logo:
+          description: Absent without a logo.
+          $ref: "#/components/schemas/ImageVariants"
+        cover:
+          description: The card's cover image. Absent without one.
+          $ref: "#/components/schemas/ImageVariants"
+
+    FeaturedBusinessesResponse:
+      required: [businesses]
+      properties:
+        businesses:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeaturedBusiness"
 
     # ── Business detail ─────────────────────────────────────────────────────────
 

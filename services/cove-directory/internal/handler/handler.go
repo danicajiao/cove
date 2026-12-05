@@ -24,8 +24,10 @@ type Deps struct {
 
 // Signal is a trust signal attached to a business or item.
 type Signal struct {
-	Code        string     `json:"code"`
-	Name        string     `json:"name"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+	// ShortName is the label on signal chips; clients fall back to Name.
+	ShortName   *string    `json:"short_name,omitempty"`
 	Description *string    `json:"description,omitempty"`
 	Weight      float64    `json:"weight"`
 	Status      string     `json:"status"`
