@@ -33,7 +33,7 @@ The app talks to two separate backends:
 ```
 apps/ios/Cove/
 ├── Supporting Files/     # App entry point (CoveApp.swift), Info.plist
-├── Models/               # Data models and global state (AppState, FavoritesStore, TabState, AccountPrompt, DiscoveryItem, etc.)
+├── Models/               # Data models and global state (AppState, FavoritesStore, TabState, AccountPrompt, DiscoveryItem, LocationProvider, etc.)
 │                         #   Note: Path, AuthState, AuthMethod enums are defined in AppState.swift;
 │                         #   Google and Facebook sign-in are in AppState+SocialSignIn.swift
 ├── View Models/          # Business logic (HomeViewModel, PlaceViewModel, BusinessViewModel, etc.)
@@ -44,7 +44,7 @@ apps/ios/Cove/
 │   ├── Place/            # PlaceView (a place's page, with a market's vendors)
 │   ├── Profile/          # ProfileHeaderView, StatsRowView, ProfileRowView, GuestPromptCardView
 │   └── ...               # HomeView, FavoritesView, ItemDetailView, ProfileLoadErrorView, auth views
-├── Components/           # Reusable UI components (ItemCard, CategoryCard, PlaceCard, VendorCard, SignalChip, BusinessLogo, DetailScreen, etc.)
+├── Components/           # Reusable UI components (ItemCard, CategoryCard, PlaceCard, BusinessCard, VendorCard, SignalChip, BusinessLogo, RotatingCityBadge, FilmGrain, DetailScreen, etc.)
 ├── Networking/           # CoveAPIClient, APIEnvironment, repositories, generated OpenAPI spec
 ├── Styles/               # Custom button styles and shadow modifiers
 ├── Constants/            # Design token constants (Spacing.swift, Radius.swift) and LevelOneCategories
@@ -154,7 +154,7 @@ enum Path: Hashable {
 
 ## Tab Structure
 
-`MainView` hosts a `TabView` with 4 tabs. Each tab is wrapped in a `TabNavigationStack` to support in-tab navigation (e.g., tapping an item from the Home tab pushes `ItemDetailView` without leaving the tab).
+`MainView` hosts a `TabView` with 4 labeled tabs (Home, Browse, Favorites, Profile; there is no Bag tab). Each tab is wrapped in a `TabNavigationStack` to support in-tab navigation (e.g., tapping an item from the Home tab pushes `ItemDetailView` without leaving the tab).
 
 | Tab | Value | View | Status |
 |-----|-----|------|--------|
@@ -170,7 +170,15 @@ Tab selection is managed by `TabState` (`Models/TabState.swift`) — an `Observa
 ## ViewModels
 
 ### HomeViewModel
-Serves `HomeView`. Fetches items and the "Businesses with purpose" row via `ItemRepository` (`CoveAPIItemRepository`). The row (`brands`, from `fetchBrands()`) is still built from the distinct nearest places in a `GET /discovery` response, not from businesses. Items are cached in-memory with a 5-minute TTL; `fetchItems()` early-returns unless the cache is expired or `forceRefresh` is true. Also fetches the home category shelf from `GET /recommendations/categories` via `CoveAPIClient` (`fetchCategories()`): every level 1 category, with the user's picks first, kept in server order. It prefetches each card's signed image URL, and records `category_tap` attention events when a card is tapped.
+Serves `HomeView`, which matches the Figma Home view: a header over the covering city's photo with the greeting and the rotating city badge, search, then Search by category, Places near you, Featured, Popular items and Businesses with purpose. `HomeView` calls `load(displayScale:)` from `.task`, which loads every section at once and keeps sections already loaded; `forceRefresh` reloads them and locates again, though Home has no pull to refresh for now.
+
+- **Location:** `LocationProvider` (`Models/LocationProvider.swift`) asks for when-in-use permission (`NSLocationWhenInUseUsageDescription`) and returns a `HomeLocation`. Without permission or a fix it returns `HomeLocation.fallback`, Denver Union Station, the point the Figma mock-ups measure from.
+- **Header:** `city` comes from `GET /cities/nearest` through `HomeRepository` (`CoveAPIHomeRepository`), and is `nil` outside every city. `HomeView` shows the city's photo, or the bundled fallback photo when there is no city or photo (see [Design System](DESIGN_SYSTEM.md#components)). `badgeText` ("DENVER, CO •") comes from reverse geocoding the device's own location with `LocationProvider.cityAndState`, so the fallback point gets no badge. `greeting(at:)` gives the time-of-day greeting with the user's first name, or "neighbor" for guests.
+- **Places near you and Businesses with purpose:** `places` from `GET /places` and `businesses` from `GET /businesses`, both through `HomeRepository` around the location.
+- **Popular items:** `items` from `GET /discovery` through `ItemRepository` (`CoveAPIItemRepository.fetchHome()`), cached in memory for 5 minutes. Items with a `sale_price_cents` show the Item Card's sale variant.
+- **Search by category:** every level 1 category from `GET /recommendations/categories` via `CoveAPIClient`, with the user's picks first, kept in server order. It prefetches each card's image and records `category_tap` attention events when a card is tapped.
+
+A section that is empty or fails shows "No … yet" instead of a spinner. Previews use `PreviewHomeRepository` (`Networking/Repositories/Preview/PreviewDirectoryRepositories.swift`), which returns the Figma data.
 
 ### ItemDetailViewModel
 Serves `ItemDetailView`. Initialized with an `itemId`, it runs three async fetches on init: the item itself, its type-specific details, and up to 5 similar items (same `categoryId`). Also manages `detailSelection` — the currently active tab, Description or About.
@@ -357,12 +365,14 @@ Category-specific types (coffee, music, apparel) and `ProductTypes.swift` were r
 ```
 1. CoveApp checks authState → .loggedIn
 2. MainView shown with HomeView in first tab
-3. HomeView.onAppear → viewModel.fetchCategories() + viewModel.fetchItems() + viewModel.fetchBrands()
-4. CoveAPIItemRepository → GET /discovery (via CoveAPIClient)
-5. Each result decoded into a DiscoveryItem
-6. items array published → HomeView renders ItemCard grid
-7. brands array published → HomeView renders the "Businesses with purpose" row
-8. categories array published → HomeView renders CategoryCard scroll row
+3. HomeView .task → viewModel.load(displayScale:), which runs these at once:
+   a. GET /recommendations/categories → categories → CategoryCard row
+   b. CoveAPIItemRepository → GET /discovery → DiscoveryItems → Popular items ItemCard grid
+   c. LocationProvider → device location (or Denver Union Station), then at once:
+      - CoveAPIHomeRepository → GET /cities/nearest → header photo
+      - reverse geocoding → city badge
+      - CoveAPIHomeRepository → GET /places → Places near you PlaceCards
+      - CoveAPIHomeRepository → GET /businesses → Businesses with purpose BusinessCards
 ```
 
 ### Item Tap → Detail View
@@ -378,7 +388,8 @@ Category-specific types (coffee, music, apparel) and `ProductTypes.swift` were r
 ### Place and Business Pages
 
 ```
-1. User taps a place card on ItemDetailView → NavigationLink(value: Path.place(id:))
+1. User taps a place card on ItemDetailView, or a Place Card on Home → NavigationLink(value: Path.place(id:)).
+   A Business Card on Home goes straight to step 4 via Path.business(id:)
 2. TabNavigationStack routes to PlaceView(placeId:) → PlaceViewModel → GET /places/{id}
 3. User taps "Run by <operator>" or a VendorCard → Path.business(id:)
 4. TabNavigationStack routes to BusinessView(businessId:) → BusinessViewModel → GET /businesses/{id}
@@ -405,7 +416,6 @@ Category-specific types (coffee, music, apparel) and `ProductTypes.swift` were r
 | Search | `TextField` in `HomeView` is present but not connected |
 | Reviews | `NavigationLink` exists in `ItemDetailView` but no destination |
 | Profile editing | `ProfileRowView` items are not wired up |
-| Notifications | Bell icon in `HomeView` has no action |
 | Apple Sign-In | `AuthMethod.apple` referenced and the Apple button only logs the tap; sign-in flow not implemented |
 | Follow | `cove-user` follow routes and `AccountPrompt.follow` exist, but there is no follow UI yet |
 

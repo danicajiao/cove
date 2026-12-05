@@ -204,7 +204,7 @@ Then roll out the new `cove-directory`, `cove-catalog` and `cove-api` images. Ev
 
 If cove-directory `000011` runs before cove-catalog `000011`, it stops with an error and leaves the version dirty at 11 with nothing changed. Run `force 10` on cove-directory, then continue from step 4.
 
-Rolling back reverses the order: cove-directory `down 1`, cove-catalog `down 2`, then cove-directory `down 3`.
+Rolling back reverses the order: cove-directory `down 2` (`000012` and `000011`), cove-catalog `down 2`, then cove-directory `down 3`.
 
 ---
 
