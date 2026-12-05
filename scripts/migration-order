@@ -13,11 +13,16 @@
 # - catalog 000002 and user 000001 create foreign keys to directory.producers,
 #   which directory 000005 renames to directory.businesses. Both must run
 #   before the rename (danicajiao/cove#494).
+# - catalog 000011 seeds items for the businesses and places directory 000010
+#   adds, and deletes the demo items whose businesses directory 000011 then
+#   deletes. So directory stops at 000010 until catalog is up
+#   (danicajiao/cove#503).
 
 cove-directory 4
 cove-catalog 7
 cove-user 3
 
-cove-directory up
+cove-directory 10
 cove-catalog up
+cove-directory up
 cove-user up

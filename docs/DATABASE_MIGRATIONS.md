@@ -35,7 +35,7 @@ Migrations are plain SQL files in numbered pairs (`000001_name.up.sql` / `000001
 
 All services share the same `cove` database, so a separate table per service is required — a single shared `schema_migrations` table would conflict when services are at different migration versions. The table name is passed to golang-migrate via `x-migrations-table` in the connection string (see [Running migrations](#running-migrations)).
 
-**Run order: cove-directory, then cove-catalog, then cove-user.** Roll back in the reverse order.
+**Run order: cove-directory, then cove-catalog, then cove-user.** Roll back in the reverse order. The [Home screen seed](#home-screen-epic-499) is the exception: cove-directory `000011` runs after cove-catalog `000011`.
 
 - `catalog` has foreign keys into `directory` (items, availability, signals and media reference businesses and places), and cove-catalog `000008` reads `directory.places.operated_by` from cove-directory `000005`.
 - `profile` has foreign keys into `catalog` and `directory` (favorites, follows, interests, activity).
@@ -178,6 +178,33 @@ The old images query `directory.producers`, `producer_id` and `entity_signals.pl
 
 Rolling back reverses the order (cove-user, then cove-catalog, then cove-directory). The down migrations restore the old names, but moved place signals stay on their operators, businesses created for places without an operator stay, and `places.trust_score` comes back as 0.
 
+### Home screen (epic #499)
+
+Run in this order. cove-directory stops at `000010` until cove-catalog is up, because cove-catalog `000011` deletes the demo items whose businesses cove-directory `000011` then deletes.
+
+| Order | Service | Migrations | What they do |
+|---|---|---|---|
+| 1 | `cove-directory` | `000008_cities` | Adds `directory.cities` for the Home header photo, with Denver |
+| 2 | `cove-directory` | `000009_kinds` | Adds `kind` to businesses and places, the card labels |
+| 3 | `cove-directory` | `000010_seed_figma_directory` | Adds Patagonia, Garage Sale and Denver Plant Club and the 11 places from Figma, and updates Onyx, Mango Tree, Bonfire and Jarman and Co to match it |
+| 4 | `cove-catalog` | `000010_sale_prices_signal_labels` | Adds `items.sale_price_cents` and `signals.short_name` |
+| 5 | `cove-catalog` | `000011_seed_figma_catalog` | Deletes the four demo items, adds six signals, the Figma items and their availability, and puts Mafafas, Mexico and Mango Tree Blend on sale |
+| 6 | `cove-directory` | `000011_remove_demo_businesses` | Deletes Ritual Coffee Roasters, iets franz… and HOMESHAKE with their online stores |
+
+```bash
+migrate -path services/cove-directory/migrations -database "<directory url>" goto 10
+migrate -path services/cove-catalog/migrations   -database "<catalog url>" up
+migrate -path services/cove-directory/migrations -database "<directory url>" up
+```
+
+Then roll out the new `cove-directory`, `cove-catalog` and `cove-api` images. Every change is additive, so the old images keep working until then; the new ones need the new columns.
+
+**Data this deletes:** favorites and activity on the four demo items (Colombia Familia Montano, Southern Weather Blend, Balloon Cargo Pant and Under The Weather) and follows of the three demo businesses and their stores. Rolling back restores the items and businesses but not these rows.
+
+If cove-directory `000011` runs before cove-catalog `000011`, it stops with an error and leaves the version dirty at 11 with nothing changed. Run `force 10` on cove-directory, then continue from step 4.
+
+Rolling back reverses the order: cove-directory `down 1`, cove-catalog `down 2`, then cove-directory `down 3`.
+
 ---
 
 ## Setting up an empty database
@@ -201,8 +228,9 @@ cove-directory 4
 cove-catalog 7
 cove-user 3
 
-cove-directory up
+cove-directory 10
 cove-catalog up
+cove-directory up
 cove-user up
 ```
 
