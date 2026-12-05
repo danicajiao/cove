@@ -104,13 +104,18 @@ func registerProtectedRoutes(r chi.Router, verifier covauth.TokenVerifier, u ups
 		r.Handle("/categories", catalogHandler)
 		r.Handle("/items/*", catalogHandler)
 
-		// cove-directory: business and place detail. /producers/* is a
-		// deprecated alias of /businesses/*, kept until an iOS build that
-		// calls /businesses/{id} has shipped; cove-directory serves both.
+		// cove-directory: business and place detail, the Home lists and the
+		// nearest city. /producers/* is a deprecated alias of /businesses/*,
+		// kept until an iOS build that calls /businesses/{id} has shipped;
+		// cove-directory serves both. chi's "/x/*" doesn't match "/x", so the
+		// list routes are registered on their own.
 		directoryHandler := uidProxy("cove-directory", u.directory)
+		r.Handle("/businesses", directoryHandler)
 		r.Handle("/businesses/*", directoryHandler)
 		r.Handle("/producers/*", directoryHandler)
+		r.Handle("/places", directoryHandler)
 		r.Handle("/places/*", directoryHandler)
+		r.Handle("/cities/*", directoryHandler)
 
 		// cove-user: profile, favorites, follows, interests, activity,
 		// and personalized category recommendations.

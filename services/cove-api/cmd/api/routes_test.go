@@ -43,6 +43,9 @@ func TestRegisterProtectedRoutes_RoutesToUpstream(t *testing.T) {
 		{"/businesses/biz-1", "cove-directory"},
 		{"/producers/biz-1", "cove-directory"}, // deprecated alias
 		{"/places/place-1", "cove-directory"},
+		{"/places", "cove-directory"},
+		{"/businesses", "cove-directory"},
+		{"/cities/nearest", "cove-directory"},
 		{"/items/item-1", "cove-catalog"},
 		{"/discovery", "cove-catalog"},
 		{"/users/me/follows", "cove-user"},
@@ -82,11 +85,62 @@ func TestRegisterProtectedRoutes_RequiresToken(t *testing.T) {
 		media: upstream.URL, catalog: upstream.URL, directory: upstream.URL, user: upstream.URL,
 	})
 
-	for _, path := range []string{"/businesses/biz-1", "/producers/biz-1"} {
+	for _, path := range []string{"/businesses/biz-1", "/producers/biz-1", "/businesses", "/places", "/cities/nearest"} {
 		rr := httptest.NewRecorder()
 		r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
 		if rr.Code != http.StatusUnauthorized {
 			t.Errorf("%s without token: got %d, want 401", path, rr.Code)
 		}
+	}
+}
+
+// TestRegisterProtectedRoutes_HomeRoutesForGuests checks guests reach the Home
+// routes with their query strings, and that an upstream 404 (no city covers
+// the location) comes back unchanged.
+func TestRegisterProtectedRoutes_HomeRoutesForGuests(t *testing.T) {
+	type hit struct{ uri, guest string }
+	var got hit
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = hit{r.URL.RequestURI(), r.Header.Get("X-Cove-Guest")}
+		if r.URL.Path == "/cities/nearest" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"no city covers this location"}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer upstream.Close()
+
+	r := chi.NewRouter()
+	registerProtectedRoutes(r, stubVerifier{provider: "anonymous"}, upstreams{
+		media: upstream.URL, catalog: upstream.URL, directory: upstream.URL, user: upstream.URL,
+	})
+
+	tests := []struct {
+		uri    string
+		status int
+	}{
+		{"/places?lat=39.68&lon=-104.98&limit=5", http.StatusOK},
+		{"/businesses?lat=39.68&lon=-104.98", http.StatusOK},
+		{"/cities/nearest?lat=47.6&lon=-122.3", http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.uri, func(t *testing.T) {
+			got = hit{}
+			req := httptest.NewRequest(http.MethodGet, tt.uri, nil)
+			req.Header.Set("Authorization", "Bearer token")
+			rr := httptest.NewRecorder()
+			r.ServeHTTP(rr, req)
+
+			if rr.Code != tt.status {
+				t.Fatalf("status: got %d, want %d", rr.Code, tt.status)
+			}
+			if got.uri != tt.uri || got.guest != "true" {
+				t.Errorf("upstream got %+v, want uri %s as a guest", got, tt.uri)
+			}
+			if tt.status == http.StatusNotFound && rr.Body.String() != `{"error":"no city covers this location"}` {
+				t.Errorf("404 body: got %q", rr.Body.String())
+			}
+		})
 	}
 }

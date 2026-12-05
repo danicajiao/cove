@@ -219,7 +219,8 @@ components:
 
     ImageVariants:
       description: |
-        Signed imgproxy URLs for the three list-view variants (thumb, sm, md).
+        Signed imgproxy URLs for the three list-view variants (thumb, sm, md),
+        plus lg on header images such as a city photo.
         width and height are the source image dimensions in pixels.
       required: [width, height, thumb, sm, md]
       properties:
@@ -243,6 +244,10 @@ components:
           type: string
           format: uri
           description: 800×800 crop — detail hero (1×) / list views (3× Pro).
+        lg:
+          type: string
+          format: uri
+          description: 1600×1600 crop. Set only on header images (city photos).
 
     ItemMedia:
       description: |
