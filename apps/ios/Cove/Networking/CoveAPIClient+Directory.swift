@@ -1,0 +1,120 @@
+//
+//  CoveAPIClient+Directory.swift
+//  Cove
+//
+
+import Foundation
+
+/// cove-directory reads through the gateway: businesses, places and cities.
+extension CoveAPIClient {
+    // MARK: - Businesses
+
+    /// Fetches business detail from `GET /businesses/{id}`.
+    ///
+    /// Returns business profile fields, trust signals, and the list of places
+    /// this business operates.
+    ///
+    /// - Parameter id: Business UUID string.
+    func business(id: String) async throws -> Components.Schemas.BusinessDetail {
+        let response = try await client.getBusiness(path: .init(id: id))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
+        case .notFound:
+            throw CoveAPIError.unexpectedStatus(404)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+
+    /// Lists businesses to feature from `GET /businesses`, for Home's
+    /// "Businesses with purpose". With a point, the nearest come first.
+    ///
+    /// - Parameters:
+    ///   - lat: Latitude in decimal degrees. Send with `lon`, or neither.
+    ///   - lon: Longitude in decimal degrees. Send with `lat`, or neither.
+    ///   - limit: Most results to return (1–50). When `nil` the gateway returns 10.
+    func featuredBusinesses(
+        lat: Double? = nil,
+        lon: Double? = nil,
+        limit: Int? = nil
+    ) async throws -> [Components.Schemas.FeaturedBusiness] {
+        let response = try await client.listFeaturedBusinesses(query: .init(lat: lat, lon: lon, limit: limit))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json.businesses
+        case .badRequest:
+            throw CoveAPIError.unexpectedStatus(400)
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+
+    // MARK: - Places
+
+    /// Fetches place detail from `GET /places/{id}`.
+    ///
+    /// Returns location, trust signals, and items sold at this place.
+    ///
+    /// - Parameter id: Place UUID string.
+    func place(id: String) async throws -> Components.Schemas.PlaceDetail {
+        let response = try await client.getPlace(path: .init(id: id))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
+        case .notFound:
+            throw CoveAPIError.unexpectedStatus(404)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+
+    /// Lists places near a point from `GET /places`, nearest first, for Home's
+    /// "Places near you". Online stores are never listed.
+    ///
+    /// - Parameters:
+    ///   - lat: Latitude in decimal degrees.
+    ///   - lon: Longitude in decimal degrees.
+    ///   - limit: Most results to return (1–50). When `nil` the gateway returns 10.
+    func nearbyPlaces(lat: Double, lon: Double, limit: Int? = nil) async throws -> [Components.Schemas.NearbyPlace] {
+        let response = try await client.listNearbyPlaces(query: .init(lat: lat, lon: lon, limit: limit))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json.places
+        case .badRequest:
+            throw CoveAPIError.unexpectedStatus(400)
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+
+    // MARK: - Cities
+
+    /// Fetches the city covering a point from `GET /cities/nearest`, for the
+    /// Home header's photo.
+    ///
+    /// - Returns: The covering city, or `nil` when no city covers the point (404).
+    func nearestCity(lat: Double, lon: Double) async throws -> Components.Schemas.NearestCity? {
+        let response = try await client.getNearestCity(query: .init(lat: lat, lon: lon))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json
+        case .notFound:
+            return nil
+        case .badRequest:
+            throw CoveAPIError.unexpectedStatus(400)
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+}

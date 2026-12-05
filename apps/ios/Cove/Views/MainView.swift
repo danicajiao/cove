@@ -14,25 +14,25 @@ struct MainView: View {
 
     var body: some View {
         TabView(selection: $tabState.currentTab) {
-            Tab("", systemImage: "house", value: AppTab.home) {
+            Tab("Home", systemImage: "house", value: AppTab.home) {
                 TabNavigationStack {
                     HomeView()
                 }
             }
 
-            Tab("", systemImage: "safari", value: AppTab.browse) {
+            Tab("Browse", systemImage: "safari", value: AppTab.browse) {
                 TabNavigationStack {
                     Text("Browse View")
                 }
             }
 
-            Tab("", systemImage: "heart", value: AppTab.favorites) {
+            Tab("Favorites", systemImage: "heart", value: AppTab.favorites) {
                 TabNavigationStack {
                     FavoritesView()
                 }
             }
 
-            Tab("", systemImage: "person.crop.circle", value: AppTab.profile) {
+            Tab("Profile", systemImage: "person.crop.circle", value: AppTab.profile) {
                 TabNavigationStack {
                     ProfileView()
                 }
