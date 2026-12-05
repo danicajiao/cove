@@ -99,21 +99,4 @@ final class CoveAPIItemRepository: ItemRepository {
             return items
         }
     }
-
-    /// Returns unique places from the discovery feed as `Brand` stubs.
-    ///
-    /// cove-api does not have a dedicated "list all places" endpoint yet.
-    /// Until one is added the home screen's stores shelf is populated from
-    /// the nearest places that appear in the discovery response.
-    func fetchBrands() async throws -> [Brand] {
-        let results = try await api.discovery()
-        var seen = Set<String>()
-        var brands: [Brand] = []
-        for result in results {
-            let place = result.nearest_place
-            guard seen.insert(place.id).inserted else { continue }
-            brands.append(Brand(id: place.id, createdAt: nil, name: place.name, imageURL: ""))
-        }
-        return brands
-    }
 }
