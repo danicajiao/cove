@@ -31,10 +31,16 @@ type fakeStore struct {
 	vendors    map[string][]VendorRow     // by place ID
 	sellsAt    map[string][]SellsAtPlace  // by business ID
 	cities     []CityRow                  // NearestCity returns the first
+	nearby     []PlaceListRow             // NearbyPlaces returns these
+	featured   []BusinessListRow          // FeaturedBusinesses returns these
 	err        error                      // returned by every call when set
 
 	// cityLat and cityLon record the last NearestCity call.
 	cityLat, cityLon float64
+
+	// The arguments of the last NearbyPlaces / FeaturedBusinesses call.
+	listLat, listLon *float64
+	listLimit        int
 
 	// signalIDs records the IDs of the last SignalsByBusiness call.
 	signalIDs []string
@@ -64,6 +70,16 @@ func (f *fakeStore) NearestCity(_ context.Context, lat, lon float64) (CityRow, e
 		return CityRow{}, ErrNotFound
 	}
 	return f.cities[0], nil
+}
+
+func (f *fakeStore) NearbyPlaces(_ context.Context, lat, lon float64, limit int) ([]PlaceListRow, error) {
+	f.listLat, f.listLon, f.listLimit = &lat, &lon, limit
+	return f.nearby, f.err
+}
+
+func (f *fakeStore) FeaturedBusinesses(_ context.Context, lat, lon *float64, limit int) ([]BusinessListRow, error) {
+	f.listLat, f.listLon, f.listLimit = lat, lon, limit
+	return f.featured, f.err
 }
 
 func (f *fakeStore) BusinessSellsAt(_ context.Context, id string) ([]SellsAtPlace, error) {
@@ -208,6 +224,8 @@ func serve(t *testing.T, store Store, path string) *httptest.ResponseRecorder {
 	r.Get("/producers/{id}", d.BusinessHandler)
 	r.Get("/places/{id}", d.PlaceHandler)
 	r.Get("/cities/nearest", d.NearestCityHandler)
+	r.Get("/places", d.NearbyPlacesHandler)
+	r.Get("/businesses", d.FeaturedBusinessesHandler)
 
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
