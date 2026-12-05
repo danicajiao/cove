@@ -1134,7 +1134,7 @@ components:
         lg:
           type: string
           format: uri
-          description: 1600×1600 crop. Set only on header images (city photos).
+          description: Fits within 1600×1600, keeping the photo's shape (no crop). Set only on header images (city photos), which the client crops to its header.
 
     ItemMedia:
       description: |

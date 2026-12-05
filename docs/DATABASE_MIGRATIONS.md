@@ -190,6 +190,7 @@ Run in this order. cove-directory stops at `000010` until cove-catalog is up, be
 | 4 | `cove-catalog` | `000010_sale_prices_signal_labels` | Adds `items.sale_price_cents` and `signals.short_name` |
 | 5 | `cove-catalog` | `000011_seed_figma_catalog` | Deletes the four demo items, adds six signals, the Figma items and their availability, and puts Mafafas, Mexico and Mango Tree Blend on sale |
 | 6 | `cove-directory` | `000011_remove_demo_businesses` | Deletes Ritual Coffee Roasters, iets franz… and HOMESHAKE with their online stores |
+| 7 | `cove-directory` | `000012_city_photos` | Adds Atlanta, Miami, Dallas, San Francisco, New York and Seattle, and sets every city's header photo. Upload the `images/cities/` objects to Garage first |
 
 ```bash
 migrate -path services/cove-directory/migrations -database "<directory url>" goto 10

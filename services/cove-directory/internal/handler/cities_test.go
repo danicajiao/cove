@@ -57,6 +57,11 @@ func TestNearestCityHandler_SignsHeaderImage(t *testing.T) {
 			t.Errorf("%s = %q, want a signed URL", name, u)
 		}
 	}
+	// The header crops lg itself, so lg keeps the photo's shape instead of
+	// the catalog's square crop.
+	if !strings.Contains(img.Lg, "/rs:fit:1600:1600/") {
+		t.Errorf("lg = %q, want rs:fit:1600:1600", img.Lg)
+	}
 }
 
 func TestNearestCityHandler_RejectsBadCoordinates(t *testing.T) {
