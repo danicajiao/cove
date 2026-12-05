@@ -107,6 +107,12 @@ private struct HomeHeader: View {
         .background(alignment: .top) {
             HeaderPhoto(image: viewModel.city?.image)
                 .frame(height: safeAreaTop + Self.photoDepth)
+                .visualEffect { content, proxy in
+                    // Pulling down past the top grows the photo from its bottom
+                    // edge, so it fills the gap instead of showing the background.
+                    let pull = max(0, proxy.frame(in: .scrollView).minY)
+                    return content.scaleEffect(1 + pull / proxy.size.height, anchor: .bottom)
+                }
         }
     }
 }
