@@ -6,7 +6,8 @@
 import SwiftUI
 
 /// A trust signal pill, such as "Colorado-grown". Matches the Signal chips in
-/// the Figma Place Header, Business Header and Business Card.
+/// the Figma Place Header, Business Header, Place Card and Business Card.
+/// `SignalChipRow` shows a signal's short label when it has one.
 struct SignalChip: View {
     let name: String
 
@@ -48,7 +49,7 @@ struct SignalChipRow: View {
 
     private var chips: some View {
         ForEach(shown, id: \.code) { signal in
-            SignalChip(name: signal.name)
+            SignalChip(name: signal.short_name ?? signal.name)
         }
     }
 }

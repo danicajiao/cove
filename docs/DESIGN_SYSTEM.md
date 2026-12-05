@@ -281,14 +281,15 @@ All components are defined in the **Components page** of the Figma file. Views s
 | Section Header | `apps/ios/Cove/Components/SectionHeader.swift` | Title (Body LG) + optional link (Body MD) in `brand/accent`: "See all →" or "Map →". See [Section header links](#section-header-links) |
 | Wordmark | `apps/ios/Cove/Components/Wordmark.swift` | The "Cove." logo in Gazpacho Heavy: `.large` (60/66) on Welcome and `.regular` (40/44) above the auth and onboarding forms, both at -4.2%. Not a text style |
 | Divider | `apps/ios/Cove/Components/OrDivider.swift` | Plain line and "OR" variants. `OrDivider` is the "OR" variant (Caption in `text/quaternary` between two `fills/quaternary` rules), used in the sign-up sheet |
-| Item | `apps/ios/Cove/Components/ItemCard.swift` | Name (Heading XS), maker (Caption), price (Body SM Bold). The `On Sale` variant is design-only for now |
+| Item | `apps/ios/Cove/Components/ItemCard.swift` | Name (Heading XS), maker (Caption), price (Body SM Bold). `On Sale=Yes` when the item has a sale price: the regular price in `text/quaternary`, then the sale price in `brand/sage` |
 | Category Card | `apps/ios/Cove/Components/CategoryCard.swift` | Home shelf card, 130×60: parent (Caption SM), name (Heading XS). One variant per category image |
 | Interest Category Card | `apps/ios/Cove/Components/InterestCategoryCard.swift` | Onboarding card: name (Heading MD), selected badge |
 | Chip | `apps/ios/Cove/Components/Chip.swift` | Onboarding interest pill (Body SM) |
-| Signal chips (Place Header, Business Header, Business Card) | `apps/ios/Cove/Components/SignalChip.swift` | `SignalChip` (Caption in `support/success/fg` on `support/success/surface`); `SignalChipRow` shows up to three, wrapping in headers |
+| Signal chips (Place Header, Business Header, Place Card, Business Card) | `apps/ios/Cove/Components/SignalChip.swift` | `SignalChip` (Caption in `support/success/fg` on `support/success/surface`); `SignalChipRow` shows a signal's short label when it has one, up to three, wrapping in headers (cards show two in one row) |
 | Business Logo | `apps/ios/Cove/Components/BusinessLogo.swift` | `.large` (64) on the business header, `.small` (48) on the Business Card. Logo image, or a monogram when there is none |
-| Business Card | `apps/ios/Cove/Components/VendorCard.swift` | A market vendor in the place view's Vendors row. No cover or description yet: the API has neither for vendors |
-| Place Card (Size=Compact) | `apps/ios/Cove/Components/PlaceCard.swift` | Their locations and Also available at. The photo slot shows a place-type symbol until places have photos; no distance badge or bookmark yet |
+| Business Card | `apps/ios/Cove/Components/BusinessCard.swift` | Home's Businesses with purpose: cover (placeholder without one), logo, name, "Kind · City, ST", description, two signal chips. Follow is hidden until follows ship |
+| Business Card (vendor) | `apps/ios/Cove/Components/VendorCard.swift` | A market vendor in the place view's Vendors row. No cover or description yet: the API has neither for vendors |
+| Place Card | `apps/ios/Cove/Components/PlaceCard.swift` | `.large` on Home's Places near you (photo, distance badge, meta, name, description, two signal chips); `.compact` for Their locations and Also available at. Without a photo the slot shows a place-type symbol. The distance badge uses `fills/quaternary` (Figma has an untokenized 12% black). The bookmark is hidden until visit lists ship |
 | Divider (Thin), More details | `apps/ios/Cove/Components/DetailScreen.swift` | `SectionRule` and `MoreDetailsSection`, with `DetailScreen`, the cover and content sheet shared by the place and business views |
 | Bag Item | `apps/ios/Cove/Components/` | Quantity stepper in `brand/accent`, price in `text/primary` |
 | Store Card | `apps/ios/Cove/Components/` | Circular logo + store name |
