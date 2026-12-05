@@ -68,7 +68,7 @@ struct HomeView: View {
 
 /// The greeting over the city photo, from the top of the screen down behind
 /// the top of the search field, with the city badge overlapping its trailing
-/// edge. Outside every city, or without a photo, the photo is a gradient.
+/// edge. Cities without a photo get a bundled street scene.
 private struct HomeHeader: View {
     @ObservedObject var viewModel: HomeViewModel
     let safeAreaTop: CGFloat
@@ -111,8 +111,29 @@ private struct HomeHeader: View {
     }
 }
 
+/// The treatments Figma lays over every Home header photo. Each can be
+/// switched off on its own.
+struct HeaderPhotoEffects: OptionSet {
+    let rawValue: Int
+
+    /// Darkens the bottom toward brown so the greeting stays legible.
+    static let gradient = HeaderPhotoEffects(rawValue: 1 << 0)
+    /// Figma's multitone noise, for a little film texture.
+    static let grain = HeaderPhotoEffects(rawValue: 1 << 1)
+
+    static let all: HeaderPhotoEffects = [.gradient, .grain]
+}
+
+/// The covering city's photo, or a bundled street scene for cities without
+/// one (and when the city's photo fails to load). The brand gradient shows
+/// while a city photo loads.
 private struct HeaderPhoto: View {
     let image: Components.Schemas.ImageVariants?
+    var effects: HeaderPhotoEffects = .all
+
+    private static let fallback = Image("HomeHeaderFallback")
+    /// Figma's noise effect opacity.
+    private static let grainOpacity = 0.15
 
     var body: some View {
         ZStack {
@@ -124,23 +145,36 @@ private struct HeaderPhoto: View {
 
             if let url = image.flatMap({ URL(string: $0.lg ?? $0.md) }) {
                 AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
-                    if let photo = phase.image {
-                        photo
-                            .resizable()
-                            .scaledToFill()
-                            .overlay {
-                                // Darkens the bottom so the greeting stays legible.
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: Color.Colors.Brand.primary.opacity(0), location: 0.3),
-                                        .init(color: Color.Colors.Brand.primary.opacity(0.6), location: 0.78)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            }
+                    switch phase {
+                    case let .success(photo):
+                        photo.resizable().scaledToFill()
+                    case .failure:
+                        Self.fallback.resizable().scaledToFill()
+                    default:
+                        EmptyView()
                     }
                 }
+            } else {
+                Self.fallback.resizable().scaledToFill()
+            }
+
+            if effects.contains(.gradient) {
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.Colors.Brand.primary.opacity(0), location: 0.3),
+                        .init(color: Color.Colors.Brand.primary.opacity(0.6), location: 0.78)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                // Brand.primary turns light in Dark Mode; the photo should
+                // still darken toward brown.
+                .environment(\.colorScheme, .light)
+            }
+
+            if effects.contains(.grain) {
+                FilmGrain()
+                    .opacity(Self.grainOpacity)
             }
         }
         .frame(maxWidth: .infinity)
