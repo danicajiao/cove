@@ -70,7 +70,7 @@ func TestNearestCityHandler_RejectsBadCoordinates(t *testing.T) {
 	}
 }
 
-func TestNearestCityHandler_NoCitiesIs404(t *testing.T) {
+func TestNearestCityHandler_UncoveredIs404(t *testing.T) {
 	rec := serve(t, &fakeStore{}, "/cities/nearest?lat=39.7&lon=-105")
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rec.Code)

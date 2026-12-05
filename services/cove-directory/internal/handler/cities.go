@@ -19,9 +19,10 @@ type nearestCity struct {
 	Image *ImageVariants `json:"image"`
 }
 
-// NearestCityHandler handles GET /cities/nearest?lat=&lon=: the active city
-// whose center is closest to the point, for the Home header. A user far from
-// every seeded city still gets the nearest one.
+// NearestCityHandler handles GET /cities/nearest?lat=&lon=: the closest
+// active city whose radius covers the point, for the Home header photo. 404
+// when no city covers it; the app then shows a gradient. The badge text
+// comes from reverse geocoding on the device, not from here.
 func (d *Deps) NearestCityHandler(w http.ResponseWriter, r *http.Request) {
 	lat, okLat := parseCoord(r.URL.Query().Get("lat"), 90)
 	lon, okLon := parseCoord(r.URL.Query().Get("lon"), 180)
@@ -32,7 +33,7 @@ func (d *Deps) NearestCityHandler(w http.ResponseWriter, r *http.Request) {
 
 	c, err := d.Store.NearestCity(r.Context(), lat, lon)
 	if errors.Is(err, ErrNotFound) {
-		writeError(w, http.StatusNotFound, "no cities")
+		writeError(w, http.StatusNotFound, "no city covers this location")
 		return
 	}
 	if err != nil {

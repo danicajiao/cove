@@ -40,8 +40,8 @@ type Store interface {
 	// BusinessSellsAt returns the active places where a business is a vendor
 	// (has a directory.place_vendors row), by name.
 	BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtPlace, error)
-	// NearestCity returns the active city whose center is closest to the
-	// point, with its distance in meters. ErrNotFound when there are none.
+	// NearestCity returns the closest active city whose radius covers the
+	// point, with its distance in meters. ErrNotFound when none covers it.
 	NearestCity(ctx context.Context, lat, lon float64) (CityRow, error)
 }
 
@@ -427,6 +427,7 @@ SELECT id, name, state,
        image_key, coalesce(image_width, 0), coalesce(image_height, 0)
 FROM   directory.cities
 WHERE  is_active
+  AND  ST_DWithin(location, ST_Point($2, $1)::geography, radius_m)
 ORDER  BY location <-> ST_Point($2, $1)::geography
 LIMIT  1`
 

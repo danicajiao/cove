@@ -173,13 +173,15 @@ paths:
   /cities/nearest:
     get:
       operationId: getNearestCity
-      summary: Get the city nearest a location
+      summary: Get the city covering a location
       description: |
-        Returns the active city closest to the given point, for the Home
-        header's city photo and badge. Every city is returned however far
-        away it is; clients can use distance_m to decide whether to show it.
-        image is null when the city has no photo yet, and the client shows
-        a placeholder.
+        Returns the closest active city whose coverage radius contains the
+        given point, for the Home header's city photo. Returns 404 when no
+        city covers the point; the client shows a placeholder then. image is
+        null when the city has no photo yet, also shown as a placeholder.
+
+        The header badge text ("{CITY, ST •}") comes from reverse geocoding
+        on the device, not from this endpoint, so it is right everywhere.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -220,7 +222,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: No active cities
+          description: No active city covers the point
           content:
             application/json:
               schema:
