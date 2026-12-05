@@ -34,17 +34,25 @@ struct RotatingCityBadge: View {
     }
 }
 
-/// `text` repeated clockwise around a circle, starting at the top, with as
-/// many repetitions as fit at Figma's letter spacing. The leftover space is
-/// shared out evenly so the ring closes without a gap.
+/// `text` repeated clockwise around a circle, starting at the top. The
+/// letter spacing stays the same for every city: the font size gives a
+/// little so a whole number of repetitions closes the ring, and long names
+/// get smaller text rather than wider gaps.
 private struct CircularText: View {
     let text: String
     let diameter: CGFloat
 
     private static let fontName = "Lato-Bold"
-    private static let maxFontSize: CGFloat = 14
-    /// Figma's tracking, as a fraction of the font size.
-    private static let tracking: CGFloat = 0.3
+    private static let fontSizes: ClosedRange<CGFloat> = 10 ... 15
+    /// Space between letters, as a fraction of the font size.
+    private static let tracking: CGFloat = 0.36
+
+    private struct Fit {
+        let repetitions: Int
+        let fontSize: CGFloat
+        /// Room added to each separator gap to close the ring.
+        let extraPerGap: CGFloat
+    }
 
     private struct Glyph: Identifiable {
         let id: Int
@@ -55,32 +63,76 @@ private struct CircularText: View {
 
     private var layout: (fontSize: CGFloat, glyphs: [Glyph]) {
         let unit = "\(text) ".map(String.init)
-        let unitWidths = unit.map { width(of: $0, size: Self.maxFontSize) }
-        let unitWidth = unitWidths.reduce(0, +) + CGFloat(unit.count) * Self.maxFontSize * Self.tracking
-        // The baseline sits a cap height inside the edge.
-        let radius = diameter / 2 - Self.maxFontSize * 0.75
-        let circumference = 2 * .pi * radius
-        let repetitions = max(1, Int(circumference / max(unitWidth, 1)))
-        // A name too long to fit once shrinks until it does.
-        let scale = min(1, circumference / max(unitWidth, 1))
+        // Glyph widths at 1pt; they scale with the font size.
+        let unitWidths = unit.map { width(of: $0, size: 1) }
+        let emsPerUnit = unitWidths.reduce(0, +) + CGFloat(unit.count) * Self.tracking
 
-        let characters = Array(repeating: unit, count: repetitions).flatMap(\.self)
-        let widths = Array(repeating: unitWidths, count: repetitions).flatMap(\.self).map { $0 * scale }
-        let spacing = (circumference - widths.reduce(0, +)) / CGFloat(max(characters.count, 1))
+        // The trailing space, and the one before "•" when there is one. When
+        // the size hits a bound the letters keep their spacing and these gaps
+        // take up the difference.
+        let separatorGaps = Set(unit.indices.filter { index in
+            index == unit.count - 1 || (unit[index] == " " && unit[index + 1] == "•")
+        })
+
+        // Use the largest size that closes the ring without stretching the
+        // separator gaps past twice the letter spacing; a name too long for
+        // that gets another repetition at a smaller size.
+        let candidates = (1 ... 4).map { repetitions in
+            Self.fit(repetitions: repetitions, emsPerUnit: emsPerUnit, gaps: separatorGaps.count, diameter: diameter)
+        }
+        let best = candidates.first { $0.extraPerGap <= 2 * $0.fontSize * Self.tracking } ?? candidates[candidates.count - 1]
+        let fontSize = best.fontSize
+        let repetitions = best.repetitions
+        let circumference = 2 * .pi * Self.radius(diameter: diameter, fontSize: fontSize)
+        let spacing = fontSize * Self.tracking
+        let unitAdvances = unit.indices.map {
+            unitWidths[$0] * fontSize + spacing + (separatorGaps.contains($0) ? best.extraPerGap : 0)
+        }
 
         var offset: CGFloat = 0
         var glyphs: [Glyph] = []
-        for (index, character) in characters.enumerated() {
-            let center = offset + widths[index] / 2
-            glyphs.append(Glyph(id: index, character: character, angle: Double(center / circumference) * 360))
-            offset += widths[index] + spacing
+        for repetition in 0 ..< repetitions {
+            for index in unit.indices {
+                let center = offset + unitWidths[index] * fontSize / 2
+                glyphs.append(Glyph(
+                    id: repetition * unit.count + index,
+                    character: unit[index],
+                    angle: Double(center / circumference) * 360
+                ))
+                offset += unitAdvances[index]
+            }
         }
-        return (Self.maxFontSize * scale, glyphs)
+        return (fontSize, glyphs)
+    }
+
+    /// The size that fills the ring with `repetitions`, held to `fontSizes`,
+    /// and the room left over for each separator gap.
+    private static func fit(
+        repetitions: Int,
+        emsPerUnit: CGFloat,
+        gaps: Int,
+        diameter: CGFloat
+    ) -> Fit {
+        // Two passes, since the radius moves with the size.
+        var fontSize = fontSizes.upperBound
+        for _ in 0 ..< 2 {
+            let circumference = 2 * .pi * radius(diameter: diameter, fontSize: fontSize)
+            let fitted = circumference / (CGFloat(repetitions) * emsPerUnit)
+            fontSize = min(max(fitted, fontSizes.lowerBound), fontSizes.upperBound)
+        }
+        let circumference = 2 * .pi * radius(diameter: diameter, fontSize: fontSize)
+        let leftover = circumference - CGFloat(repetitions) * emsPerUnit * fontSize
+        return Fit(repetitions: repetitions, fontSize: fontSize, extraPerGap: gaps == 0 ? 0 : leftover / CGFloat(gaps * repetitions))
+    }
+
+    /// The baseline sits a cap height inside the edge.
+    private static func radius(diameter: CGFloat, fontSize: CGFloat) -> CGFloat {
+        diameter / 2 - fontSize * 0.75
     }
 
     var body: some View {
         let layout = layout
-        let radius = diameter / 2 - layout.fontSize * 0.75
+        let radius = Self.radius(diameter: diameter, fontSize: layout.fontSize)
         ZStack {
             ForEach(layout.glyphs) { glyph in
                 Text(glyph.character)
