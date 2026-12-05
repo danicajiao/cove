@@ -40,6 +40,21 @@ type Store interface {
 	// BusinessSellsAt returns the active places where a business is a vendor
 	// (has a directory.place_vendors row), by name.
 	BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtPlace, error)
+	// NearestCity returns the active city whose center is closest to the
+	// point, with its distance in meters. ErrNotFound when there are none.
+	NearestCity(ctx context.Context, lat, lon float64) (CityRow, error)
+}
+
+// CityRow is a row of directory.cities with its distance from a point.
+type CityRow struct {
+	ID        string
+	Name      string
+	State     string
+	DistanceM float64
+	// ImageKey is nil when the city has no header photo yet.
+	ImageKey    *string
+	ImageWidth  int
+	ImageHeight int
 }
 
 // BusinessRow is a row of directory.businesses.
@@ -402,4 +417,32 @@ ORDER  BY pl.name, pl.id`
 		places = append(places, p)
 	}
 	return places, rows.Err()
+}
+
+// NearestCity implements Store.
+func (s *PGStore) NearestCity(ctx context.Context, lat, lon float64) (CityRow, error) {
+	const q = `
+SELECT id, name, state,
+       ST_Distance(location, ST_Point($2, $1)::geography),
+       image_key, coalesce(image_width, 0), coalesce(image_height, 0)
+FROM   directory.cities
+WHERE  is_active
+ORDER  BY location <-> ST_Point($2, $1)::geography
+LIMIT  1`
+
+	var c CityRow
+	var id pgtype.UUID
+	var w, h int32
+	err := s.DB.QueryRow(ctx, q, lat, lon).Scan(
+		&id, &c.Name, &c.State, &c.DistanceM, &c.ImageKey, &w, &h,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CityRow{}, ErrNotFound
+	}
+	if err != nil {
+		return CityRow{}, err
+	}
+	c.ID = formatUUID(id)
+	c.ImageWidth, c.ImageHeight = int(w), int(h)
+	return c, nil
 }
