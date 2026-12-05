@@ -100,7 +100,10 @@ struct CustomTextField: View {
             }
             .padding(.horizontal, Spacing.md)
             .frame(height: 50)
-            .background(.white)
+            .background(
+                Color.Colors.Fills.inverse,
+                in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
+            )
             .overlay {
                 RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
                     .strokeBorder(Color.Colors.Strokes.primary, lineWidth: 1)
