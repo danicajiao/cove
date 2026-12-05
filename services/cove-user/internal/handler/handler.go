@@ -99,6 +99,13 @@ func isDuplicate(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// isForeignKeyViolation returns true when err is a PostgreSQL foreign-key
+// violation (SQLSTATE 23503), e.g. an INSERT naming a row that doesn't exist.
+func isForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+}
+
 // duplicateConstraint returns the constraint name from a unique-violation error,
 // or "" if err is not a unique violation. Use after isDuplicate to tell apart
 // which constraint fired (e.g. "users_auth_uid_key" vs "users_username_key").

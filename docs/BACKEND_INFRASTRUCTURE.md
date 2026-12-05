@@ -29,7 +29,7 @@ flowchart TD
     API -->|"/images/*"| IMG["cove-media"]
     API -->|"/i/*"| IMGPROXY["imgproxy<br/>image transforms"]
     API -->|"/discovery · /categories · /items/*"| CATALOG["cove-catalog"]
-    API -->|"/producers/* · /places/*"| DIRECTORY["cove-directory"]
+    API -->|"/businesses/* · /places/*<br/>(/producers/* deprecated alias)"| DIRECTORY["cove-directory"]
     API -->|"/users/* · /recommendations/*"| USER["cove-user"]
 ```
 
@@ -80,7 +80,7 @@ danicajiao/cove                 ← all source code and docs
 │   ├── cove-api/               ← cove-api gateway service (Phase 1, deployed)
 │   ├── cove-media/             ← cove-media service (Phase 2, deployed)
 │   ├── cove-catalog/           ← categories, items and discovery (Phase 3; split out of cove-item in #413)
-│   ├── cove-directory/         ← producers and places (split out of cove-item in #413)
+│   ├── cove-directory/         ← businesses, places and market vendors (split out of cove-item in #413)
 │   └── cove-user/              ← user profiles + recommendations service (Phase 3, complete)
 │
 ├── packages/                   ← shared code (API schema, types — as needed)
@@ -127,7 +127,7 @@ Services drop the `-svc` suffix. The pod, K8s Service, and image name are all th
 | `cove-api` | BFF gateway — validates Firebase token, routes to backend services | Phase 1 (deployed) |
 | `cove-media` | Image upload (`POST /images`), signed-URL serving (`GET /images/{filename}/url`), normalization to WebP, content-addressed storage in Garage | Phase 2 (deployed) |
 | `cove-catalog` | Categories, items, signals, `GET /discovery` endpoint. Owns the `catalog` schema | Phase 3 (split out in #413) |
-| `cove-directory` | Producers and places, `GET /producers/{id}`, `GET /places/{id}`. Owns the `directory` schema | Split out of `cove-item` in #413 |
+| `cove-directory` | Businesses, places and market vendors: `GET /businesses/{id}` (`GET /producers/{id}` is a deprecated alias), `GET /places/{id}`. Owns the `directory` schema | Split out of `cove-item` in #413; businesses in #459 |
 | `cove-user` | User profiles (including guest profiles), interests, `GET /recommendations/categories`, `POST /users/me/activity`. The same binary runs `cove-user cleanup-guests` | Phase 3 (complete) |
 
 In Kubernetes, each service runs as a `Deployment` in `cove-staging` or `cove-prod`, with a matching `Service` of the same name. `cove-user` also has a daily `CronJob` that runs `cleanup-guests` (see [Guest identity](#guest-identity)).
@@ -313,7 +313,7 @@ us-central1-docker.pkg.dev/cove-6a685/services/cove-catalog:sha-abc1234
 us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-abc1234
 ```
 
-Tags use the Git commit SHA (not `latest`) so every deployed version is traceable. The staging overlay pins the `sha-*` tag from the most recent CI build; the prod overlay promotes the same tag after staging validation.
+Tags use the Git commit SHA (not `latest`) so every deployed version is traceable. The staging overlay pins the `sha-*` tag from the most recent build on `main`; the prod overlay gets the same tags only when staging is promoted by hand (`ci-services.yml` with `promote_to_prod`).
 
 ---
 
@@ -348,9 +348,9 @@ Each phase is independently shippable. The iOS app is updated incrementally — 
 
 ### Phase 3 — Data services ✅ complete
 
-See [Data Model](DATA_MODEL.md) for the canonical schema (producer / place / item / signals) and the rest of the model.
+See [Data Model](DATA_MODEL.md) for the canonical schema (business / place / item / signals) and the rest of the model.
 
-- Provision a single CNPG `Cluster` (`cove-db`, with PostGIS + ltree) hosting the `cove` database with three schemas: `directory`, `catalog`, and `profile`. The `directory` schema (producers + places) is pre-positioned for a future `cove-directory` service — no service owns it in Phase 3. PostGIS enables radius-based discovery queries.
+- Provision a single CNPG `Cluster` (`cove-db`, with PostGIS + ltree) hosting the `cove` database with three schemas: `directory`, `catalog`, and `profile`. The `directory` schema (businesses + places) was pre-positioned for a future `cove-directory` service — no service owned it in Phase 3. PostGIS enables radius-based discovery queries.
 - `profile.user_flags` migration added to `cove-db`
 - Deploy `cove-catalog` (item ingestion, `GET /discovery` endpoint) and `cove-user` (user profiles, interests, `GET /recommendations/categories`, `POST /users/me/activity`) to `cove-staging`; the prod overlay keeps both at `sha-placeholder` until the integration branch merges to `main`, at which point `ci-services.yml` promotes them to `cove-prod`
 - Postgres replaces Firestore for all structured data; cross-schema foreign keys preserve referential integrity for user-centric features (favorites, follows, interests)
@@ -361,9 +361,9 @@ See [Data Model](DATA_MODEL.md) for the canonical schema (producer / place / ite
 
 `cove-directory` exists since #413 and owns the `directory` schema, with data seeded by migrations. Not yet planned in detail; tracked separately. Scope:
 
-- Self-serve onboarding flow (producer + place, business/individual verification)
-- Producer and place profile management; trust-signal verification
-- Producer-facing dashboard API (separate iOS/web surface)
+- Self-serve onboarding flow (business + place, business/individual verification)
+- Business and place profile management, including a market's vendors; trust-signal verification
+- Business-facing dashboard API (separate iOS/web surface)
 
 ---
 

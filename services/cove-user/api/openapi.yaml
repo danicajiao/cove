@@ -307,9 +307,10 @@ paths:
   /users/me/follows:
     get:
       operationId: getFollows
-      summary: List followed producers and places
+      summary: List followed businesses and places
       description: |
-        Returns the list of producers and places the authenticated user follows.
+        Returns the businesses and places the authenticated user follows,
+        newest first.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -339,10 +340,12 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
     post:
       operationId: addFollow
-      summary: Follow a producer or place
+      summary: Follow a business or place
       description: |
-        Follows a producer or place. Exactly one of producer_id or place_id
-        must be provided. Returns 409 if already following.
+        Follows a business or place. Exactly one of business_id or place_id
+        must be provided. Returns 404 if the business or place doesn't exist,
+        or if it's the fallback business "Other", which can't be followed.
+        Returns 409 if already following.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -373,7 +376,7 @@ paths:
         "403":
           $ref: "#/components/responses/AccountRequired"
         "404":
-          description: User profile not found
+          description: User profile, business or place not found
           content:
             application/json:
               schema:
@@ -388,9 +391,9 @@ paths:
   /users/me/follows/{entityId}:
     delete:
       operationId: removeFollow
-      summary: Unfollow a producer or place
+      summary: Unfollow a business or place
       description: |
-        Unfollows an entity by UUID. Checks both producer and place follows.
+        Unfollows an entity by UUID. Checks both business and place follows.
         Returns 404 if not currently following this entity.
       parameters:
         - name: X-Cove-Uid
@@ -401,7 +404,7 @@ paths:
         - name: entityId
           in: path
           required: true
-          description: Producer or place UUID to unfollow.
+          description: Business or place UUID to unfollow.
           schema:
             type: string
             format: uuid
@@ -702,7 +705,7 @@ components:
       properties:
         entity_type:
           type: string
-          enum: [producer, place]
+          enum: [business, place]
         entity_id:
           type: string
           format: uuid
@@ -724,9 +727,9 @@ components:
     AddFollowRequest:
       type: object
       description: |
-        Exactly one of producer_id or place_id must be provided.
+        Exactly one of business_id or place_id must be provided.
       properties:
-        producer_id:
+        business_id:
           type: string
           format: uuid
         place_id:

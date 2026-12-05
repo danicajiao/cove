@@ -24,7 +24,12 @@ type Deps struct {
 	CommitSHA string
 }
 
-// Signal is a trust signal attached to a producer, place, or item.
+// OtherBusinessID is the fixed ID of the fallback business "Other", the maker
+// of items whose maker isn't known (cove-directory 000005_businesses). Other
+// contributes no trust or signals.
+const OtherBusinessID = "f1000001-c0ff-0000-0000-000000000000"
+
+// Signal is a trust signal attached to a business or an item.
 type Signal struct {
 	Code        string     `json:"code"`
 	Name        string     `json:"name"`
@@ -68,6 +73,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // writeError writes a JSON error body with the given HTTP status code.
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// nonNil returns s, or an empty slice when s is nil, so required arrays
+// serialize as [] instead of null.
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }
 
 // formatUUID converts a pgtype.UUID to its standard hyphenated hex string.

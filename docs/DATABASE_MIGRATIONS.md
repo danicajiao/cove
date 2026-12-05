@@ -8,6 +8,8 @@ Operational runbook for running, debugging, and managing schema migrations again
 - [Prerequisites](#prerequisites)
 - [Connecting to the cluster](#connecting-to-the-cluster)
 - [Running migrations](#running-migrations)
+- [Deploys that pair migrations with images](#deploys-that-pair-migrations-with-images)
+- [Setting up an empty database](#setting-up-an-empty-database)
 - [Role management](#role-management)
 - [Troubleshooting](#troubleshooting)
 
@@ -35,9 +37,11 @@ All services share the same `cove` database, so a separate table per service is 
 
 **Run order: cove-directory, then cove-catalog, then cove-user.** Roll back in the reverse order.
 
-- `catalog` has foreign keys into `directory` (items, availability, signals and media reference producers and places).
+- `catalog` has foreign keys into `directory` (items, availability, signals and media reference businesses and places), and cove-catalog `000008` reads `directory.places.operated_by` from cove-directory `000005`.
 - `profile` has foreign keys into `catalog` and `directory` (favorites, follows, interests, activity).
 - `directory` has no foreign keys into other schemas. `directory.place_categories.category_id` is a plain ID, checked against `catalog.categories` by a trigger when a tag is written.
+
+One exception to the order: an empty database can't be built by running each service all the way up in turn. See [Setting up an empty database](#setting-up-an-empty-database).
 
 ---
 
@@ -146,6 +150,59 @@ kubectl exec -n cove-staging cove-db-1 -c postgres -- psql -U postgres -d cove -
 kubectl exec -n cove-staging cove-db-1 -c postgres -- psql -U postgres -d cove -c "\dt catalog.*"
 kubectl exec -n cove-staging cove-db-1 -c postgres -- psql -U postgres -d cove -c "\dt profile.*"
 ```
+
+---
+
+## Deploys that pair migrations with images
+
+Migrations are run by hand, before the matching service images roll out. Most can go out ahead of the code, but a rename breaks the images that still use the old names, so the migrations and the new images must ship in the same deploy.
+
+A merge to `main` only opens a staging bump PR in `homelab`; prod gets its own PR when you promote staging by hand (see [CI - Services](CI_CD_WORKFLOWS.md#5-ci---services-ci-servicesyml)). So each environment's deploy is: run its migrations, then merge its bump PR straight away, since Argo CD rolls out a merged bump within minutes.
+
+### Businesses operate places (epic #459)
+
+Run in this order, then roll out the new `cove-directory`, `cove-catalog` and `cove-user` images straight away. Roll out the new `cove-api` with them: it routes `/businesses/*`, which the new iOS build calls.
+
+| Order | Service | Migrations | What they do |
+|---|---|---|---|
+| 1 | `cove-directory` | `000005_businesses` | Renames `directory.producers` → `directory.businesses` and `places.run_by_producer_id` → `operated_by`, gives every place without an operator a business of its own, makes `operated_by` `NOT NULL`, drops `places.trust_score`, and adds the fallback business Other (`f1000001-c0ff-0000-0000-000000000000`, slug `other`) |
+| 2 | `cove-directory` | `000006_place_vendors` | Adds `directory.place_vendors` ("sells at") with the triggers that keep a place's operator off its vendor list |
+| 3 | `cove-directory` | `000007_seed_south_pearl_market` | Seeds Jarman and Co, Mango Tree Coffee, Bonfire Burritos and South Pearl Street Market with its two vendors |
+| 4 | `cove-catalog` | `000008_businesses` | Renames every `producer_id` → `business_id` and `producer_listed` → `business_listed`, moves place signals onto each place's operator, and drops `entity_signals.place_id` |
+| 5 | `cove-catalog` | `000009_seed_south_pearl_market` | Seeds the Colorado-grown signal on Jarman and Co and the three vendor items at the market |
+| 6 | `cove-user` | `000004_business_follows` | Renames `profile.follows.producer_id` → `business_id` |
+
+The old images query `directory.producers`, `producer_id` and `entity_signals.place_id`, which no longer exist once these run, so they fail until the new images are live. Existing follows and favorites carry over: every change is an `ALTER ... RENAME` or a backfill, and no existing migration was edited.
+
+`000005_businesses` stops with an error if a business other than the fallback already has the slug `other`. Rename that business and rerun.
+
+Rolling back reverses the order (cove-user, then cove-catalog, then cove-directory). The down migrations restore the old names, but moved place signals stay on their operators, businesses created for places without an operator stay, and `places.trust_score` comes back as 0.
+
+---
+
+## Setting up an empty database
+
+> **Known issue:** running each service all the way `up` in turn fails on an empty database. cove-directory `000005_businesses` renames `directory.producers`, but the older cove-catalog `000002_catalog` and cove-user `000001_profile_schema` still create foreign keys to `directory.producers`. Existing databases are unaffected, since they applied those migrations before the rename. This isn't fixed yet: [danicajiao/cove#494](https://github.com/danicajiao/cove/issues/494).
+
+Until it is, build an empty database by stepping each service to just before the rename, then finishing them in the usual order. This was tested on 2026-12-04 on an empty database on the staging cluster: it ends at directory 7, catalog 9 and user 4 with the full seed data. The database needs the `postgis` and `ltree` extensions first; the cluster bootstrap creates them, and creating them needs a superuser.
+
+```bash
+DIR="postgres://app:<password>@localhost:5432/cove?sslmode=disable&x-migrations-table=schema_migrations_cove_directory"
+CAT="postgres://app:<password>@localhost:5432/cove?sslmode=disable&x-migrations-table=schema_migrations_cove_catalog"
+USR="postgres://app:<password>@localhost:5432/cove?sslmode=disable&x-migrations-table=schema_migrations_cove_user"
+
+# Before the businesses rename
+migrate -path services/cove-directory/migrations -database "$DIR" goto 4
+migrate -path services/cove-catalog/migrations   -database "$CAT" goto 7
+migrate -path services/cove-user/migrations      -database "$USR" goto 3
+
+# The rename and everything after it
+migrate -path services/cove-directory/migrations -database "$DIR" up
+migrate -path services/cove-catalog/migrations   -database "$CAT" up
+migrate -path services/cove-user/migrations      -database "$USR" up
+```
+
+The same applies to the throwaway databases the `*_db_test.go` tests use.
 
 ---
 

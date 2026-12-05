@@ -20,7 +20,7 @@ type itemDetail struct {
 	Details     json.RawMessage  `json:"details,omitempty"`
 	CategoryID  string           `json:"category_id"`
 	Brand       *string          `json:"brand,omitempty"`
-	Producer    *producerSummary `json:"producer,omitempty"` // nil for brand-only and secondhand items
+	Business    *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
 	Signals     []Signal         `json:"signals"`
 	Places      []placeDetail    `json:"places"`
 	Media       []ItemMedia      `json:"media"`
@@ -34,7 +34,8 @@ type placeDetail struct {
 }
 
 // ItemHandler handles GET /items/{id}.
-// Returns full item detail: signals (item + producer + place), all
+// Returns full item detail: signals (item + maker + operators of the places
+// that have it), all
 // places, and signed imgproxy URLs for all five media variants.
 func (d *Deps) ItemHandler(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
@@ -43,30 +44,30 @@ func (d *Deps) ItemHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// ── Core item + producer ───────────────────────────────────────────────
+	// ── Core item + maker ──────────────────────────────────────────────────
 	const itemSQL = `
 SELECT
     p.id, p.name, p.description, p.price_cents,
     p.attributes, p.details, p.category_id::text, p.brand,
-    pr.id AS producer_id, pr.name AS producer_name, pr.trust_score
+    b.id AS business_id, b.name AS business_name, b.trust_score
 FROM catalog.items p
-LEFT JOIN directory.producers pr ON pr.id = p.producer_id
+LEFT JOIN directory.businesses b ON b.id = p.business_id
 WHERE p.id = $1 AND p.is_active`
 
 	var (
-		itemID, producerID  pgtype.UUID
+		itemID, businessID  pgtype.UUID
 		itemName            string
-		producerName, brand *string
+		businessName, brand *string
 		description         *string
 		priceCents          *int32
 		attributes, details []byte
 		categoryID          string
-		producerTrust       *float64
+		businessTrust       *float64
 	)
 	err := d.DB.QueryRow(r.Context(), itemSQL, id).Scan(
 		&itemID, &itemName, &description, &priceCents,
 		&attributes, &details, &categoryID, &brand,
-		&producerID, &producerName, &producerTrust,
+		&businessID, &businessName, &businessTrust,
 	)
 	if err != nil {
 		if isNotFound(err) {
@@ -78,37 +79,45 @@ WHERE p.id = $1 AND p.is_active`
 		return
 	}
 
-	// ── Signals: item + producer + places that carry this item ─────────────
+	// ── Signals: the item's, its maker's, and its places' operators' ───────
+	// A business that both makes the item and runs a place that has it is
+	// listed once (UNION dedups the business IDs). Operators count only for
+	// active listings at active places, and only while active. The fallback
+	// business Other contributes no signals.
 	const signalsSQL = `
-SELECT scope, code, name, description, weight, status, verified_at, cert_number
+WITH businesses AS (
+    SELECT i.business_id AS id
+    FROM   catalog.items i
+    WHERE  i.id = $1 AND i.business_id IS NOT NULL
+
+    UNION
+
+    SELECT pl.operated_by
+    FROM   catalog.availability a
+    JOIN   directory.places     pl ON pl.id = a.place_id
+    JOIN   directory.businesses op ON op.id = pl.operated_by
+    WHERE  a.item_id = $1 AND a.is_active AND pl.is_active AND op.is_active
+)
+SELECT code, name, description, weight, status, verified_at, cert_number
 FROM (
-    SELECT 'item'     AS scope, s.code, s.name, s.description, s.weight,
+    SELECT s.code, s.name, s.description, s.weight,
            es.status, es.verified_at, es.cert_number
-    FROM catalog.entity_signals es
-    JOIN catalog.signals s ON s.id = es.signal_id
-    WHERE es.item_id = $1 AND s.is_active
+    FROM   catalog.entity_signals es
+    JOIN   catalog.signals s ON s.id = es.signal_id
+    WHERE  es.item_id = $1 AND s.is_active
 
     UNION ALL
 
-    SELECT 'producer' AS scope, s.code, s.name, s.description, s.weight,
+    SELECT s.code, s.name, s.description, s.weight,
            es.status, es.verified_at, es.cert_number
-    FROM catalog.entity_signals es
-    JOIN catalog.signals s ON s.id = es.signal_id
-    JOIN catalog.items   i ON i.producer_id = es.producer_id
-    WHERE i.id = $1 AND s.is_active
-
-    UNION ALL
-
-    SELECT 'place'    AS scope, s.code, s.name, s.description, s.weight,
-           es.status, es.verified_at, es.cert_number
-    FROM catalog.entity_signals es
-    JOIN catalog.signals        s ON s.id = es.signal_id
-    JOIN catalog.availability   a ON a.place_id = es.place_id
-    WHERE a.item_id = $1 AND a.is_active AND s.is_active
+    FROM   businesses b
+    JOIN   catalog.entity_signals es ON es.business_id = b.id
+    JOIN   catalog.signals        s  ON s.id = es.signal_id
+    WHERE  b.id <> $2 AND s.is_active
 ) combined
 ORDER BY weight DESC, name`
 
-	sigRows, err := d.DB.Query(r.Context(), signalsSQL, id)
+	sigRows, err := d.DB.Query(r.Context(), signalsSQL, id, OtherBusinessID)
 	if err != nil {
 		log.Printf("ERROR signals query item=%s: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "signals query failed")
@@ -118,12 +127,12 @@ ORDER BY weight DESC, name`
 
 	var signals []Signal
 	for sigRows.Next() {
-		var scope, code, name string
+		var code, name string
 		var description, certNumber *string
 		var verifiedAt *time.Time
 		var weight float64
 		var status string
-		if err := sigRows.Scan(&scope, &code, &name, &description, &weight,
+		if err := sigRows.Scan(&code, &name, &description, &weight,
 			&status, &verifiedAt, &certNumber); err != nil {
 			log.Printf("ERROR signals scan item=%s: %v", id, err)
 			writeError(w, http.StatusInternalServerError, "signals scan failed")
@@ -220,12 +229,13 @@ ORDER  BY sort_order`
 		pc = &v
 	}
 
-	var producer *producerSummary
-	if producerID.Valid {
-		producer = &producerSummary{
-			ID:         formatUUID(producerID),
-			Name:       *producerName,
-			TrustScore: *producerTrust,
+	// Other (unknown maker) has no page, so the item shows no maker.
+	var business *businessSummary
+	if businessID.Valid && formatUUID(businessID) != OtherBusinessID {
+		business = &businessSummary{
+			ID:         formatUUID(businessID),
+			Name:       *businessName,
+			TrustScore: *businessTrust,
 		}
 	}
 
@@ -238,10 +248,10 @@ ORDER  BY sort_order`
 		Details:     details,
 		CategoryID:  categoryID,
 		Brand:       brand,
-		Producer:    producer,
-		Signals:     signals,
-		Places:      places,
-		Media:       media,
+		Business:    business,
+		Signals:     nonNil(signals),
+		Places:      nonNil(places),
+		Media:       nonNil(media),
 	}
 
 	writeJSON(w, http.StatusOK, detail)

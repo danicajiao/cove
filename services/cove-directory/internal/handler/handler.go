@@ -1,30 +1,28 @@
 // Package handler implements the HTTP handlers for cove-directory endpoints.
-// All handlers share a Deps struct that holds the database pool, imgproxy
+// All handlers share a Deps struct that holds the directory store, imgproxy
 // signer, and build metadata.
 package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/danicajiao/cove/packages/imgproxy"
 )
 
 // Deps holds the shared dependencies injected into every handler.
 type Deps struct {
-	DB        *pgxpool.Pool
+	Store     Store
 	Signer    *imgproxy.Signer
 	CommitSHA string
 }
 
-// Signal is a trust signal attached to a producer, place, or item.
+// Signal is a trust signal attached to a business or item.
 type Signal struct {
 	Code        string     `json:"code"`
 	Name        string     `json:"name"`
@@ -56,6 +54,32 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
+// parseID canonicalizes a UUID path parameter (lowercase, hyphenated). ok is
+// false when it isn't a UUID; handlers answer that with 404, since no row can
+// have that ID.
+func parseID(raw string) (id string, ok bool) {
+	var u pgtype.UUID
+	if err := u.Scan(raw); err != nil || !u.Valid {
+		return "", false
+	}
+	// Scan accepts 32 hex digits and doesn't check where the hyphens are;
+	// require the hyphenated form.
+	id = formatUUID(u)
+	if id != strings.ToLower(raw) {
+		return "", false
+	}
+	return id, true
+}
+
+// nonNil returns s, or an empty slice when s is nil, so required arrays
+// serialize as [] instead of null.
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
 // formatUUID converts a pgtype.UUID to its standard hyphenated hex string.
 func formatUUID(u pgtype.UUID) string {
 	if !u.Valid {
@@ -79,41 +103,4 @@ func (d *Deps) signListVariants(mediaKey string, width, height int) *ImageVarian
 		Sm:     urls["sm"],
 		Md:     urls["md"],
 	}
-}
-
-// isNotFound returns true when err is a pgx "no rows" sentinel.
-func isNotFound(err error) bool {
-	return errors.Is(err, pgx.ErrNoRows)
-}
-
-// querySignals runs a signals SELECT that takes a single $1 entity-ID argument
-// and returns the results as []Signal. The caller provides the full SQL and the
-// id value for $1.
-func querySignals(d *Deps, r *http.Request, sql, id string) ([]Signal, error) {
-	rows, err := d.DB.Query(r.Context(), sql, id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var signals []Signal
-	for rows.Next() {
-		var code, name, status string
-		var description, certNumber *string
-		var verifiedAt *time.Time
-		var weight float64
-		if err := rows.Scan(&code, &name, &description, &weight, &status, &verifiedAt, &certNumber); err != nil {
-			return nil, err
-		}
-		signals = append(signals, Signal{
-			Code:        code,
-			Name:        name,
-			Description: description,
-			Weight:      weight,
-			Status:      status,
-			VerifiedAt:  verifiedAt,
-			CertNumber:  certNumber,
-		})
-	}
-	return signals, rows.Err()
 }

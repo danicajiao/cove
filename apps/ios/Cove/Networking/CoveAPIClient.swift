@@ -152,16 +152,16 @@ final class CoveAPIClient: @unchecked Sendable {
         }
     }
 
-    // MARK: - Producers
+    // MARK: - Businesses
 
-    /// Fetches producer detail from `GET /producers/{id}`.
+    /// Fetches business detail from `GET /businesses/{id}`.
     ///
-    /// Returns producer profile fields, trust signals, and the list of places
-    /// run by this producer.
+    /// Returns business profile fields, trust signals, and the list of places
+    /// this business operates.
     ///
-    /// - Parameter id: Producer UUID string.
-    func producer(id: String) async throws -> Components.Schemas.ProducerDetail {
-        let response = try await client.getProducer(path: .init(id: id))
+    /// - Parameter id: Business UUID string.
+    func business(id: String) async throws -> Components.Schemas.BusinessDetail {
+        let response = try await client.getBusiness(path: .init(id: id))
         switch response {
         case let .ok(okResult):
             return try okResult.body.json

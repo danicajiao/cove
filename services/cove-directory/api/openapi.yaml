@@ -4,9 +4,14 @@ info:
   title: cove-directory
   version: "0.1.0"
   description: |
-    Producers and places for the Cove platform.
-    Handles producer detail (the places it runs) and place detail (the items
-    sold there). Reads trust signals, items and images from the catalog schema.
+    Businesses and places for the Cove platform.
+    Handles business detail (the places it operates) and place detail (its
+    operator and the items sold there). Reads trust signals, items and images
+    from the catalog schema.
+
+    Every place is operated by exactly one business, and a place's signals
+    and trust are its operator's. Other businesses can sell at a place as
+    vendors, such as farmers market vendors.
 
     Authentication: this service does NOT validate Firebase tokens directly.
     It trusts the X-Cove-Uid header injected by the upstream cove-api gateway.
@@ -39,13 +44,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
 
-  /producers/{id}:
+  /businesses/{id}:
     get:
-      operationId: getProducer
-      summary: Get producer detail
+      operationId: getBusiness
+      summary: Get business detail
       description: |
-        Returns producer detail including: profile fields, trust signals,
-        and the list of places run by this producer.
+        Returns business detail including: profile fields, trust signals,
+        the list of places this business operates, and the places where it
+        is a vendor (`sells_at`).
+
+        The fallback business "Other" (slug `other`), used for items whose
+        maker is unknown, has no page: this returns 404 for it.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -55,17 +64,17 @@ paths:
         - name: id
           in: path
           required: true
-          description: Producer UUID.
+          description: Business UUID.
           schema:
             type: string
             format: uuid
       responses:
         "200":
-          description: Producer detail
+          description: Business detail
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ProducerDetail"
+                $ref: "#/components/schemas/BusinessDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -73,7 +82,48 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Producer not found or inactive
+          description: Business not found or inactive, the fallback business "Other", or an ID that isn't a UUID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /producers/{id}:
+    get:
+      operationId: getProducer
+      deprecated: true
+      summary: Get business detail (deprecated alias)
+      description: |
+        Deprecated alias of `GET /businesses/{id}`, kept until an iOS build
+        that calls `/businesses/{id}` has shipped. Same response.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          description: Business UUID.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Business detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessDetail"
+        "401":
+          description: Missing or empty X-Cove-Uid header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Business not found or inactive, the fallback business "Other", or an ID that isn't a UUID
           content:
             application/json:
               schema:
@@ -84,8 +134,9 @@ paths:
       operationId: getPlace
       summary: Get place detail
       description: |
-        Returns place detail including: location, trust signals,
-        and the list of items sold at this place.
+        Returns place detail including: location, the business that operates
+        it, that business's trust signals, the list of items sold at this
+        place, and the businesses that sell here (`vendors`).
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -113,7 +164,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Place not found or inactive
+          description: Place not found or inactive, or an ID that isn't a UUID
           content:
             application/json:
               schema:
@@ -171,7 +222,7 @@ components:
           description: 800×800 crop — detail hero (1×) / list views (3× Pro).
 
     Signal:
-      description: A trust signal attached to a producer, place, or item.
+      description: A trust signal attached to a business or item.
       required: [code, name, weight, status]
       properties:
         code:
@@ -196,9 +247,10 @@ components:
         cert_number:
           type: string
 
-    # ── Producer detail ─────────────────────────────────────────────────────────
+    # ── Business detail ─────────────────────────────────────────────────────────
 
-    ProducerPlace:
+    BusinessPlace:
+      description: A place the business operates.
       required: [id, name, type]
       properties:
         id:
@@ -211,8 +263,34 @@ components:
         slug:
           type: string
 
-    ProducerDetail:
-      required: [id, name, tier, trust_score, signals, places]
+    SellsAtPlace:
+      description: |
+        A place where the business is a vendor without operating it, such as a
+        farmers market ("Also available at").
+      required: [id, name, type]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: South Pearl Street Market
+        type:
+          type: string
+          example: market
+        slug:
+          type: string
+        schedule:
+          type: string
+          description: When the business sells there, as free text.
+          example: Sundays, May–Nov
+        note:
+          type: string
+          description: A note about the vendor there, such as a booth number.
+          example: Booth 12
+
+    BusinessDetail:
+      required: [id, name, tier, trust_score, signals, places, sells_at]
       properties:
         id:
           type: string
@@ -220,6 +298,9 @@ components:
         name:
           type: string
           example: Onyx Coffee Lab
+        slug:
+          type: string
+          example: onyx-coffee-lab
         description:
           type: string
         tier:
@@ -241,8 +322,17 @@ components:
             $ref: "#/components/schemas/Signal"
         places:
           type: array
+          description: The places this business operates.
           items:
-            $ref: "#/components/schemas/ProducerPlace"
+            $ref: "#/components/schemas/BusinessPlace"
+        sells_at:
+          type: array
+          description: |
+            The active places where this business is a vendor, by name. Only
+            places with a "sells at" link; places that carry its items without
+            one aren't listed.
+          items:
+            $ref: "#/components/schemas/SellsAtPlace"
 
     # ── Place detail ────────────────────────────────────────────────────
 
@@ -262,8 +352,60 @@ components:
         image:
           $ref: "#/components/schemas/ImageVariants"
 
+    PlaceOperator:
+      description: The business that operates a place.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Onyx Coffee Lab
+
+    PlaceVendor:
+      description: |
+        A business that sells at a place without operating it, such as a
+        farmers market vendor.
+      required: [id, name, tier, signals]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Mango Tree Coffee
+        slug:
+          type: string
+          example: mango-tree-coffee
+        tier:
+          type: string
+          enum: [verified_business, individual_lister]
+        city:
+          type: string
+          example: Englewood
+        state:
+          type: string
+          example: CO
+        logo:
+          description: The business's logo. Absent when it has none.
+          $ref: "#/components/schemas/ImageVariants"
+        schedule:
+          type: string
+          description: When the vendor sells here, from its "sells at" link.
+          example: Sundays, May–Nov
+        note:
+          type: string
+          description: A note from its "sells at" link, such as a booth number.
+          example: Booth 12
+        signals:
+          type: array
+          description: The vendor's own signals.
+          items:
+            $ref: "#/components/schemas/Signal"
+
     PlaceDetail:
-      required: [id, name, type, trust_score, signals, items]
+      required: [id, name, type, trust_score, signals, items, vendors]
       properties:
         id:
           type: string
@@ -277,6 +419,9 @@ components:
           enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
         trust_score:
           type: number
+          description: |
+            The operator's trust score. A place has no trust of its own.
+            0 when `operated_by` is null.
         city:
           type: string
         state:
@@ -286,17 +431,30 @@ components:
         website_url:
           type: string
           format: uri
-        producer_id:
-          type: string
-          format: uuid
-          description: The producer that runs this place, if any.
-        producer_name:
-          type: string
+        operated_by:
+          description: |
+            The business that operates this place. Null when the operator has
+            no page (it is inactive, or it is the fallback business "Other").
+            Always sent. It is left out of `required` and written as a plain
+            `$ref` because swift-openapi-generator drops a `oneOf` with a
+            `null` branch; an optional property decodes `null` as absent.
+          $ref: "#/components/schemas/PlaceOperator"
         signals:
           type: array
+          description: The operator's signals. Empty when `operated_by` is null.
           items:
             $ref: "#/components/schemas/Signal"
         items:
           type: array
           items:
             $ref: "#/components/schemas/PlaceItem"
+        vendors:
+          type: array
+          description: |
+            Businesses that sell here. Vendors with a "sells at" link come
+            first, including those with no items listed yet; then businesses
+            whose items are available here without one. Each group is ordered
+            by name. Never includes the operator, the fallback business
+            "Other" or an inactive business.
+          items:
+            $ref: "#/components/schemas/PlaceVendor"

@@ -1,6 +1,6 @@
 # CI/CD Workflows Documentation
 
-This document describes the CI/CD workflows configured for the Cove project — iOS app deployment to TestFlight and App Store, backend service builds and image pushes to Google Artifact Registry (GAR), OpenAPI spec linting, and an on-demand Claude Code assistant.
+This document describes the CI/CD workflows configured for the Cove project — iOS app deployment to TestFlight and App Store, backend service builds and image pushes to Google Artifact Registry (GAR), OpenAPI spec linting, and the architecture map published to GitHub Pages, and an on-demand Claude Code assistant.
 
 ## Architecture
 
@@ -16,16 +16,22 @@ flowchart TD
     PR --> IOS_PR["CI · iOS<br/>lint-and-validate"]
     PR --> SVCS_PR["CI · Services<br/>build only"]
     PR --> OPENAPI["CI · OpenAPI lint"]
+    PR --> MAP_PR["Architecture map<br/>build + download"]
 
     PUSH --> IOS_MAIN["CI · iOS<br/>build-and-test"]
     PUSH --> SVCS_MAIN["CI · Services<br/>build + push to GAR"]
+    PUSH --> MAP_MAIN["Architecture map<br/>build + publish"]
 
     MANUAL --> CD_TF["CD · TestFlight"]
     MANUAL --> CD_AS["CD · App Store"]
 
     IOS_PR & SVCS_PR & OPENAPI --> STATUS(["PR status checks"])
 
-    SVCS_MAIN --> HOMELAB(["GAR image push<br/>+ homelab PR"])
+    SVCS_MAIN --> HOMELAB(["GAR image push<br/>+ staging homelab PR"])
+    MANUAL --> PROMOTE["CI · Services<br/>promote_to_prod"]
+    PROMOTE --> HOMELAB_PROD(["prod homelab PR"])
+
+    MAP_MAIN --> PAGES(["GitHub Pages"])
 
     CD_TF --> TF(["TestFlight"])
     CD_AS --> AS(["App Store Connect"])
@@ -42,6 +48,7 @@ The Cove project uses GitHub Actions for continuous integration and deployment:
 - **Automated backend service builds** on path-filtered PRs and main pushes
 - **Auto-incrementing build numbers** for each iOS deployment
 - **Manual marketing version bumps** only when releasing to App Store
+- **Architecture map** rebuilt on path-filtered PRs and published to GitHub Pages from main
 
 ## Workflows
 
@@ -151,7 +158,7 @@ To release to App Store, manually trigger the workflow from GitHub Actions UI.
 **Triggers:**
 - Pull requests touching `services/cove-api/**`, `services/cove-media/**`, `services/cove-catalog/**`, `services/cove-directory/**`, `services/cove-user/**`, or `packages/imgproxy/**`
 - Pushes to `main` touching those paths
-- Manual `workflow_dispatch` (useful for bootstrapping GAR before an integration branch merges)
+- Manual `workflow_dispatch`: builds and bumps staging from any branch (useful for bootstrapping GAR before an integration branch merges), or, with `promote_to_prod` checked, promotes staging to prod
 
 **Concurrency:** Cancels in-progress runs for the same workflow + ref on new pushes.
 
@@ -166,13 +173,15 @@ To release to App Store, manually trigger the workflow from GitHub Actions UI.
 
 **`packages/imgproxy` job:** Runs `go test ./...` and `go vet ./...` on the shared imgproxy signing library. No Docker build or GAR push — `packages/imgproxy` is a Go module included in the build context of `cove-media`, `cove-catalog` and `cove-directory`, not a deployed service.
 
-After all six jobs succeed on main or `workflow_dispatch`, a seventh job (`bump-overlay-tags`) opens a PR against `danicajiao/homelab` that bumps the Kustomize overlay image tags to the new SHA. On main it updates both staging and prod overlays; on other branches (e.g. integration branch `workflow_dispatch`) it updates staging only.
+After all six jobs succeed on main or `workflow_dispatch`, a seventh job (`bump-overlay-tags`) opens a PR against `danicajiao/homelab` that bumps the **staging** overlay image tags to the new SHA. It never touches prod, from main or any other branch. Argo CD syncs both environments automatically, so merging a bump deploys it within minutes.
+
+**Promoting to prod:** run the workflow by hand from `main` (Actions → CI - Services (Go) → Run workflow) with **`promote_to_prod`** checked. That run builds nothing: the `promote-prod` job reads the tag each service runs on staging and opens a homelab PR that sets the prod overlay to the same tags, so prod only ever gets images that ran on staging. If a release needs migrations, apply them to prod before merging that PR (see [Deploys that pair migrations with images](DATABASE_MIGRATIONS.md#deploys-that-pair-migrations-with-images)). It does nothing when prod already matches staging, and fails if run from a branch other than `main`.
 
 The job's `SERVICES` list names the five deployed services. Before bumping, it checks that every overlay has an `images:` entry for each of them and fails if one is missing. The tag rewrite only touches existing entries, so without this check a new service would quietly deploy its base tag. When you add a service, add it to `SERVICES` and to both homelab overlays in the same change.
 
 **Required variables (not secrets):** `WIF_PROVIDER`, `WIF_SERVICE_ACCOUNT` — see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md) for the one-time GCP setup.
 
-**Required secrets:** `HOMELAB_PAT` — GitHub PAT with write access to `danicajiao/homelab` (used by `bump-overlay-tags` to push and open the homelab PR).
+**Required secrets:** `HOMELAB_PAT` — GitHub PAT with write access to `danicajiao/homelab` (used by `bump-overlay-tags` and `promote-prod` to push and open the homelab PRs).
 
 ---
 
@@ -209,6 +218,20 @@ This is a developer-assistance workflow — it is not part of the build, test, o
 
 ---
 
+### 8. Architecture map (`architecture-map.yml`)
+
+**Trigger:** Pull requests and pushes to `main` touching `services/*/migrations/**`, `services/*/api/openapi.yaml`, `services/*/cmd/**`, `services/*/internal/**`, `apps/ios/Cove/Networking/CoveAPIClient.swift`, `docs/architecture-map/**` or the workflow itself; also manual dispatch.
+
+**Purpose:** Rebuild the [architecture map](https://danicajiao.github.io/cove/), the interactive map of gateway routes, service endpoints and the tables they read and write. See [`docs/architecture-map/`](architecture-map/README.md).
+
+**Jobs:**
+1. `build`: starts a `postgis/postgis` service container, applies every service's migrations to a throwaway database (seed data only) and runs `docs/architecture-map/generate.sh _site/index.html`. On pull requests the map is attached to the run as the `architecture-map` download.
+2. `deploy` (`main` and manual runs only): publishes `_site` to GitHub Pages through the `github-pages` environment.
+
+Not part of CI Gate, so a map that fails to build never blocks a merge. Needs GitHub Pages set to build from GitHub Actions in the repo settings.
+
+---
+
 ## Required Secrets
 
 **Total: 10 secrets (9 required, 1 unused)**
@@ -228,7 +251,7 @@ The following secrets must be configured in your GitHub repository settings:
 
 ### GitHub
 - `GH_PAT`: GitHub Personal Access Token with repo permissions (used by iOS CD workflows for pushing version bump commits)
-- `HOMELAB_PAT`: GitHub Personal Access Token with write access to `danicajiao/homelab` (used by `ci-services.yml` `bump-overlay-tags` job to push branches and open PRs in the homelab repo)
+- `HOMELAB_PAT`: GitHub Personal Access Token with write access to `danicajiao/homelab` (used by the `ci-services.yml` `bump-overlay-tags` and `promote-prod` jobs to push branches and open PRs in the homelab repo)
 
 ### Claude Code
 - `CLAUDE_CODE_OAUTH_TOKEN`: OAuth token for the `@claude` GitHub action (`claude.yml`)
