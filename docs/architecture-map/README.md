@@ -37,7 +37,7 @@ Table access is found by text, not by running the code: SQL built from fragments
 ## Files
 
 - `generate.sh`: runs the two steps below. Takes an optional output path; CI passes `_site/index.html`.
-- `build_db.sh`: builds the throwaway database and dumps it with `schema.sql`. The migration order is stepped until [#494](https://github.com/danicajiao/cove/issues/494) is fixed; keep it in step with [Database Migrations](../DATABASE_MIGRATIONS.md).
+- `build_db.sh`: builds the throwaway database and dumps it with `schema.sql`. It migrates in the order in [`scripts/migration-order`](../../scripts/migration-order), the same file `scripts/migrate-fresh.sh` uses (see [Database Migrations](../DATABASE_MIGRATIONS.md#setting-up-an-empty-database)).
 - `generate.rb`: reads the code and the dump, writes the HTML from `template.html`.
 - `template.html`: the page. Edit layout and descriptions here.
 

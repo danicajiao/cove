@@ -41,7 +41,7 @@ All services share the same `cove` database, so a separate table per service is 
 - `profile` has foreign keys into `catalog` and `directory` (favorites, follows, interests, activity).
 - `directory` has no foreign keys into other schemas. `directory.place_categories.category_id` is a plain ID, checked against `catalog.categories` by a trigger when a tag is written.
 
-One exception to the order: an empty database can't be built by running each service all the way up in turn. See [Setting up an empty database](#setting-up-an-empty-database).
+An empty database needs a few cross-service steps on top of this order. `scripts/migrate-fresh.sh` runs them; see [Setting up an empty database](#setting-up-an-empty-database).
 
 ---
 
@@ -182,27 +182,33 @@ Rolling back reverses the order (cove-user, then cove-catalog, then cove-directo
 
 ## Setting up an empty database
 
-> **Known issue:** running each service all the way `up` in turn fails on an empty database. cove-directory `000005_businesses` renames `directory.producers`, but the older cove-catalog `000002_catalog` and cove-user `000001_profile_schema` still create foreign keys to `directory.producers`. Existing databases are unaffected, since they applied those migrations before the rename. This isn't fixed yet: [danicajiao/cove#494](https://github.com/danicajiao/cove/issues/494).
-
-Until it is, build an empty database by stepping each service to just before the rename, then finishing them in the usual order. This was tested on 2026-12-04 on an empty database on the staging cluster: it ends at directory 7, catalog 9 and user 4 with the full seed data. The database needs the `postgis` and `ltree` extensions first; the cluster bootstrap creates them, and creating them needs a superuser.
+Run every service's migrations on a new database with one command, from the repo root:
 
 ```bash
-DIR="postgres://app:<password>@localhost:5432/cove?sslmode=disable&x-migrations-table=schema_migrations_cove_directory"
-CAT="postgres://app:<password>@localhost:5432/cove?sslmode=disable&x-migrations-table=schema_migrations_cove_catalog"
-USR="postgres://app:<password>@localhost:5432/cove?sslmode=disable&x-migrations-table=schema_migrations_cove_user"
-
-# Before the businesses rename
-migrate -path services/cove-directory/migrations -database "$DIR" goto 4
-migrate -path services/cove-catalog/migrations   -database "$CAT" goto 7
-migrate -path services/cove-user/migrations      -database "$USR" goto 3
-
-# The rename and everything after it
-migrate -path services/cove-directory/migrations -database "$DIR" up
-migrate -path services/cove-catalog/migrations   -database "$CAT" up
-migrate -path services/cove-user/migrations      -database "$USR" up
+scripts/migrate-fresh.sh "postgres://app:<password>@localhost:5432/cove?sslmode=disable"
 ```
 
-The same applies to the throwaway databases the `*_db_test.go` tests use.
+Use it for a new environment, a local setup, or the throwaway databases the `*_db_test.go` tests use. It adds each service's `x-migrations-table` to the URL itself.
+
+**Before running it,** the database needs the `postgis` and `ltree` extensions and the `cove_catalog`, `cove_directory` and `cove_user` roles. Creating them needs a superuser; on the cluster, the CNPG bootstrap does it (see [Role management](#role-management)).
+
+**Why a script:** running each service all the way `up` in turn fails on an empty database. cove-directory `000005_businesses` renames `directory.producers` to `directory.businesses`, but the older cove-catalog `000002_catalog` and cove-user `000001_profile_schema` create foreign keys to `directory.producers`. Existing databases are unaffected: they ran those migrations before the rename, which carried the foreign keys along.
+
+The script runs the steps in [`scripts/migration-order`](../scripts/migration-order) top to bottom. Each line migrates one service to a version, or all the way `up`:
+
+```
+cove-directory 4
+cove-catalog 7
+cove-user 3
+
+cove-directory up
+cove-catalog up
+cove-user up
+```
+
+**It never migrates down.** A step a service is already past is skipped, so on an existing database the script does the same as running each service's `up` in order.
+
+**Adding a migration that depends on another service's newer migration:** add a step to `scripts/migration-order` so an empty database still builds in one pass, and note why in its comments. The [architecture map](architecture-map/README.md) builder reads the same file and builds an empty database on every pull request that touches migrations or this file, so a wrong order shows up as a failed Architecture map run. That job isn't part of CI Gate, so check it before merging.
 
 ---
 
