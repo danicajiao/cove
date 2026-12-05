@@ -3,9 +3,10 @@
 --
 -- Each photo is an Unsplash+ image, recorded in media/city-images.csv. The
 -- Garage objects are uploaded by hand before this runs, like the category
--- images: 1560px wide at the photo's own ratio, metadata stripped. imgproxy
--- sizes them for the app (lg fits within 1600×1600 without cropping), and the
--- app crops them to its header.
+-- images (docs/MEDIA_ARCHITECTURE.md, "Seed images uploaded by hand"): 1560px
+-- wide at the photo's own ratio, metadata stripped. imgproxy sizes them for
+-- the app (lg fits within 1600×1600 without cropping), and the app crops them
+-- to its header.
 --
 -- Centers are city halls. A radius covers the metro's inner suburbs; where
 -- two radii overlap, the nearest center wins.
