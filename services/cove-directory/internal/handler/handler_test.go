@@ -30,7 +30,11 @@ type fakeStore struct {
 	items      map[string][]PlaceItemRow  // by place ID
 	vendors    map[string][]VendorRow     // by place ID
 	sellsAt    map[string][]SellsAtPlace  // by business ID
+	cities     []CityRow                  // NearestCity returns the first
 	err        error                      // returned by every call when set
+
+	// cityLat and cityLon record the last NearestCity call.
+	cityLat, cityLon float64
 
 	// signalIDs records the IDs of the last SignalsByBusiness call.
 	signalIDs []string
@@ -49,6 +53,17 @@ func (f *fakeStore) SignalsByBusiness(_ context.Context, ids []string) (map[stri
 		}
 	}
 	return out, f.err
+}
+
+func (f *fakeStore) NearestCity(_ context.Context, lat, lon float64) (CityRow, error) {
+	f.cityLat, f.cityLon = lat, lon
+	if f.err != nil {
+		return CityRow{}, f.err
+	}
+	if len(f.cities) == 0 {
+		return CityRow{}, ErrNotFound
+	}
+	return f.cities[0], nil
 }
 
 func (f *fakeStore) BusinessSellsAt(_ context.Context, id string) ([]SellsAtPlace, error) {
@@ -192,6 +207,7 @@ func serve(t *testing.T, store Store, path string) *httptest.ResponseRecorder {
 	r.Get("/businesses/{id}", d.BusinessHandler)
 	r.Get("/producers/{id}", d.BusinessHandler)
 	r.Get("/places/{id}", d.PlaceHandler)
+	r.Get("/cities/nearest", d.NearestCityHandler)
 
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))

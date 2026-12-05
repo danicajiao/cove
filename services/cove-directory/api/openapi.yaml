@@ -170,6 +170,64 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /cities/nearest:
+    get:
+      operationId: getNearestCity
+      summary: Get the city covering a location
+      description: |
+        Returns the closest active city whose coverage radius contains the
+        given point, for the Home header's city photo. Returns 404 when no
+        city covers the point; the client shows a placeholder then. image is
+        null when the city has no photo yet, also shown as a placeholder.
+
+        The header badge text ("{CITY, ST •}") comes from reverse geocoding
+        on the device, not from this endpoint, so it is right everywhere.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: lat
+          in: query
+          required: true
+          description: Latitude in decimal degrees (-90 to 90).
+          schema:
+            type: number
+            format: double
+        - name: lon
+          in: query
+          required: true
+          description: Longitude in decimal degrees (-180 to 180).
+          schema:
+            type: number
+            format: double
+      responses:
+        "200":
+          description: The nearest city
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NearestCity"
+        "400":
+          description: lat or lon missing, not a number, or out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or empty X-Cove-Uid header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No active city covers the point
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthResponse:
@@ -196,7 +254,8 @@ components:
 
     ImageVariants:
       description: |
-        Signed imgproxy URLs for the three list-view variants (thumb, sm, md).
+        Signed imgproxy URLs for the three list-view variants (thumb, sm, md),
+        plus lg on header images such as a city photo.
         width and height are the source image dimensions in pixels.
       required: [width, height, thumb, sm, md]
       properties:
@@ -220,6 +279,34 @@ components:
           type: string
           format: uri
           description: 800×800 crop — detail hero (1×) / list views (3× Pro).
+        lg:
+          type: string
+          format: uri
+          description: 1600×1600 crop. Set only on header images (city photos).
+
+    NearestCity:
+      required: [id, name, state, distance_m]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Denver
+        state:
+          type: string
+          description: Two-letter state code.
+          example: CO
+        distance_m:
+          type: number
+          description: Distance in metres from the requested point to the city's centre.
+          example: 6420.5
+        image:
+          description: |
+            The city photo. The server always sends it; null means the city
+            has no photo yet. A plain `$ref` because swift-openapi-generator
+            drops a `oneOf` with a `null` branch.
+          $ref: "#/components/schemas/ImageVariants"
 
     Signal:
       description: A trust signal attached to a business or item.

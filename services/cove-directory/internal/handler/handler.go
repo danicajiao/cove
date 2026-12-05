@@ -40,6 +40,8 @@ type ImageVariants struct {
 	Thumb  string `json:"thumb"`
 	Sm     string `json:"sm"`
 	Md     string `json:"md"`
+	// Lg is set only on full-width images, such as a city's header photo.
+	Lg string `json:"lg,omitempty"`
 }
 
 // writeJSON writes a JSON-encoded body with the given HTTP status code.
@@ -87,6 +89,17 @@ func formatUUID(u pgtype.UUID) string {
 	}
 	b := u.Bytes
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// signHeaderVariants signs thumb through lg for a full-width image. Returns
+// nil when key is empty.
+func (d *Deps) signHeaderVariants(key string, width, height int) *ImageVariants {
+	v := d.signListVariants(key, width, height)
+	if v == nil {
+		return nil
+	}
+	v.Lg = d.Signer.SignVariants(key, "lg")["lg"]
+	return v
 }
 
 // signListVariants signs thumb, sm, and md for a media_key.

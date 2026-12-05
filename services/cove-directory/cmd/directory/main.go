@@ -80,6 +80,7 @@ func main() {
 		// /businesses/{id} has shipped.
 		r.Get("/producers/{id}", deps.BusinessHandler)
 		r.Get("/places/{id}", deps.PlaceHandler)
+		r.Get("/cities/nearest", deps.NearestCityHandler)
 	})
 
 	port := envOr("PORT", "8080")
