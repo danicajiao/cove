@@ -14,15 +14,15 @@ type nearestCity struct {
 	Name      string  `json:"name"`
 	State     string  `json:"state"`
 	DistanceM float64 `json:"distance_m"`
-	// Image is null until the city has a header photo; the app shows a
-	// gradient then.
+	// Image is null until the city has a header photo; the app shows its
+	// bundled fallback photo then.
 	Image *ImageVariants `json:"image"`
 }
 
 // NearestCityHandler handles GET /cities/nearest?lat=&lon=: the closest
 // active city whose radius covers the point, for the Home header photo. 404
-// when no city covers it; the app then shows a gradient. The badge text
-// comes from reverse geocoding on the device, not from here.
+// when no city covers it; the app then shows its bundled fallback photo. The
+// badge text comes from reverse geocoding on the device, not from here.
 func (d *Deps) NearestCityHandler(w http.ResponseWriter, r *http.Request) {
 	lat, okLat := parseCoord(r.URL.Query().Get("lat"), 90)
 	lon, okLon := parseCoord(r.URL.Query().Get("lon"), 180)

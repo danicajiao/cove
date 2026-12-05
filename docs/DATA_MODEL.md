@@ -1,6 +1,6 @@
 # Data Model
 
-> **Status:** Canonical data-model + services document (December 2026). This revision describes businesses operating places from epic #459: every place has one operating business, "producer" is renamed "business" throughout, signals attach to businesses and items only, and markets list their vendors. It builds on the place model from epic #393, including the split of `cove-item` into `cove-catalog` and `cove-directory` (#413); the gateway, CI and homelab changes land in #398, #415 and #416. Phase 3 is complete — `cove-catalog` and `cove-user` are deployed to `cove-staging` (prod promotion follows the integration-branch merge to `main`) and the iOS app calls them via the cove-api gateway. Firebase Firestore and Storage have been retired. For cluster and phase plan see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md); for Postgres mechanics see [Postgres Primer](POSTGRES_PRIMER.md); for the image pipeline see [Media Architecture](MEDIA_ARCHITECTURE.md); for item kinds, secondhand items and visit lists see [Item Availability](ITEM_AVAILABILITY.md).
+> **Status:** Canonical data-model + services document (December 2026). This revision describes businesses operating places from epic #459: every place has one operating business, "producer" is renamed "business" throughout, signals attach to businesses and items only, and markets list their vendors. The Home screen epic (#499) added sale prices, short signal labels, card labels on businesses and places, cities, and the Figma seed data. It builds on the place model from epic #393, including the split of `cove-item` into `cove-catalog` and `cove-directory` (#413); the gateway, CI and homelab changes land in #398, #415 and #416. Phase 3 is complete — `cove-catalog` and `cove-user` are deployed to `cove-staging` (prod promotion follows the integration-branch merge to `main`) and the iOS app calls them via the cove-api gateway. Firebase Firestore and Storage have been retired. For cluster and phase plan see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md); for Postgres mechanics see [Postgres Primer](POSTGRES_PRIMER.md); for the image pipeline see [Media Architecture](MEDIA_ARCHITECTURE.md); for item kinds, secondhand items and visit lists see [Item Availability](ITEM_AVAILABILITY.md).
 
 ## Contents
 
@@ -16,6 +16,7 @@
 - [Geospatial: the local availability gate](#geospatial-the-local-availability-gate)
 - [Categories and facets](#categories-and-facets)
 - [Database schema](#database-schema)
+  - [Seed data](#seed-data)
 - [The discovery query](#the-discovery-query)
 - [Request flow](#request-flow)
 - [iOS networking layer](#ios-networking-layer)
@@ -98,8 +99,8 @@ The rule is not "local only." It is **require a local point of availability, the
 |---|---|---|---|
 | business **operates** place | Exactly one operator per place; a business runs any number of places | `directory.places.operated_by` (`NOT NULL`) | Mango Tree Coffee operates its Englewood and Littleton cafés |
 | business **sells at** place | Many-to-many, with an optional schedule and booth note | `directory.place_vendors` | Mango Tree Coffee sells at South Pearl Street Market on Sundays |
-| business **makes** item | One maker per item | `catalog.items.business_id` | Mango Tree Coffee makes its Mafafas beans |
-| item **is available at** place | Many-to-many | `catalog.availability` | Mafafas beans are available at South Pearl Street Market |
+| business **makes** item | One maker per item | `catalog.items.business_id` | Mango Tree Coffee makes its Mafafas, Mexico beans |
+| item **is available at** place | Many-to-many | `catalog.availability` | Mafafas, Mexico is available at South Pearl Street Market |
 
 - **Operating and selling are different.** The operator owns the place's page and its signals. A vendor or supplier sells at the place without running it. A café that stocks Onyx beans and a market vendor are both "sells at"; only the market company or the café owner "operates". A trigger on each side stops a place's operator from also being listed as its vendor.
 - **Signals live on businesses and items, never on places.** A place shows its operator's signals, no more and no fewer: every Mango Tree location shows Mango Tree's signals, and adding one to the business adds it to all of its places. An item shows its own signals, its maker's, and those of the operators of the active places that have it, with each business listed once.
@@ -116,12 +117,12 @@ Business: Jarman and Co                   ← operates the market, makes no item
 Place: South Pearl Street Market (type: market, Sundays May–Nov)
   ├─ operated by Jarman and Co
   ├─ vendor: Mango Tree Coffee            ← sells at
-  │    └─ items here: Mafafas beans, Cold Brew    (a subset of its catalog)
+  │    └─ items here: Mafafas, Mexico, Cold Brew  (a subset of its catalog)
   └─ vendor: Bonfire Burritos             ← sells at
        └─ items here: Chupacabra Burrito
 ```
 
-Mango Tree Coffee and Bonfire Burritos also run cafés and restaurants of their own; those places aren't seeded yet.
+Mango Tree Coffee and Bonfire Burritos also run cafés and restaurants of their own: Mango Tree's in Englewood and Littleton and Bonfire's in Wheat Ridge and Golden, seeded with the rest of the Figma data (see [Seed data](#seed-data)). `000011_seed_figma_catalog` renamed the beans from "Mafafas beans" to "Mafafas, Mexico".
 
 - **The market lists its vendors from the "sells at" link,** so a vendor appears as soon as it joins, before any of its items are listed. Makers whose items are available at the place but who have no "sells at" link are listed after them. The operator, the fallback business Other and inactive businesses are never listed as vendors. Each vendor carries its `tier` (businesses have no type column), its logo, its signals, and the schedule and note from its "sells at" row.
 - **A vendor picks what it brings.** A market booth carries a reduced selection, so joining a market selects nothing. The vendor ticks the items it brings, and each one gets an `availability` row at the market. Seasonal items can carry a date range, or are unticked when the season ends, and the Availability Line's Stale state ("Seen here · 5w ago") covers items that stop being confirmed. Today the rows are written by seed migrations; vendor self-service comes with [Listings and ownership](#listings-and-ownership).
@@ -288,7 +289,7 @@ Platform-level admin (Cove internal staff who can manage any listing) is handled
 |---|---|---|
 | `cove-api` | `services/cove-api/` | Single ingress (BFF gateway). Validates Firebase ID tokens, routes to backend services, forwards UID via `X-Cove-Uid` and guest status via `X-Cove-Guest`. |
 | `cove-catalog` | `services/cove-catalog/` | Categories, items, availability, trust signals, media metadata, and the discovery endpoint (`GET /discovery`). Owns the `catalog` schema; reads `directory` for discovery. |
-| `cove-directory` | `services/cove-directory/` | Businesses, places, market vendors and place categories: `GET /businesses/{id}` (with the places it runs and the places it sells at; `GET /producers/{id}` is a deprecated alias) and `GET /places/{id}` (with its operator, the operator's signals, its items and its vendors). Next: places by category and places for you. Owns the `directory` schema; reads `catalog` for signals, items sold at a place, and category matching. Self-serve onboarding and listing management land here later. |
+| `cove-directory` | `services/cove-directory/` | Businesses, places, market vendors and place categories: `GET /businesses/{id}` (with the places it runs and the places it sells at; `GET /producers/{id}` is a deprecated alias) and `GET /places/{id}` (with its operator, the operator's signals, its items and its vendors). For Home: `GET /places` (active places nearest a point), `GET /businesses` (active businesses with at least one active signal, nearest first when given a point) and `GET /cities/nearest` (the city covering a point, for the header photo). Next: places by category and places for you. Owns the `directory` schema; reads `catalog` for signals, items sold at a place, and category matching. Self-serve onboarding and listing management land here later. |
 | `cove-user` | `services/cove-user/` | User profiles (including guest profiles and their daily cleanup), interest management, `GET /recommendations/categories` (level 1 home shelf ranking), `POST /users/me/activity` (attention activity). Visit lists are planned here. |
 | `cove-media` | `services/cove-media/` | Authenticated image uploads to Garage and signed-URL fetch via imgproxy. Stateless. |
 **Ownership rule:** each service writes only its own schema. Reads across schemas are allowed and granted explicitly: `cove-catalog` reads `directory` for discovery, `cove-directory` reads `catalog` for place and business pages, and `cove-user` reads both. Directory data is seeded by migrations until community listings ship; see [Listings and ownership](#listings-and-ownership).
@@ -411,6 +412,7 @@ CREATE TABLE catalog.signals (
     id                  uuid    PRIMARY KEY DEFAULT gen_random_uuid(),
     code                text    NOT NULL UNIQUE,    -- 'b_corp', 'usda_organic', ...
     name                text    NOT NULL,
+    short_name          text,                       -- chip label; NULL when name is short enough (clients fall back to name)
     description         text,
     verification_method text    NOT NULL,           -- 'directory_crossref' | 'duns' | 'community_vouch'
     weight              numeric NOT NULL DEFAULT 1, -- contribution to the trust score
@@ -587,6 +589,8 @@ WHERE location IS NOT NULL
   AND ST_DWithin(location, ST_MakePoint(-104.99, 39.74)::geography, 32186.9);
 ```
 
+**Cities set the Home header, not the search area.** `directory.cities` holds each covered city's center and radius; `GET /cities/nearest` picks the closest city whose radius covers the person, and Home shows its photo. Outside every city, or when the city has no photo, the app shows a bundled fallback photo. The city badge on Home reads the person's own city from reverse geocoding on the device, so it works outside covered cities too.
+
 PostGIS computes true great-circle distance and avoids geohash boundary problems. See [Postgres Primer](POSTGRES_PRIMER.md) for PostGIS mechanics (`geography` vs `geometry`, `ST_DWithin`, the meters-vs-miles gotcha).
 
 ---
@@ -723,6 +727,7 @@ CREATE TABLE directory.businesses (
     name        text        NOT NULL,
     slug        text        UNIQUE,
     description text,
+    kind        text,                              -- Business Card label: 'Roaster', 'Outdoor Apparel', 'Events' (free text)
     tier        text        NOT NULL DEFAULT 'individual_lister',  -- 'verified_business' | 'individual_lister'
     trust_score numeric     NOT NULL DEFAULT 0,    -- materialized from the business's signals
     created_at  timestamptz NOT NULL DEFAULT now()
@@ -741,6 +746,7 @@ CREATE TABLE directory.places (
     type        text                  NOT NULL CHECK (type IN (
                     'cafe', 'restaurant', 'bar', 'bakery', 'dessert_shop', 'shop',
                     'gallery', 'studio', 'market', 'venue', 'taproom')),
+    kind        text,                             -- Place Card label overriding the type's, e.g. 'Vintage & Bar'; NULL shows the type's
     address     text                  NOT NULL,
     location    geography(Point,4326) NOT NULL,   -- proximity dimension + integrity gate
     operated_by uuid                  NOT NULL REFERENCES directory.businesses(id),  -- the one business that runs it
@@ -781,6 +787,27 @@ CREATE TABLE directory.place_categories (
 );
 
 CREATE INDEX ON directory.place_categories (category_id);
+
+-- Cities, for the Home header photo (000008_cities). A city covers the points
+-- within radius_m of its center; GET /cities/nearest returns the closest
+-- covering city, or 404. The "{CITY, ST •}" badge comes from reverse geocoding
+-- on the device, not from this table.
+CREATE TABLE directory.cities (
+    id           uuid                  PRIMARY KEY DEFAULT gen_random_uuid(),
+    name         text                  NOT NULL,
+    state        text                  NOT NULL CHECK (state ~ '^[A-Z]{2}$'),
+    location     geography(Point,4326) NOT NULL,   -- the city center (its city hall)
+    radius_m     integer               NOT NULL CHECK (radius_m > 0),
+    image_key    text,                             -- Garage key of the header photo; the three
+    image_width  integer,                          -- image columns are set together or not at all
+    image_height integer,
+    is_active    boolean               NOT NULL DEFAULT true,
+    created_at   timestamptz           NOT NULL DEFAULT now(),
+    updated_at   timestamptz           NOT NULL DEFAULT now(),
+    UNIQUE (name, state)
+);
+
+CREATE INDEX ON directory.cities USING GIST (location);
 ```
 
 ### `catalog` schema
@@ -794,6 +821,7 @@ CREATE TABLE catalog.items (
     brand       text,                                -- plain brand name; dropped once brands are businesses
     description text,
     price_cents integer,                             -- nullable: informational; no transactions in v1
+    sale_price_cents integer,                        -- the price while on sale, below price_cents; NULL when not on sale
     attributes  jsonb       NOT NULL DEFAULT '{}',   -- filter facets (dietary preference, season, ...)
     details     jsonb       NOT NULL DEFAULT '{}',   -- long-form display data (materials, notes)
     search_vec  tsvector    GENERATED ALWAYS AS (
@@ -925,6 +953,26 @@ CREATE INDEX ON profile.activity (user_id, item_id)     WHERE item_id     IS NOT
 
 Planned ([Visit lists](ITEM_AVAILABILITY.md#visit-lists)): `profile.visit_lists`, `profile.visit_list_places` and `profile.visit_list_items`. People can make as many visit lists as they want, each with an optional city, and a saved place remembers the items it was saved from, shown as rows inside its card. Favorites stay for items, and follows for keeping up with a business or place.
 
+### Seed data
+
+Until community listings ship, every row is seeded by a migration ([Database Migrations](DATABASE_MIGRATIONS.md) has the run order). The Home screen epic (#499) replaced the demo data with the businesses, places and items on the Figma Directory and Catalog pages:
+
+| Business | Kind | Places | Signals (chip labels) |
+|---|---|---|---|
+| Onyx Coffee Lab | Roaster | Rogers and Fayetteville, AR, plus its online store | B Corp, Transparent Pricing |
+| Mango Tree Coffee | Roaster | Englewood and Littleton, CO | Nonprofit Owned, Profits to Charity |
+| Bonfire Burritos | Burritos | Wheat Ridge and Golden, CO | Pasture-Raised Eggs |
+| Jarman and Co | Events | South Pearl Street Market | Colorado-grown |
+| Patagonia | Outdoor Apparel | Patagonia Denver | B Corp, 1% for the Planet |
+| Garage Sale | Vintage & Bar | Garage Sale Vintage (Larimer Square, Denver; Broadway, Nashville) and Garage Sale Bar (Nashville) | Secondhand, Anti Fast Fashion |
+| Denver Plant Club | Plants | Denver Plant Club | Fair Trade Goods |
+
+- **Items:** cove-catalog `000011_seed_figma_catalog` adds 25 items. Each business's items are available at every place it operates. Garage Sale's secondhand items are listed by the shop at Larimer Square only, under the fallback maker Other or a brand that isn't a business (Levi's, Free People, Tony Lama…). Mafafas, Mexico and the Mango Tree Blend are on sale.
+- **Removed:** Ritual Coffee Roasters, iets franz… and HOMESHAKE, with their items and online stores (cove-directory `000011_remove_demo_businesses`, after the catalog seed deletes their items). The demo Southern Weather Blend item went too; Onyx's Southern Weather is reseeded as a new item.
+- **Cities:** Denver, Atlanta, Miami, Dallas, San Francisco, New York and Seattle, each centered on its city hall with a 25 to 40 km radius and a header photo (cove-directory `000008_cities` and `000012_city_photos`). The photos and their sources are in `services/cove-directory/media/city-images.csv`; see [Seed images uploaded by hand](MEDIA_ARCHITECTURE.md#seed-images-uploaded-by-hand).
+
+Fixed UUIDs follow a pattern per table (`f1000001-c0ff-…` businesses, `f2000001-cafe-…` places, `f3000001-1234-…` items, `c1700001-…` cities); each seed migration's header lists the ones it adds.
+
 ---
 
 ## The discovery query
@@ -1001,9 +1049,9 @@ let results = try response.ok.body.json
 
 ## iOS networking layer
 
-ViewModels never call the network directly. They depend on repository protocols (`ItemRepository`, `PlaceRepository`, `BusinessRepository`, `UserRepository`, `FavoritesRepository`, `ImageRepository`) whose active implementations are backed by the generated `CoveAPIClient` (`CoveAPIItemRepository`, `CoveAPIPlaceRepository`, `CoveAPIBusinessRepository`, `CoveAPIUserRepository`, `CoveAPIFavoritesRepository`, `CoveAPIImageRepository`). The abstraction was introduced in Phase 0 (#222–#227) to swap Firebase implementations for REST-backed ones at the DI site without touching ViewModels. See [iOS App Architecture](IOS_APP_ARCHITECTURE.md) for the full repository layer, the generated-client pipeline, and `FirebaseAuthMiddleware`.
+ViewModels never call the network directly. They depend on repository protocols (`ItemRepository`, `PlaceRepository`, `BusinessRepository`, `HomeRepository`, `UserRepository`, `FavoritesRepository`, `ImageRepository`) whose active implementations are backed by the generated `CoveAPIClient` (`CoveAPIItemRepository`, `CoveAPIPlaceRepository`, `CoveAPIBusinessRepository`, `CoveAPIHomeRepository`, `CoveAPIUserRepository`, `CoveAPIFavoritesRepository`, `CoveAPIImageRepository`). The abstraction was introduced in Phase 0 (#222–#227) to swap Firebase implementations for REST-backed ones at the DI site without touching ViewModels. See [iOS App Architecture](IOS_APP_ARCHITECTURE.md) for the full repository layer, the generated-client pipeline, and `FirebaseAuthMiddleware`.
 
-**Categories are API-driven** — the Firestore-era `ProductTypes.swift` enum (three hardcoded document IDs) was removed in Phase 3. `InterestOnboardingView` reads the tree from `GET /categories` and writes picks to `profile.interests` via `PUT /users/me/interests`; the homepage renders `CategoryCard`s from `GET /recommendations/categories`; tapping one triggers `GET /discovery?category=<path>&lat=...` into `CategoryResultsView`.
+**Categories are API-driven** — the Firestore-era `ProductTypes.swift` enum (three hardcoded document IDs) was removed in Phase 3. `InterestOnboardingView` reads the tree from `GET /categories` and writes picks to `profile.interests` via `PUT /users/me/interests`; Home renders `CategoryCard`s from `GET /recommendations/categories`; tapping one triggers `GET /discovery?category=<path>&lat=...` into `CategoryResultsView`.
 
 ---
 
@@ -1085,3 +1133,4 @@ Items still open:
 - **Version 7.1** (November 2026) — **Guest browsing (epic #430).** `profile.users.username` became nullable, and `is_guest` and `last_seen_at` were added with the partial index `users_guest_last_seen_idx`, for guest profiles and their 30-day cleanup. `cove-api` forwards `X-Cove-Guest`.
 - **Version 7.2** (November 2026) — **Businesses operate places (planned).** Every place has exactly one operating business; signals live on businesses and items, never places; a place's trust is its operator's. Added vendors ("sells at", `directory.place_vendors`) and per-place item selection, with South Pearl Street Market as the worked example. "Producer" is renamed "business" throughout the planned schema, API and app; this document still uses "producer" for what is built today. Open item 5 became the "makes items" flag.
 - **Version 8.0** (December 2026) — **Businesses operate places (epic #459, built).** `directory.producers` → `directory.businesses` and every `producer_id` → `business_id`; `places.run_by_producer_id` → `operated_by NOT NULL`, with a business created for each place that had none; `places.trust_score` dropped. Place signals moved onto their operators and `entity_signals.place_id` was dropped, so signals attach to businesses and items only. Added `directory.place_vendors` ("sells at") and the fallback business Other. `listing_source` `producer_listed` → `business_listed`, and `profile.follows.producer_id` → `business_id`. `GET /businesses/{id}` replaces `/producers/{id}` (kept as a deprecated alias) and returns `places` and `sells_at`; `GET /places/{id}` returns `operated_by` and `vendors`. Discovery trust is the maker's plus the operator's, each business once. Seeded South Pearl Street Market. "Producer" now appears only in rename notes and this history. Planned `directory.memberships` keeps only the business side.
+- **Version 8.1** (December 2026) — **Home screen (epic #499).** Added `catalog.items.sale_price_cents` (below `price_cents`, `NULL` when not on sale), `catalog.signals.short_name` (chip label, falling back to `name`), `kind` on `directory.businesses` and `directory.places` (card labels), and `directory.cities` with `GET /cities/nearest`. Added `GET /places` and `GET /businesses` for Home's lists. Replaced the demo seed data with the Figma businesses, places and items, and removed Ritual Coffee Roasters, iets franz… and HOMESHAKE. See [Seed data](#seed-data).
