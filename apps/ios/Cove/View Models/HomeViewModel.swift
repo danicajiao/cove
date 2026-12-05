@@ -70,19 +70,23 @@ class HomeViewModel: ObservableObject {
 
     // MARK: - Greeting
 
-    /// "Good morning," and the user's first name on the next line, by the
-    /// time of day. Just the greeting for guests and users without a name.
-    var greeting: String {
-        let hour = Calendar.current.component(.hour, from: Date())
+    /// The greeting at `date`: the time of day, then the user's first name on
+    /// the next line, e.g. "Good morning,\nDani". Guests and users without a
+    /// name are "neighbor"; after midnight everyone is a "night owl" unless we
+    /// know their name.
+    func greeting(at date: Date) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        let isLateNight = hour < 5
         let timeOfDay = switch hour {
+        case 0 ..< 5: "Up late"
         case 5 ..< 12: "Good morning"
         case 12 ..< 17: "Good afternoon"
         default: "Good evening"
         }
         let firstName = Auth.auth().currentUser?.displayName?
             .split(separator: " ").first.map(String.init)
-        guard let firstName, !firstName.isEmpty else { return timeOfDay }
-        return "\(timeOfDay),\n\(firstName)"
+        let name = firstName.flatMap { $0.isEmpty ? nil : $0 } ?? (isLateNight ? "night owl" : "neighbor")
+        return "\(timeOfDay),\n\(name)"
     }
 
     // MARK: - Location sections

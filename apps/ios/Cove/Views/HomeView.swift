@@ -80,10 +80,16 @@ private struct HomeHeader: View {
 
     var body: some View {
         HStack {
-            Text(viewModel.greeting)
-                .textStyle(.headingLG)
-                .foregroundStyle(Color.Colors.Text.inverse)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // Re-reads the clock each minute so the greeting turns over at
+            // 5am, noon and 5pm while Home stays open.
+            TimelineView(.everyMinute) { context in
+                Text(viewModel.greeting(at: context.date))
+                    .textStyle(.headingLG)
+                    .foregroundStyle(Color.Colors.Text.inverse)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentTransition(.opacity)
+                    .animation(.easeOut(duration: 0.3), value: viewModel.greeting(at: context.date))
+            }
         }
         .frame(height: 68)
         .overlay(alignment: .topTrailing) {
