@@ -122,4 +122,62 @@
             }
         }
     }
+
+    /// `HomeRepository` with a Denver city (no photo), two nearby places and
+    /// two featured businesses, as in the Figma Home view.
+    struct PreviewHomeRepository: HomeRepository {
+        func fetchNearestCity(lat _: Double, lon _: Double) async throws -> Components.Schemas.NearestCity? {
+            .init(id: "f6000001-c171-0000-0000-000000000001", name: "Denver", state: "CO", distance_m: 1200)
+        }
+
+        func fetchNearbyPlaces(lat _: Double, lon _: Double) async throws -> [Components.Schemas.NearbyPlace] {
+            [
+                .init(
+                    id: "f2000001-cafe-0000-0000-000000000010",
+                    name: "Garage Sale Vintage",
+                    _type: .shop,
+                    kind: "Vintage & Bar",
+                    city: "Denver",
+                    state: "CO",
+                    description: "Vintage from 40+ local vendors, with a taco and tequila bar.",
+                    distance_m: 400,
+                    signals: [PreviewDirectory.coloradoGrown]
+                ),
+                .init(
+                    id: "f2000001-cafe-0000-0000-000000000016",
+                    name: "Patagonia",
+                    _type: .shop,
+                    kind: "Store",
+                    city: "Denver",
+                    state: "CO",
+                    description: "Patagonia’s Denver store on Walnut Street in RiNo.",
+                    distance_m: 2100,
+                    signals: []
+                )
+            ]
+        }
+
+        func fetchFeaturedBusinesses(lat _: Double, lon _: Double) async throws -> [Components.Schemas.FeaturedBusiness] {
+            [
+                .init(
+                    id: PreviewDirectory.IDs.mangoTree,
+                    name: "Mango Tree Coffee",
+                    kind: "Roaster",
+                    city: "Englewood",
+                    state: "CO",
+                    description: "A nonprofit-owned roaster whose profits all go to MANNA Worldwide.",
+                    signals: [PreviewDirectory.coloradoGrown]
+                ),
+                .init(
+                    id: PreviewDirectory.IDs.bonfire,
+                    name: "Bonfire Burritos",
+                    kind: "Burritos",
+                    city: "Golden",
+                    state: "CO",
+                    description: "Breakfast burritos hand-rolled in Golden and Wheat Ridge.",
+                    signals: []
+                )
+            ]
+        }
+    }
 #endif

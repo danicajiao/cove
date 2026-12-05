@@ -56,7 +56,7 @@ An item is listed in one of two places, and that decides where it shows:
 
 | Listing | Mapping | Example | Shows on |
 |---|---|---|---|
-| **Business-level** | One-to-many: listed once by the business, stocked at any of its locations | Mango Tree's Mafafas beans, at Englewood and Littleton. Garage Sale's own stickers, if it made some, at every location. | The business view ("From Mango Tree Coffee"), and each stocking place's "Available here" |
+| **Business-level** | One-to-many: listed once by the business, stocked at any of its locations | Mango Tree's Mafafas, Mexico beans, at Englewood and Littleton. Garage Sale's own stickers, if it made some, at every location. | The business view ("From Mango Tree Coffee"), and each stocking place's "Available here" |
 | **Place-level** | One-to-one: exists only in one location's stock list | The Serena Lace Trim Cami, only at Garage Sale's Larimer Square store | Only that place's "Available here" |
 
 - **A business-level item is one the business makes** (`items.business_id` is the business). Each location that stocks it gets an `availability` row, and a location can add any item its operator has listed. A house-made item is at every location by default ([House-made items and locations](#house-made-items-and-locations)).

@@ -29,15 +29,25 @@ apply() {
     { echo "SET ROLE app;"; cat "$f"; } | q -q -1 -d "$DB" >/dev/null 2>&1 || { echo "migration failed: $f" >&2; exit 1; }
   done
 }
-# Stepped order: an empty database can't take each service's full chain in
-# deploy order yet (danicajiao/cove#494). Keep in step with DATABASE_MIGRATIONS.md.
-D=$root/services/cove-directory/migrations C=$root/services/cove-catalog/migrations U=$root/services/cove-user/migrations
-apply $D/00000[1-4]_*.up.sql
-apply $C/00000[1-7]_*.up.sql
-apply $U/00000[1-3]_*.up.sql
-apply $(ls $D/*.up.sql | sort | sed '1,4d')
-apply $(ls $C/*.up.sql | sort | sed '1,7d')
-apply $(ls $U/*.up.sql | sort | sed '1,3d')
+# Migrate in the order in scripts/migration-order, the same as
+# scripts/migrate-fresh.sh: "<service> <version>" applies that service's files
+# up to the version, "<service> up" applies the rest.
+# The version each service is at so far, as "service=version" words.
+reached=""
+at() { local w; for w in $reached; do [ "${w%%=*}" = "$1" ] && { echo "${w#*=}"; return; }; done; echo 0; }
+while read -r service target; do
+  from=$(at "$service")
+  files=()
+  for f in "$root/services/$service/migrations"/*.up.sql; do
+    v=$((10#$(basename "$f" | cut -d_ -f1)))
+    if [ "$v" -le "$from" ]; then continue; fi
+    if [ "$target" != up ] && [ "$v" -gt "$target" ]; then continue; fi
+    files+=("$f")
+  done
+  if [ ${#files[@]} -gt 0 ]; then apply "${files[@]}"; fi
+  if [ "$target" = up ]; then to=999999; else to=$target; fi
+  reached="$service=$to $reached"
+done < <(grep -v -E '^[[:space:]]*(#|$)' "$root/scripts/migration-order")
 
 q -qAt -d "$DB" < "$here/schema.sql" > "$out"
 echo "dumped $(grep -o '"schema"' "$out" | wc -l | tr -d ' ') tables" >&2

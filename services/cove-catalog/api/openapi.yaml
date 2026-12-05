@@ -219,7 +219,8 @@ components:
 
     ImageVariants:
       description: |
-        Signed imgproxy URLs for the three list-view variants (thumb, sm, md).
+        Signed imgproxy URLs for the three list-view variants (thumb, sm, md),
+        plus lg on header images such as a city photo.
         width and height are the source image dimensions in pixels.
       required: [width, height, thumb, sm, md]
       properties:
@@ -243,6 +244,10 @@ components:
           type: string
           format: uri
           description: 800×800 crop — detail hero (1×) / list views (3× Pro).
+        lg:
+          type: string
+          format: uri
+          description: 1600×1600 crop. Set only on header images (city photos).
 
     ItemMedia:
       description: |
@@ -294,6 +299,10 @@ components:
         name:
           type: string
           example: B Corp Certified
+        short_name:
+          type: string
+          description: The label on signal chips. Absent when `name` is already short; show `name` then.
+          example: B Corp
         description:
           type: string
         weight:
@@ -363,6 +372,10 @@ components:
         price_cents:
           type: integer
           example: 2300
+        sale_price_cents:
+          type: integer
+          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
+          example: 1800
         brand:
           type: string
           description: Plain brand name, set when the item's brand isn't a business.
@@ -469,6 +482,9 @@ components:
           type: string
         price_cents:
           type: integer
+        sale_price_cents:
+          type: integer
+          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
         attributes:
           type: object
           description: Category-specific key-value attributes (flexible jsonb).

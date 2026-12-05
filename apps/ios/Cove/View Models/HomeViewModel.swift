@@ -5,12 +5,23 @@
 //  Created by Daniel Cajiao on 12/6/22.
 //
 
+import FirebaseAuth
 import SwiftUI
 
 @MainActor
 class HomeViewModel: ObservableObject {
-    var items = [any Item]()
-    @Published var brands = [Brand]()
+    @Published var items = [any Item]()
+    @Published var isLoadingItems = false
+    /// The city covering the user's location, for the header photo. `nil` outside
+    /// every city, and before it loads.
+    @Published var city: Components.Schemas.NearestCity?
+    /// The header badge, e.g. "DENVER, CO •". `nil` without the device's location
+    /// or a reverse geocoding result, which hides the badge.
+    @Published var badgeText: String?
+    @Published var places = [Components.Schemas.NearbyPlace]()
+    @Published var isLoadingPlaces = false
+    @Published var businesses = [Components.Schemas.FeaturedBusiness]()
+    @Published var isLoadingBusinesses = false
     @Published var categories = [Components.Schemas.RecommendedCategory]()
     @Published var categoryImages: [String: UIImage] = [:]
     @Published var isLoadingCategories = false
@@ -21,16 +32,123 @@ class HomeViewModel: ObservableObject {
     private let itemRepository: ItemRepository
     private let api: CoveAPIClient
     private let imageRepository: ImageRepository
+    private let homeRepository: HomeRepository
+    private let locationProvider: LocationProvider
+    private var location: HomeLocation?
 
     init(
         itemRepository: ItemRepository = CoveAPIItemRepository(),
         api: CoveAPIClient = .shared,
-        imageRepository: ImageRepository = CoveAPIImageRepository()
+        imageRepository: ImageRepository = CoveAPIImageRepository(),
+        homeRepository: HomeRepository = CoveAPIHomeRepository(),
+        locationProvider: LocationProvider? = nil
     ) {
         self.itemRepository = itemRepository
         self.api = api
         self.imageRepository = imageRepository
+        self.homeRepository = homeRepository
+        self.locationProvider = locationProvider ?? LocationProvider()
     }
+
+    /// Loads every section. Categories and Popular items don't depend on the
+    /// location, so they load while it's found. Sections already loaded are
+    /// kept unless `forceRefresh` is set, which also locates again.
+    func load(displayScale: CGFloat, forceRefresh: Bool = false) async {
+        async let categories: Void = fetchCategories(displayScale: displayScale)
+        async let items: Void = fetchItemsLogged(forceRefresh: forceRefresh)
+        async let nearby: Void = fetchLocationSections(forceRefresh: forceRefresh)
+        _ = await (categories, items, nearby)
+    }
+
+    private func fetchItemsLogged(forceRefresh: Bool) async {
+        do {
+            try await fetchItems(forceRefresh: forceRefresh)
+        } catch {
+            print("❌ fetchItems failed: \(error)")
+        }
+    }
+
+    // MARK: - Greeting
+
+    /// The greeting at `date`: the time of day, then the user's first name on
+    /// the next line, e.g. "Good morning,\nDani". Guests and users without a
+    /// name are "neighbor"; after midnight everyone is a "night owl" unless we
+    /// know their name.
+    func greeting(at date: Date) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        let isLateNight = hour < 5
+        let timeOfDay = switch hour {
+        case 0 ..< 5: "Up late"
+        case 5 ..< 12: "Good morning"
+        case 12 ..< 17: "Good afternoon"
+        default: "Good evening"
+        }
+        let firstName = Auth.auth().currentUser?.displayName?
+            .split(separator: " ").first.map(String.init)
+        let name = firstName.flatMap { $0.isEmpty ? nil : $0 } ?? (isLateNight ? "night owl" : "neighbor")
+        return "\(timeOfDay),\n\(name)"
+    }
+
+    // MARK: - Location sections
+
+    /// Finds the location, then loads the header city, the badge, places near
+    /// you and businesses with purpose around it.
+    private func fetchLocationSections(forceRefresh: Bool) async {
+        if location == nil || forceRefresh {
+            location = await locationProvider.currentLocation()
+        }
+        guard let location else { return }
+
+        async let city: Void = fetchCity(at: location, forceRefresh: forceRefresh)
+        async let badge: Void = fetchBadge(at: location, forceRefresh: forceRefresh)
+        async let places: Void = fetchPlaces(at: location, forceRefresh: forceRefresh)
+        async let businesses: Void = fetchBusinesses(at: location, forceRefresh: forceRefresh)
+        _ = await (city, badge, places, businesses)
+    }
+
+    private func fetchCity(at location: HomeLocation, forceRefresh: Bool) async {
+        guard city == nil || forceRefresh else { return }
+        do {
+            city = try await homeRepository.fetchNearestCity(lat: location.latitude, lon: location.longitude)
+        } catch {
+            print("❌ fetchNearestCity failed: \(error)")
+        }
+    }
+
+    /// The badge names the device's own city, so the fallback point gets none.
+    private func fetchBadge(at location: HomeLocation, forceRefresh: Bool) async {
+        guard badgeText == nil || forceRefresh else { return }
+        guard !location.isFallback else {
+            badgeText = nil
+            return
+        }
+        let cityAndState = await locationProvider.cityAndState(latitude: location.latitude, longitude: location.longitude)
+        badgeText = cityAndState.map { "\($0.uppercased()) •" }
+    }
+
+    private func fetchPlaces(at location: HomeLocation, forceRefresh: Bool) async {
+        guard places.isEmpty || forceRefresh else { return }
+        isLoadingPlaces = true
+        defer { isLoadingPlaces = false }
+        do {
+            places = try await homeRepository.fetchNearbyPlaces(lat: location.latitude, lon: location.longitude)
+        } catch {
+            print("❌ fetchNearbyPlaces failed: \(error)")
+        }
+    }
+
+    private func fetchBusinesses(at location: HomeLocation, forceRefresh: Bool) async {
+        guard businesses.isEmpty || forceRefresh else { return }
+        isLoadingBusinesses = true
+        defer { isLoadingBusinesses = false }
+        do {
+            businesses = try await homeRepository.fetchFeaturedBusinesses(lat: location.latitude, lon: location.longitude)
+        } catch {
+            print("❌ fetchFeaturedBusinesses failed: \(error)")
+        }
+    }
+
+    // MARK: - Categories
 
     /// Fetches the home shelf from `GET /recommendations/categories`: every level 1
     /// category, with the user's picks first, in server order. The cards show right
@@ -91,7 +209,8 @@ class HomeViewModel: ObservableObject {
         let cacheExpired = lastFetchTime.map { Date().timeIntervalSince($0) > cacheTimeout } ?? true
         guard items.isEmpty || forceRefresh || cacheExpired else { return }
 
-        print("Fetching items...")
+        isLoadingItems = true
+        defer { isLoadingItems = false }
         let fetched = try await itemRepository.fetchHome()
 
         if fetched.isEmpty {
@@ -101,19 +220,5 @@ class HomeViewModel: ObservableObject {
 
         items = fetched
         lastFetchTime = Date()
-    }
-
-    func fetchBrands() async throws {
-        if !brands.isEmpty { return }
-
-        print("Fetching brands...")
-        let fetched = try await itemRepository.fetchBrands()
-
-        if fetched.isEmpty {
-            print("No brands returned from request")
-            return
-        }
-
-        brands = fetched
     }
 }

@@ -27,6 +27,8 @@ struct DiscoveryItem: Item {
 
     /// `price_cents / 100`, or `0` when the API omits `price_cents`.
     var defaultPrice: Float
+    /// The price while the item is on sale, in dollars; nil when it isn't.
+    var salePrice: Float?
 
     /// The `md` variant signed URL for the primary image, or `""` when absent.
     /// Prefer `primaryImage.url(forTargetPointSize:scale:)` where available.
@@ -85,6 +87,7 @@ extension DiscoveryItem {
         createdAt = nil
         categoryId = ""
         defaultPrice = Float(discovery.price_cents ?? 0) / 100
+        salePrice = discovery.sale_price_cents.map { Float($0) / 100 }
         defaultImageURL = discovery.primary_image?.md ?? ""
         isFavorite = nil
         itemDetailsId = discovery.id
@@ -131,6 +134,7 @@ extension DiscoveryItem {
         createdAt = nil
         categoryId = detail.category_id
         defaultPrice = Float(detail.price_cents ?? 0) / 100
+        salePrice = detail.sale_price_cents.map { Float($0) / 100 }
         isFavorite = nil
         itemDetailsId = detail.id
 

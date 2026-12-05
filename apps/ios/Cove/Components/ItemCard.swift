@@ -18,6 +18,8 @@ struct ItemCard: View {
     var titleStr: String = "Title"
     var subtitleStr: String = "Subtitle"
     var price: Float = 9
+    /// The sale price; the card shows the Figma Item `On Sale=Yes` variant when set.
+    var salePrice: Float?
 
     @Environment(\.imageRepository) private var imageRepository
 
@@ -33,6 +35,7 @@ struct ItemCard: View {
             titleStr = discoveryItem.name
             subtitleStr = discoveryItem.madeBy
             price = discoveryItem.defaultPrice
+            salePrice = discoveryItem.salePrice
         }
     }
 
@@ -59,7 +62,7 @@ struct ItemCard: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit) // Maintain aspect ratio
                     .frame(maxHeight: .infinity)
-            } else if hasNoImage {
+            } else if hasNoImage || !hasImageSource {
                 ItemImagePlaceholder()
                     .frame(maxHeight: .infinity)
             } else {
@@ -88,11 +91,7 @@ struct ItemCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                Text("$\(Int(price))")
-                    .textStyle(.bodySMBold)
-                    .foregroundStyle(Color.Colors.Text.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                priceRow
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(Spacing.sm)
@@ -104,6 +103,36 @@ struct ItemCard: View {
         .background(averageColor)
         .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
         .customShadow()
+    }
+
+    /// False when the item has no photo to load, so the card shows the
+    /// placeholder straight away instead of a spinner.
+    private var hasImageSource: Bool {
+        (item as? DiscoveryItem)?.primaryImage != nil || !item.defaultImageURL.isEmpty
+    }
+
+    /// The price, or on sale the regular price in `text/quaternary` next to
+    /// the sale price in `brand/sage`, as in the Figma Item `On Sale=Yes`.
+    @ViewBuilder
+    private var priceRow: some View {
+        if let salePrice {
+            HStack(spacing: Spacing.sm) {
+                Text("$\(Int(price))")
+                    .foregroundStyle(Color.Colors.Text.quaternary)
+                Text("$\(Int(salePrice))")
+                    .foregroundStyle(Color.Colors.Brand.sage)
+            }
+            .textStyle(.bodySMBold)
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("On sale, $\(Int(salePrice)), was $\(Int(price))")
+        } else {
+            Text("$\(Int(price))")
+                .textStyle(.bodySMBold)
+                .foregroundStyle(Color.Colors.Text.primary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
     }
 
     private func fetchImage() async {
@@ -192,23 +221,30 @@ extension UIImage {
 }
 
 #Preview {
-    ItemCard(
-        item: DiscoveryItem(
-            id: "12345aaa",
-            createdAt: nil,
-            categoryId: "",
-            defaultPrice: 23,
-            defaultImageURL: "",
-            isFavorite: true,
-            itemDetailsId: "12345aaa",
-            name: "Southern Weather Blend",
-            businessName: "Onyx Coffee Lab",
-            businessID: nil,
-            brand: nil,
-            itemDescription: nil,
-            places: [],
-            primaryImage: nil,
-            media: []
-        )
+    let item = DiscoveryItem(
+        id: "12345aaa",
+        createdAt: nil,
+        categoryId: "",
+        defaultPrice: 23,
+        defaultImageURL: "",
+        isFavorite: true,
+        itemDetailsId: "12345aaa",
+        name: "Southern Weather Blend",
+        businessName: "Onyx Coffee Lab",
+        businessID: nil,
+        brand: nil,
+        itemDescription: nil,
+        places: [],
+        primaryImage: nil,
+        media: []
     )
+    var onSale = item
+    onSale.id = "12345bbb"
+    onSale.salePrice = 18
+
+    return HStack(spacing: Spacing.md) {
+        ItemCard(item: onSale)
+        ItemCard(item: item)
+    }
+    .padding()
 }

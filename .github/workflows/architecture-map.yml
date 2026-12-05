@@ -17,6 +17,7 @@ on:
       - 'services/*/internal/**'
       - 'apps/ios/Cove/Networking/CoveAPIClient.swift'
       - 'docs/architecture-map/**'
+      - 'scripts/migration-order'
       - '.github/workflows/architecture-map.yml'
   pull_request:
     paths:
@@ -26,6 +27,7 @@ on:
       - 'services/*/internal/**'
       - 'apps/ios/Cove/Networking/CoveAPIClient.swift'
       - 'docs/architecture-map/**'
+      - 'scripts/migration-order'
       - '.github/workflows/architecture-map.yml'
   workflow_dispatch:
 

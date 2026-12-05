@@ -74,12 +74,15 @@ func main() {
 	// All other routes require X-Cove-Uid (injected by cove-api upstream).
 	r.Group(func(r chi.Router) {
 		r.Use(uidMiddleware)
+		r.Get("/businesses", deps.FeaturedBusinessesHandler)
 		r.Get("/businesses/{id}", deps.BusinessHandler)
 		// Deprecated alias: the gateway forwards /producers/{id} as-is, and
 		// shipped iOS builds call it. Remove once an iOS build that calls
 		// /businesses/{id} has shipped.
 		r.Get("/producers/{id}", deps.BusinessHandler)
+		r.Get("/places", deps.NearbyPlacesHandler)
 		r.Get("/places/{id}", deps.PlaceHandler)
+		r.Get("/cities/nearest", deps.NearestCityHandler)
 	})
 
 	port := envOr("PORT", "8080")

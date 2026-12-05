@@ -30,7 +30,7 @@ Category images live in Garage (`cove-media`) in two aspect-ratio variants. Keys
 | Card | `images/categories/card/<path>.jpg` | ~13:6 (1560×720 source) | Every node | `image_key`, from `GET /categories` and `GET /recommendations/categories` |
 | Wide | `images/categories/wide/<path>.jpg` | 4:1 (1560×388 source) | Level 1 only | `wide_image_key`, from `GET /categories` |
 
-Clients read keys from the API and never build them. A new category needs its image uploaded to Garage and its keys set in the same migration that adds it.
+Clients read keys from the API and never build them. A new category needs its image uploaded to Garage and its keys set in the same migration that adds it. [Seed images uploaded by hand](MEDIA_ARCHITECTURE.md#seed-images-uploaded-by-hand) covers the upload.
 
 [`category-images.csv`](../services/cove-catalog/media/category-images.csv) records which source photo each category uses, keyed by `path`. The source photos stay out of git. The `match` column says how each row was assigned: `exact` (same bytes as the Figma image), `visual` (matched against the Figma crop), or `subject+fingerprint` (chosen by subject, so check these first). `score` is blank for `subject+fingerprint` rows. [`category-images-contact-sheet.html`](../services/cove-catalog/media/category-images-contact-sheet.html) shows every assignment as a thumbnail; it is a static snapshot, so it does not update when the CSV changes.
 

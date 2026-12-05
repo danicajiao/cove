@@ -11,6 +11,7 @@
 - [Serving variants](#serving-variants)
 - [Picking variants on iOS](#picking-variants-on-ios)
 - [Business upload flow](#business-upload-flow)
+- [Seed images uploaded by hand](#seed-images-uploaded-by-hand)
 - [The imgproxy URL — anatomy](#the-imgproxy-url--anatomy)
 - [Auth model](#auth-model)
 - [Caching](#caching)
@@ -110,6 +111,8 @@ A small, fixed catalog of sizes. Server-defined; clients pick by name.
 | `xl` | 3200 × 3200 | Retina desktop / future web client |
 
 All variants resize with `fill` mode (crop overflow to exact square dimensions). Output format is WebP for v1; AVIF support can be added with a new variant suffix without disturbing existing URLs.
+
+One exception: a city's header photo signs `lg` with `fit` instead (`rs:fit:1600:1600`), so it keeps its own shape. The app crops it to the wide header itself; a square crop would throw away most of a skyline first.
 
 ### Why a fixed catalog, not arbitrary client-requested dimensions
 
@@ -326,6 +329,55 @@ This split means a business can upload several images and then arrange them — 
 
 ---
 
+## Seed images uploaded by hand
+
+Category images (`images/categories/`) and city header photos (`images/cities/`) don't go through `POST /images`. They're uploaded straight to the `cove-media` bucket under readable keys, and the migration that uses them sets those keys. Upload them before running that migration.
+
+| Prefix | Size | Record of sources |
+|---|---|---|
+| `images/categories/card/`, `images/categories/wide/` | 1560×720 and 1560×388 Figma exports | `services/cove-catalog/media/category-images.csv` |
+| `images/cities/` | 1560px wide at the photo's own ratio, metadata stripped | `services/cove-directory/media/city-images.csv` |
+
+The processed files live outside git, under `Cove Resources/assets/`.
+
+### Credentials
+
+Uploads use the `cove-uploads` Garage key, which has read and write on `cove-media` and nothing else. It's for people uploading by hand, separate from the services' own keys (`cove-media`, `cove-images`), so it can be revoked without breaking anything.
+
+The key is stored locally as the `garage` AWS CLI profile (`~/.aws/credentials`), with region `garage`. It isn't in Secret Manager or the cluster. To set it up on a new machine, show the key's secret and enter both values in `aws configure`:
+
+```bash
+kubectl exec -n garage garage-0 -- /garage key info cove-uploads --show-secret
+aws configure --profile garage
+```
+
+The Key ID starts with `GK`; the secret key is the long hex string. If the key is ever lost or leaked, create a new one and allow it on the bucket:
+
+```bash
+kubectl exec -n garage garage-0 -- /garage key create cove-uploads
+kubectl exec -n garage garage-0 -- /garage bucket allow --read --write cove-media --key cove-uploads
+```
+
+### Uploading
+
+Garage isn't exposed outside the cluster, so port-forward its S3 port and leave it running:
+
+```bash
+kubectl port-forward -n garage svc/garage 3900:3900
+```
+
+Then upload and list, for example the city photos:
+
+```bash
+aws s3 cp '<local folder>/' s3://cove-media/images/cities/ \
+  --endpoint-url http://localhost:3900 --recursive --content-type image/jpeg --profile garage
+aws s3 ls s3://cove-media/images/cities/ --endpoint-url http://localhost:3900 --profile garage
+```
+
+Uploading the same key again overwrites the object, and Cloudflare keeps serving the old variants until their cache expires. To replace a seed image right away, give it a new key and update the row.
+
+---
+
 ## The imgproxy URL — anatomy
 
 Every variant URL the server returns looks like this:
@@ -501,6 +553,8 @@ SELECT DISTINCT media_key FROM catalog.media;
 The job lists Garage objects, diffs against the SELECT, and deletes any object that is:
 - Not referenced in `media`
 - Older than 30 days (gives businesses a window to recover)
+
+It must skip the hand-uploaded prefixes, `images/categories/` and `images/cities/`. Those are referenced from `catalog.categories` and `directory.cities`, not `media`, so the diff would otherwise delete them.
 
 This stays out of the hot path entirely.
 

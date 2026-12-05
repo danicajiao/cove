@@ -159,7 +159,7 @@ cp services/cove-api/api/openapi.yaml apps/ios/Cove/Networking/Generated/openapi
 - **Views** (`apps/ios/Cove/Views/`, `apps/ios/Cove/Components/`): SwiftUI only, no business logic
 - **ViewModels** (`apps/ios/Cove/View Models/`): `ObservableObject`, marked `@MainActor`, one per major view
 - **Models** (`apps/ios/Cove/Models/`): Data structures and global state (e.g. `AppState`, `FavoritesStore`). The shared enums `AuthState`, `AuthMethod` and `Path` live in `Models/AppState.swift`
-- **Networking** (`apps/ios/Cove/Networking/`): `CoveAPIClient`, `APIEnvironment`, and repositories. ViewModels depend on repository protocols (`ItemRepository`, `UserRepository`, `FavoritesRepository`, `ImageRepository`, `PlaceRepository`, `BusinessRepository`) with the `CoveAPI*Repository` implementations as defaults, so they can be swapped in tests and previews
+- **Networking** (`apps/ios/Cove/Networking/`): `CoveAPIClient`, `APIEnvironment`, and repositories. ViewModels depend on repository protocols (`ItemRepository`, `UserRepository`, `FavoritesRepository`, `ImageRepository`, `PlaceRepository`, `BusinessRepository`, `HomeRepository`) with the `CoveAPI*Repository` implementations as defaults, so they can be swapped in tests and previews
 - **Styles** (`apps/ios/Cove/Styles/`): Custom `PrimitiveButtonStyle` implementations
 
 ### Naming

@@ -55,7 +55,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ### Schema renames deploy with their images
 **Decision:** migrations that rename tables or columns run in the same deploy as the new service images, in the order directory, catalog, user. Merging to an integration branch deploys nothing; staging only runs `main`.
-**Why:** old images query the old names and fail against the new schema. An empty database needs a stepped order until [#494](https://github.com/danicajiao/cove/issues/494) is fixed.
+**Why:** old images query the old names and fail against the new schema. An empty database runs the cross-service steps in `scripts/migration-order` with `scripts/migrate-fresh.sh` ([#494](https://github.com/danicajiao/cove/issues/494)).
 **Detail:** [Database Migrations](DATABASE_MIGRATIONS.md)
 
 ### Guests sign in to save places and confirm details

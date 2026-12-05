@@ -34,7 +34,9 @@ final class CoveAPIClient: @unchecked Sendable {
 
     // MARK: Private
 
-    private let client: Client
+    /// The generated client. Internal only so the extensions in
+    /// `CoveAPIClient+Directory.swift` can call it; call sites use the methods.
+    let client: Client
 
     // MARK: Init
 
@@ -140,49 +142,6 @@ final class CoveAPIClient: @unchecked Sendable {
     ///   or inactive, `CoveAPIError.unexpectedStatus(401)` for auth failures.
     func item(id: String) async throws -> Components.Schemas.ItemDetail {
         let response = try await client.getItem(path: .init(id: id))
-        switch response {
-        case let .ok(okResult):
-            return try okResult.body.json
-        case .unauthorized:
-            throw CoveAPIError.unexpectedStatus(401)
-        case .notFound:
-            throw CoveAPIError.unexpectedStatus(404)
-        case let .undocumented(statusCode, _):
-            throw CoveAPIError.unexpectedStatus(statusCode)
-        }
-    }
-
-    // MARK: - Businesses
-
-    /// Fetches business detail from `GET /businesses/{id}`.
-    ///
-    /// Returns business profile fields, trust signals, and the list of places
-    /// this business operates.
-    ///
-    /// - Parameter id: Business UUID string.
-    func business(id: String) async throws -> Components.Schemas.BusinessDetail {
-        let response = try await client.getBusiness(path: .init(id: id))
-        switch response {
-        case let .ok(okResult):
-            return try okResult.body.json
-        case .unauthorized:
-            throw CoveAPIError.unexpectedStatus(401)
-        case .notFound:
-            throw CoveAPIError.unexpectedStatus(404)
-        case let .undocumented(statusCode, _):
-            throw CoveAPIError.unexpectedStatus(statusCode)
-        }
-    }
-
-    // MARK: - Places
-
-    /// Fetches place detail from `GET /places/{id}`.
-    ///
-    /// Returns location, trust signals, and items sold at this place.
-    ///
-    /// - Parameter id: Place UUID string.
-    func place(id: String) async throws -> Components.Schemas.PlaceDetail {
-        let response = try await client.getPlace(path: .init(id: id))
         switch response {
         case let .ok(okResult):
             return try okResult.body.json

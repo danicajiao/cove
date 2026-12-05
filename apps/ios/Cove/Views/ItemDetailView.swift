@@ -124,6 +124,10 @@ private struct ItemDetailContent: View {
         item.defaultPrice
     }
 
+    var salePrice: Float? {
+        (item as? DiscoveryItem)?.salePrice
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -166,12 +170,27 @@ private struct ItemDetailContent: View {
                                 .foregroundStyle(Color.Colors.Text.tertiary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                            // Whole dollars, like ItemCard.
-                            Text("$\(Int(price))")
-                                .textStyle(.bodyLG)
-                                .foregroundStyle(Color.Colors.Brand.accent)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, Spacing.sm)
+                            // Whole dollars, like ItemCard. On sale: the Figma
+                            // Item Header Price=Sale, the sale price in
+                            // brand/sage with the old price in the note.
+                            Group {
+                                if let salePrice {
+                                    HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
+                                        Text("$\(Int(salePrice))")
+                                            .textStyle(.bodyLG)
+                                            .foregroundStyle(Color.Colors.Brand.sage)
+                                        Text("On sale · was $\(Int(price))")
+                                            .textStyle(.caption)
+                                            .foregroundStyle(Color.Colors.Text.tertiary)
+                                    }
+                                } else {
+                                    Text("$\(Int(price))")
+                                        .textStyle(.bodyLG)
+                                        .foregroundStyle(Color.Colors.Brand.accent)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, Spacing.sm)
                         }
 
                         NavigationLink(destination: Text("Item Reviews!")) {

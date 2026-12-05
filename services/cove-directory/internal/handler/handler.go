@@ -24,8 +24,10 @@ type Deps struct {
 
 // Signal is a trust signal attached to a business or item.
 type Signal struct {
-	Code        string     `json:"code"`
-	Name        string     `json:"name"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+	// ShortName is the label on signal chips; clients fall back to Name.
+	ShortName   *string    `json:"short_name,omitempty"`
 	Description *string    `json:"description,omitempty"`
 	Weight      float64    `json:"weight"`
 	Status      string     `json:"status"`
@@ -40,6 +42,8 @@ type ImageVariants struct {
 	Thumb  string `json:"thumb"`
 	Sm     string `json:"sm"`
 	Md     string `json:"md"`
+	// Lg is set only on full-width images, such as a city's header photo.
+	Lg string `json:"lg,omitempty"`
 }
 
 // writeJSON writes a JSON-encoded body with the given HTTP status code.
@@ -87,6 +91,22 @@ func formatUUID(u pgtype.UUID) string {
 	}
 	b := u.Bytes
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// headerLgSize bounds a header photo's lg variant, like the catalog lg.
+const headerLgSize = 1600
+
+// signHeaderVariants signs thumb through lg for a full-width image. Returns
+// nil when key is empty. lg keeps the photo's shape (fit within 1600x1600)
+// rather than the catalog's square crop, since the app crops it to a wide
+// header itself.
+func (d *Deps) signHeaderVariants(key string, width, height int) *ImageVariants {
+	v := d.signListVariants(key, width, height)
+	if v == nil {
+		return nil
+	}
+	v.Lg = d.Signer.Sign(key, headerLgSize, headerLgSize, imgproxy.FitContain).URL
+	return v
 }
 
 // signListVariants signs thumb, sm, and md for a media_key.
