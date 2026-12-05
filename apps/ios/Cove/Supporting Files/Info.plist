@@ -32,6 +32,8 @@
 </array>
 </dict>
 </array>
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>Cove uses your location to show places and businesses near you.</string>
 <key>FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED</key>
 <true/>
 <key>FacebookAdvertiserIDCollectionEnabled</key>

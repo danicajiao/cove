@@ -46,7 +46,4 @@ protocol ItemRepository {
     /// item IDs. Implementations must batch queries when `ids` exceeds 30 elements
     /// to stay within Firestore's `in` operator limit (or the equivalent backend limit).
     func fetchItems(withIds ids: [String]) async throws -> [any Item]
-
-    /// Fetches all brands.
-    func fetchBrands() async throws -> [Brand]
 }
