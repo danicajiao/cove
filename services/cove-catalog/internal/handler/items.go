@@ -12,18 +12,20 @@ import (
 
 // itemDetail is the GET /items/:id response body.
 type itemDetail struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name"`
-	Description *string          `json:"description,omitempty"`
-	PriceCents  *int             `json:"price_cents,omitempty"`
-	Attributes  json.RawMessage  `json:"attributes,omitempty"`
-	Details     json.RawMessage  `json:"details,omitempty"`
-	CategoryID  string           `json:"category_id"`
-	Brand       *string          `json:"brand,omitempty"`
-	Business    *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
-	Signals     []Signal         `json:"signals"`
-	Places      []placeDetail    `json:"places"`
-	Media       []ItemMedia      `json:"media"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description,omitempty"`
+	PriceCents  *int    `json:"price_cents,omitempty"`
+	// SalePriceCents is the price while on sale; absent when not on sale.
+	SalePriceCents *int             `json:"sale_price_cents,omitempty"`
+	Attributes     json.RawMessage  `json:"attributes,omitempty"`
+	Details        json.RawMessage  `json:"details,omitempty"`
+	CategoryID     string           `json:"category_id"`
+	Brand          *string          `json:"brand,omitempty"`
+	Business       *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
+	Signals        []Signal         `json:"signals"`
+	Places         []placeDetail    `json:"places"`
+	Media          []ItemMedia      `json:"media"`
 }
 
 type placeDetail struct {
@@ -47,7 +49,7 @@ func (d *Deps) ItemHandler(w http.ResponseWriter, r *http.Request) {
 	// ── Core item + maker ──────────────────────────────────────────────────
 	const itemSQL = `
 SELECT
-    p.id, p.name, p.description, p.price_cents,
+    p.id, p.name, p.description, p.price_cents, p.sale_price_cents,
     p.attributes, p.details, p.category_id::text, p.brand,
     b.id AS business_id, b.name AS business_name, b.trust_score
 FROM catalog.items p
@@ -60,12 +62,13 @@ WHERE p.id = $1 AND p.is_active`
 		businessName, brand *string
 		description         *string
 		priceCents          *int32
+		salePriceCents      *int32
 		attributes, details []byte
 		categoryID          string
 		businessTrust       *float64
 	)
 	err := d.DB.QueryRow(r.Context(), itemSQL, id).Scan(
-		&itemID, &itemName, &description, &priceCents,
+		&itemID, &itemName, &description, &priceCents, &salePriceCents,
 		&attributes, &details, &categoryID, &brand,
 		&businessID, &businessName, &businessTrust,
 	)
@@ -98,9 +101,9 @@ WITH businesses AS (
     JOIN   directory.businesses op ON op.id = pl.operated_by
     WHERE  a.item_id = $1 AND a.is_active AND pl.is_active AND op.is_active
 )
-SELECT code, name, description, weight, status, verified_at, cert_number
+SELECT code, name, short_name, description, weight, status, verified_at, cert_number
 FROM (
-    SELECT s.code, s.name, s.description, s.weight,
+    SELECT s.code, s.name, s.short_name, s.description, s.weight,
            es.status, es.verified_at, es.cert_number
     FROM   catalog.entity_signals es
     JOIN   catalog.signals s ON s.id = es.signal_id
@@ -108,7 +111,7 @@ FROM (
 
     UNION ALL
 
-    SELECT s.code, s.name, s.description, s.weight,
+    SELECT s.code, s.name, s.short_name, s.description, s.weight,
            es.status, es.verified_at, es.cert_number
     FROM   businesses b
     JOIN   catalog.entity_signals es ON es.business_id = b.id
@@ -128,11 +131,11 @@ ORDER BY weight DESC, name`
 	var signals []Signal
 	for sigRows.Next() {
 		var code, name string
-		var description, certNumber *string
+		var description, certNumber, shortName *string
 		var verifiedAt *time.Time
 		var weight float64
 		var status string
-		if err := sigRows.Scan(&code, &name, &description, &weight,
+		if err := sigRows.Scan(&code, &name, &shortName, &description, &weight,
 			&status, &verifiedAt, &certNumber); err != nil {
 			log.Printf("ERROR signals scan item=%s: %v", id, err)
 			writeError(w, http.StatusInternalServerError, "signals scan failed")
@@ -141,6 +144,7 @@ ORDER BY weight DESC, name`
 		signals = append(signals, Signal{
 			Code:        code,
 			Name:        name,
+			ShortName:   shortName,
 			Description: description,
 			Weight:      weight,
 			Status:      status,
@@ -223,11 +227,8 @@ ORDER  BY sort_order`
 	}
 
 	// ── Assemble response ──────────────────────────────────────────────────
-	var pc *int
-	if priceCents != nil {
-		v := int(*priceCents)
-		pc = &v
-	}
+	pc := intPtr(priceCents)
+	spc := intPtr(salePriceCents)
 
 	// Other (unknown maker) has no page, so the item shows no maker.
 	var business *businessSummary
@@ -240,18 +241,19 @@ ORDER  BY sort_order`
 	}
 
 	detail := itemDetail{
-		ID:          formatUUID(itemID),
-		Name:        itemName,
-		Description: description,
-		PriceCents:  pc,
-		Attributes:  attributes,
-		Details:     details,
-		CategoryID:  categoryID,
-		Brand:       brand,
-		Business:    business,
-		Signals:     nonNil(signals),
-		Places:      nonNil(places),
-		Media:       nonNil(media),
+		ID:             formatUUID(itemID),
+		Name:           itemName,
+		Description:    description,
+		PriceCents:     pc,
+		SalePriceCents: spc,
+		Attributes:     attributes,
+		Details:        details,
+		CategoryID:     categoryID,
+		Brand:          brand,
+		Business:       business,
+		Signals:        nonNil(signals),
+		Places:         nonNil(places),
+		Media:          nonNil(media),
 	}
 
 	writeJSON(w, http.StatusOK, detail)

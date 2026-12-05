@@ -13,17 +13,19 @@ import (
 
 // discoveryResult is one item in the GET /discovery response.
 type discoveryResult struct {
-	ID           string           `json:"id"`
-	Name         string           `json:"name"`
-	Description  *string          `json:"description,omitempty"`
-	PriceCents   *int             `json:"price_cents,omitempty"`
-	Brand        *string          `json:"brand,omitempty"`
-	Business     *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
-	NearestPlace placeSummary     `json:"nearest_place"`
-	Places       []placeSummary   `json:"places"`
-	PrimaryImage *ImageVariants   `json:"primary_image,omitempty"`
-	BaseTrust    float64          `json:"base_trust"`
-	Score        float64          `json:"score"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description,omitempty"`
+	PriceCents  *int    `json:"price_cents,omitempty"`
+	// SalePriceCents is the price while on sale; absent when not on sale.
+	SalePriceCents *int             `json:"sale_price_cents,omitempty"`
+	Brand          *string          `json:"brand,omitempty"`
+	Business       *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
+	NearestPlace   placeSummary     `json:"nearest_place"`
+	Places         []placeSummary   `json:"places"`
+	PrimaryImage   *ImageVariants   `json:"primary_image,omitempty"`
+	BaseTrust      float64          `json:"base_trust"`
+	Score          float64          `json:"score"`
 }
 
 // businessSummary is an item's maker.
@@ -97,6 +99,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		itemName           string
 		description        *string
 		priceCents         *int32
+		salePriceCents     *int32
 		brand              *string
 		businessID         pgtype.UUID
 		businessName       *string
@@ -119,7 +122,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var rw rawRow
 		if err := rows.Scan(
-			&rw.itemID, &rw.itemName, &rw.description, &rw.priceCents, &rw.brand,
+			&rw.itemID, &rw.itemName, &rw.description, &rw.priceCents, &rw.salePriceCents, &rw.brand,
 			&rw.businessID, &rw.businessName, &rw.businessTrustScore,
 			&rw.plID, &rw.plName, &rw.plType, &rw.plListingURL,
 			&rw.distanceM, &rw.baseTrust, &rw.score,
@@ -154,12 +157,6 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 	for _, rw := range raws {
 		itemIDStr := formatUUID(rw.itemID)
 
-		var priceCents *int
-		if rw.priceCents != nil {
-			pc := int(*rw.priceCents)
-			priceCents = &pc
-		}
-
 		var primaryImage *ImageVariants
 		if rw.mediaKey != nil && *rw.mediaKey != "" {
 			w2, h2 := 0, 0
@@ -183,12 +180,13 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		results = append(results, discoveryResult{
-			ID:          itemIDStr,
-			Name:        rw.itemName,
-			Description: rw.description,
-			PriceCents:  priceCents,
-			Brand:       rw.brand,
-			Business:    business,
+			ID:             itemIDStr,
+			Name:           rw.itemName,
+			Description:    rw.description,
+			PriceCents:     intPtr(rw.priceCents),
+			SalePriceCents: intPtr(rw.salePriceCents),
+			Brand:          rw.brand,
+			Business:       business,
 			NearestPlace: placeSummary{
 				ID:         formatUUID(rw.plID),
 				Name:       rw.plName,
@@ -297,6 +295,7 @@ WITH ranked AS (
         p.name,
         p.description,
         p.price_cents,
+        p.sale_price_cents,
         p.brand,
         mk.id                               AS business_id,
         mk.name                             AS business_name,
@@ -328,7 +327,7 @@ WITH ranked AS (
     ORDER BY p.id, (%s) DESC
 )
 SELECT
-    id, name, description, price_cents, brand,
+    id, name, description, price_cents, sale_price_cents, brand,
     business_id, business_name, business_trust_score,
     pl_id, pl_name, pl_type, pl_listing_url,
     distance_m, base_trust, score,

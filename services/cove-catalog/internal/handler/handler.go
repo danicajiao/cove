@@ -33,6 +33,7 @@ const OtherBusinessID = "f1000001-c0ff-0000-0000-000000000000"
 type Signal struct {
 	Code        string     `json:"code"`
 	Name        string     `json:"name"`
+	ShortName   *string    `json:"short_name,omitempty"` // the chip label; clients fall back to Name
 	Description *string    `json:"description,omitempty"`
 	Weight      float64    `json:"weight"`
 	Status      string     `json:"status"`
@@ -73,6 +74,15 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 // writeError writes a JSON error body with the given HTTP status code.
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// intPtr converts a nullable int4 column to the *int the JSON bodies use.
+func intPtr(v *int32) *int {
+	if v == nil {
+		return nil
+	}
+	i := int(*v)
+	return &i
 }
 
 // nonNil returns s, or an empty slice when s is nil, so required arrays

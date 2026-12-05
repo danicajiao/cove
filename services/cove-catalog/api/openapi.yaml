@@ -294,6 +294,10 @@ components:
         name:
           type: string
           example: B Corp Certified
+        short_name:
+          type: string
+          description: The label on signal chips. Absent when `name` is already short; show `name` then.
+          example: B Corp
         description:
           type: string
         weight:
@@ -363,6 +367,10 @@ components:
         price_cents:
           type: integer
           example: 2300
+        sale_price_cents:
+          type: integer
+          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
+          example: 1800
         brand:
           type: string
           description: Plain brand name, set when the item's brand isn't a business.
@@ -469,6 +477,9 @@ components:
           type: string
         price_cents:
           type: integer
+        sale_price_cents:
+          type: integer
+          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
         attributes:
           type: object
           description: Category-specific key-value attributes (flexible jsonb).
