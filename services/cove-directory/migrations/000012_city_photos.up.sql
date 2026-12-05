@@ -30,6 +30,6 @@ VALUES
     ('c1700001-0000-4000-8000-000000000005', 'San Francisco', 'CA', ST_Point(-122.4193, 37.7793)::geography, 25000,
      'images/cities/san-francisco-ca.jpg', 1560, 1040),
     ('c1700001-0000-4000-8000-000000000006', 'New York',      'NY', ST_Point(-74.0060, 40.7128)::geography,  40000,
-     'images/cities/new-york-ny.jpg',      1560, 2344),
+     'images/cities/new-york-ny.jpg',      1560, 1039),
     ('c1700001-0000-4000-8000-000000000007', 'Seattle',       'WA', ST_Point(-122.3294, 47.6036)::geography, 30000,
      'images/cities/seattle-wa.jpg',       1560,  875);
