@@ -232,7 +232,7 @@ extension UIImage {
         name: "Southern Weather Blend",
         businessName: "Onyx Coffee Lab",
         businessID: nil,
-        brand: nil,
+        madeBy: "Onyx Coffee Lab",
         itemDescription: nil,
         places: [],
         primaryImage: nil,

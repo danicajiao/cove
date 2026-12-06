@@ -20,6 +20,7 @@ type businessDetail struct {
 	Name        string          `json:"name"`
 	Slug        *string         `json:"slug,omitempty"`
 	Description *string         `json:"description,omitempty"`
+	Type        string          `json:"type"` // organization or individual: who can start the page
 	Tier        string          `json:"tier"`
 	TrustScore  float64         `json:"trust_score"`
 	City        *string         `json:"city,omitempty"`
@@ -96,6 +97,7 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		Name:        b.Name,
 		Slug:        b.Slug,
 		Description: b.Description,
+		Type:        b.Type,
 		Tier:        b.Tier,
 		TrustScore:  b.TrustScore,
 		City:        b.City,

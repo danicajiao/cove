@@ -72,7 +72,7 @@ Cove separates **who makes** a thing from **where you find it** — *"Cove tells
 
 | Entity | Role | Carries | Local-availability gate? |
 |---|---|---|---|
-| **business** | Who makes it or runs a place: a company *or* an individual (farm, roaster, chocolatier, baker, artist, musician, brewery, boutique, market organizer), including a brand like Levi's | Provenance signals (B Corp, 1% for the Planet) + **tier** (Verified Business / Individual Lister) | No — can be national |
+| **business** | Anyone with a page: a company, a brand like Levi's, a band, *or* an individual (farm, roaster, chocolatier, baker, artist, musician, brewery, boutique, market organizer). Its roles come from links: maker, operator, vendor | **type** (organization / individual) + provenance signals (B Corp, 1% for the Planet) + **tier** (Verified Business / Individual Lister) | No — can be national |
 | **place** | Where you go. `type` is one of café, restaurant, bar, bakery, dessert shop, shop, gallery, studio, market, venue, taproom | **location** + optional category tags (`place_categories`) + exactly one operating business, whose trust signals it shows ([Businesses, places and vendors](#businesses-places-and-vendors)) | **Yes — must be local** |
 | **item** | What a business makes, and what a user searches for | Its own signals (USDA Organic); made by **one** business, **sold at** many places; a **kind** that says how it's sold (planned) | Via its places |
 
@@ -162,14 +162,30 @@ An item's **kind** says how it's sold, and so which places can have it:
 
 ### Brands and unknown makers
 
-> **Status:** Partly built. The fallback business Other exists (cove-directory `000005_businesses`, fixed ID `f1000001-c0ff-0000-0000-000000000000`). The rest is planned: `catalog.items.business_id` is still nullable, and `catalog.items.brand` still holds a plain brand name for items without a maker.
+> **Status:** Built (#522). Every item has a maker: `catalog.items.business_id` is `NOT NULL` and `catalog.items.brand` is gone (cove-catalog `000012_items_require_maker` and `000013_drop_item_brand`). The fallback business Other has the fixed ID `f1000001-c0ff-0000-0000-000000000000` (cove-directory `000005_businesses`).
 
-Every item has a maker, and the maker is a business:
+`directory.businesses` holds anyone with a page. What a business does comes from its links, not from a column:
 
-- **Brands are businesses.** Levi's and DWR get business pages like any other maker. The community can start one, and the business claims it later ([Listings and ownership](#listings-and-ownership)). A page doesn't mean a boost: a brand with no trust signals adds nothing to the ranking. Vintage Levi's at a family-owned consignment shop has Levi's as its maker, and the shop is still what Cove promotes. Resale is itself a values signal on the shop's business.
-- **Unknown makers share one fallback business, Other** (slug `other`). It has no page: `GET /businesses/{id}` returns 404 for it, a place never shows it as its operator, it is never a vendor (a `CHECK` on `place_vendors`) and it can't be followed. It stays out of business listings and trust scoring, and discovery returns no `business` for its items. It must stay active, since discovery hides items whose maker is inactive. Whoever adds the item picks "Other" as the maker; item cards and Item Details show "Other" as plain text, and "More at" the place instead of "More from" the maker.
+| Role | Link | Example |
+|---|---|---|
+| Maker | `catalog.items.business_id` | Onyx makes its coffee; Levi's makes 501s; Pink Floyd makes the tee and the record |
+| Operator | `directory.places.operated_by` | Garage Sale runs its shops; Jarman and Co runs South Pearl Street Market |
+| Vendor | `directory.place_vendors` | Mango Tree Coffee sells at the market |
 
-Once brands are backfilled as businesses, `business_id` becomes `NOT NULL` and `brand` is dropped. Whether the community can start a page for an individual maker is still open ([Open items](#open-items)).
+One business can hold any mix. Jarman and Co only operates; Levi's only makes, as far as Denver goes; Garage Sale operates and sells other makers' items.
+
+**`type` says who can start the page.** It is `organization` or `individual`:
+
+| Type | Who starts the page | Examples |
+|---|---|---|
+| `organization` | The community can start it, and the organization claims it later ([Listings and ownership](#listings-and-ownership)) | A shop, a roaster, a brand, an events company, a band |
+| `individual` | Only the person: they create or claim their own page. Their places' addresses stay hidden unless they choose otherwise | A painter, a potter, a solo musician selling at markets |
+
+A band is an organization even though its members are people. `kind` stays the free-text label on the Business Card ("Roaster", "Denim", "Band").
+
+- **Brands are businesses.** Levi's and DWR get business pages like any other maker. A page doesn't mean a boost: a brand with no trust signals adds nothing to the ranking and stays off the Home list. Vintage Levi's at a family-owned consignment shop has Levi's as its maker, and the shop is still what Cove promotes. Resale is itself a values signal on the shop's business.
+- **Artists are makers too.** A band's merch and records have the band as their maker.
+- **Unknown makers share one fallback business, Other** (slug `other`). It has no page: `GET /businesses/{id}` returns 404 for it, a place never shows it as its operator, it is never a vendor (a `CHECK` on `place_vendors`) and it can't be followed. It stays out of business listings and trust scoring, and discovery and item details return no `business` for its items. It must stay active, since discovery hides items whose maker is inactive. Whoever adds the item picks "Other" as the maker; item cards and Item Details show "Other" as plain text, and "More at" the place instead of "More from" the maker.
 
 ### Place categories
 
@@ -202,7 +218,7 @@ A listing can start with Cove or with the community, and the business can claim 
 
 - **Adding a place:** anyone can submit one. It needs a real Denver-area address and a duplicate check, and Cove approves it before it goes live. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
 - **Editing a listing:** people suggest edits, and nobody edits an unclaimed page directly.
-- **Adding a business:** anyone can submit a company, including a brand like Levi's, since every item needs a maker ([Brands and unknown makers](#brands-and-unknown-makers)). An individual appears only as a name attached to a place until they opt in, because a maker can be one person working from home.
+- **Adding a business:** anyone can submit an organization, including a brand like Levi's or a band, since every item needs a maker ([Brands and unknown makers](#brands-and-unknown-makers)). An individual creates or claims their own page; until then they appear only as a name attached to a place, because a maker can be one person working from home.
 - **Claiming a listing:** Cove verifies the claim through a contact already tied to the business, such as its public phone number or website domain, never a contact the claimant supplies. A claim proves control of the listing. `tier` and the trust signals stay separate from it.
 - **Running a listing:** the claimant becomes the owner and can add admins and staff. These are normal Cove accounts, and one person can manage several listings.
 - **Leaving:** a business can give up its claim, which returns the listing to unclaimed. It cannot delete the listing or the community's content, except to remove a home address or to honor an individual's privacy request.
@@ -727,6 +743,8 @@ CREATE TABLE directory.businesses (
     name        text        NOT NULL,
     slug        text        UNIQUE,
     description text,
+    type        text        NOT NULL DEFAULT 'organization'
+                CHECK (type IN ('organization', 'individual')),  -- who can start the page
     kind        text,                              -- Business Card label: 'Roaster', 'Outdoor Apparel', 'Events' (free text)
     tier        text        NOT NULL DEFAULT 'individual_lister',  -- 'verified_business' | 'individual_lister'
     trust_score numeric     NOT NULL DEFAULT 0,    -- materialized from the business's signals
@@ -815,10 +833,9 @@ CREATE INDEX ON directory.cities USING GIST (location);
 ```sql
 CREATE TABLE catalog.items (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    business_id uuid        REFERENCES directory.businesses(id),  -- the maker; nullable today, planned NOT NULL
+    business_id uuid        NOT NULL REFERENCES directory.businesses(id),  -- the maker; Other when unknown
     category_id uuid        NOT NULL REFERENCES catalog.categories(id),
     name        text        NOT NULL,
-    brand       text,                                -- plain brand name; dropped once brands are businesses
     description text,
     price_cents integer,                             -- nullable: informational; no transactions in v1
     sale_price_cents integer,                        -- the price while on sale, below price_cents; NULL when not on sale
@@ -967,7 +984,7 @@ Until community listings ship, every row is seeded by a migration ([Database Mig
 | Garage Sale | Vintage & Bar | Garage Sale Vintage (Larimer Square, Denver; Broadway, Nashville) and Garage Sale Bar (Nashville) | Secondhand, Anti Fast Fashion |
 | Denver Plant Club | Plants | Denver Plant Club | Fair Trade Goods |
 
-- **Items:** cove-catalog `000011_seed_figma_catalog` adds 25 items. Each business's items are available at every place it operates. Garage Sale's secondhand items are listed by the shop at Larimer Square only, under the fallback maker Other or a brand that isn't a business (Levi's, Free People, Tony Lama…). Mafafas, Mexico and the Mango Tree Blend are on sale.
+- **Items:** cove-catalog `000011_seed_figma_catalog` adds 25 items. Each business's items are available at every place it operates. Garage Sale's secondhand items are listed by the shop at Larimer Square only, under the fallback maker Other or a brand (Levi's, Free People, Tony Lama, Pink Floyd, Fleetwood Mac), which cove-directory `000013_business_types` adds as businesses. Mafafas, Mexico and the Mango Tree Blend are on sale.
 - **Removed:** Ritual Coffee Roasters, iets franz… and HOMESHAKE, with their items and online stores (cove-directory `000011_remove_demo_businesses`, after the catalog seed deletes their items). The demo Southern Weather Blend item went too; Onyx's Southern Weather is reseeded as a new item.
 - **Cities:** Denver, Atlanta, Miami, Dallas, San Francisco, New York and Seattle, each centered on its city hall with a 25 to 40 km radius and a header photo (cove-directory `000008_cities` and `000012_city_photos`). The photos and their sources are in `services/cove-directory/media/city-images.csv`; see [Seed images uploaded by hand](MEDIA_ARCHITECTURE.md#seed-images-uploaded-by-hand).
 
@@ -981,7 +998,7 @@ The discovery query is the product. "handmade ceramics near me" composes **three
 
 ```sql
 SELECT DISTINCT ON (i.id)
-    i.id, i.name, i.brand,
+    i.id, i.name,
     mk.name AS business_name,                            -- the maker; omitted for Other
     pl.name AS place_name,
     pl.type AS place_type,
@@ -991,7 +1008,7 @@ SELECT DISTINCT ON (i.id)
       + CASE WHEN op.id IS DISTINCT FROM mk.id
              THEN COALESCE(op.trust_score, 0) ELSE 0 END AS base_trust  -- maker + operator, each once
 FROM catalog.items i
-LEFT JOIN directory.businesses mk ON mk.id = i.business_id   -- LEFT: an item may have no maker
+JOIN directory.businesses      mk ON mk.id = i.business_id   -- every item has a maker
 JOIN catalog.availability      a  ON a.item_id = i.id
 JOIN directory.places          pl ON pl.id = a.place_id
 LEFT JOIN directory.businesses op ON op.id = pl.operated_by  -- the place's operator; counts 0
@@ -999,7 +1016,7 @@ LEFT JOIN directory.businesses op ON op.id = pl.operated_by  -- the place's oper
                                  AND op.id <> $other,
      websearch_to_tsquery('english', $query) q
 WHERE i.is_active
-  AND (mk.id IS NULL OR mk.is_active)
+  AND mk.is_active
   AND a.is_active AND pl.is_active
   AND ST_DWithin(pl.location, $loc, $radius)  -- GiST: proximity gate + integrity
   AND i.search_vec @@ q                        -- GIN: relevance match
@@ -1015,7 +1032,7 @@ This is a simplified form of `buildDiscoverySQL` in `services/cove-catalog/inter
 
 That blended score is Cove's secret sauce. Yelp ranks by ad spend, Google by review volume; Cove ranks by **trust + proximity + relevance** — the thing competitors cannot cheaply copy, because it requires rebuilding the incentive structure. (An item available at several nearby places collapses to one result via `DISTINCT ON (i.id)` keeping the best place; the response can still list all nearby places under "Sold at.")
 
-**Planned changes.** Once item kinds ship, the query joins `catalog.item_places` instead of `availability`, so every-location house-made items match at each place their maker runs. With `business_id` required, the maker join becomes an inner join and `i.brand` goes.
+**Planned changes.** Once item kinds ship, the query joins `catalog.item_places` instead of `availability`, so every-location house-made items match at each place their maker runs.
 
 ---
 
@@ -1097,7 +1114,7 @@ Items still open:
 6. **`details` on products vs a separate table** — folded into a `details` JSONB column here; split back out only if payloads get large enough to hurt list queries.
 7. **`user_flags`** — the table and its one flag (`interests_onboarded`) are documented in the `profile` schema above; #368 tracks defining further flags and their owner.
 8. **Place sourcing** — whether people add a place by searching an existing maps source instead of typing it in, and which source's terms allow Cove to keep that data.
-9. **Community pages for individual makers** — brands get community-started business pages. Whether the community can start one for an individual, who otherwise appears only as a name until they opt in, is undecided. The other open questions about item kinds and the place list are in [Item Availability](ITEM_AVAILABILITY.md#decisions-and-open-questions).
+9. ~~**Community pages for individual makers**~~ — resolved (#522): `businesses.type` is `organization` or `individual`. The community can start an organization's page; an individual creates or claims their own, and their places' addresses stay hidden unless they choose otherwise ([Brands and unknown makers](#brands-and-unknown-makers)). The other open questions about item kinds and the place list are in [Item Availability](ITEM_AVAILABILITY.md#decisions-and-open-questions).
 
 ---
 
@@ -1135,3 +1152,4 @@ Items still open:
 - **Version 8.0** (December 2026) — **Businesses operate places (epic #459, built).** `directory.producers` → `directory.businesses` and every `producer_id` → `business_id`; `places.run_by_producer_id` → `operated_by NOT NULL`, with a business created for each place that had none; `places.trust_score` dropped. Place signals moved onto their operators and `entity_signals.place_id` was dropped, so signals attach to businesses and items only. Added `directory.place_vendors` ("sells at") and the fallback business Other. `listing_source` `producer_listed` → `business_listed`, and `profile.follows.producer_id` → `business_id`. `GET /businesses/{id}` replaces `/producers/{id}` (kept as a deprecated alias) and returns `places` and `sells_at`; `GET /places/{id}` returns `operated_by` and `vendors`. Discovery trust is the maker's plus the operator's, each business once. Seeded South Pearl Street Market. "Producer" now appears only in rename notes and this history. Planned `directory.memberships` keeps only the business side.
 - **Version 8.1** (December 2026) — **Home screen (epic #499).** Added `catalog.items.sale_price_cents` (below `price_cents`, `NULL` when not on sale), `catalog.signals.short_name` (chip label, falling back to `name`), `kind` on `directory.businesses` and `directory.places` (card labels), and `directory.cities` with `GET /cities/nearest`. Added `GET /places` and `GET /businesses` for Home's lists. Replaced the demo seed data with the Figma businesses, places and items, and removed Ritual Coffee Roasters, iets franz… and HOMESHAKE. See [Seed data](#seed-data).
 - **Version 8.2** (December 2026) — **Home section limits (#518).** `GET /discovery` takes an optional `limit` (1–100, default 25). Home asks for 4 places (`GET /places`), 4 popular items (`GET /discovery`) and 4 businesses (`GET /businesses`); the directory lists already took `limit` (1–50, default 10).
+- **Version 8.3** (December 2026) — **Every item has a maker (#522).** Added `directory.businesses.type` (`organization` or `individual`: who can start the page). Brands, bands and artists are businesses; a business's roles (maker, operator, vendor) come from its links. The five brands on Garage Sale items became businesses, `catalog.items.business_id` became `NOT NULL` with Other for unknown makers, and `catalog.items.brand` was dropped, along with `brand` in `GET /discovery` and `GET /items/{id}`. `GET /businesses/{id}` returns `type`. Resolved open item 9.

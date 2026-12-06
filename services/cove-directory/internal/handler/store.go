@@ -111,6 +111,7 @@ type BusinessRow struct {
 	Name        string
 	Slug        *string
 	Description *string
+	Type        string
 	Tier        string
 	TrustScore  float64
 	City        *string
@@ -183,14 +184,14 @@ func NewPGStore(db *pgxpool.Pool) *PGStore {
 // Business implements Store.
 func (s *PGStore) Business(ctx context.Context, id string) (BusinessRow, error) {
 	const q = `
-SELECT id, name, slug, description, tier, trust_score, city, state, website_url
+SELECT id, name, slug, description, type, tier, trust_score, city, state, website_url
 FROM   directory.businesses
 WHERE  id = $1 AND is_active`
 
 	var b BusinessRow
 	var bID pgtype.UUID
 	err := s.DB.QueryRow(ctx, q, id).Scan(
-		&bID, &b.Name, &b.Slug, &b.Description, &b.Tier, &b.TrustScore,
+		&bID, &b.Name, &b.Slug, &b.Description, &b.Type, &b.Tier, &b.TrustScore,
 		&b.City, &b.State, &b.WebsiteURL,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {

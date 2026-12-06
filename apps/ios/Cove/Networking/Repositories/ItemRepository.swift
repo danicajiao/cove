@@ -18,7 +18,7 @@ import Foundation
 ///
 /// **Polymorphism:** Methods return `[any Item]` or `any Item`. The cove-api
 /// implementation always returns `DiscoveryItem`; callers cast with `as?` to
-/// read its business, brand, places and image variants.
+/// read its maker, places and image variants.
 protocol ItemRepository {
     /// Fetches up to `limit` items for Home's Popular items, best ranked first.
     func fetchHome(limit: Int) async throws -> [any Item]

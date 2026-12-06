@@ -35,7 +35,7 @@ Migrations are plain SQL files in numbered pairs (`000001_name.up.sql` / `000001
 
 All services share the same `cove` database, so a separate table per service is required — a single shared `schema_migrations` table would conflict when services are at different migration versions. The table name is passed to golang-migrate via `x-migrations-table` in the connection string (see [Running migrations](#running-migrations)).
 
-**Run order: cove-directory, then cove-catalog, then cove-user.** Roll back in the reverse order. The [Home screen seed](#home-screen-epic-499) is the exception: cove-directory `000011` runs after cove-catalog `000011`.
+**Run order: cove-directory, then cove-catalog, then cove-user.** Roll back in the reverse order. The exceptions are listed in `scripts/migration-order`: in the [Home screen seed](#home-screen-epic-499) cove-directory `000011` runs after cove-catalog `000011`, and in [Every item has a maker](#every-item-has-a-maker-522) cove-catalog `000013` runs after the new images roll out.
 
 - `catalog` has foreign keys into `directory` (items, availability, signals and media reference businesses and places), and cove-catalog `000008` reads `directory.places.operated_by` from cove-directory `000005`.
 - `profile` has foreign keys into `catalog` and `directory` (favorites, follows, interests, activity).
@@ -205,6 +205,28 @@ Then roll out the new `cove-directory`, `cove-catalog` and `cove-api` images. Ev
 If cove-directory `000011` runs before cove-catalog `000011`, it stops with an error and leaves the version dirty at 11 with nothing changed. Run `force 10` on cove-directory, then continue from step 4.
 
 Rolling back reverses the order: cove-directory `down 2` (`000012` and `000011`), cove-catalog `down 2`, then cove-directory `down 3`.
+
+### Every item has a maker (#522)
+
+A brand, a band or an artist is a business, so every item has a maker and `catalog.items.brand` goes away. Dropping the column waits for the new `cove-catalog`, because the one running now selects it.
+
+| Order | Service | Migrations | What they do |
+|---|---|---|---|
+| 1 | `cove-directory` | `000013_business_types` | Adds `businesses.type` (`organization` or `individual`, every existing row `organization`) and the five brands from Garage Sale as businesses: Levi’s, Free People, Tony Lama, Pink Floyd and Fleetwood Mac |
+| 2 | `cove-catalog` | `000012_items_require_maker` | Points brand-only items at the business with the brand's name, the rest with no maker at Other, and makes `items.business_id` `NOT NULL` |
+| 3 | | | Roll out the new `cove-directory`, `cove-catalog` and `cove-api` images |
+| 4 | `cove-catalog` | `000013_drop_item_brand` | Drops `items.brand` |
+
+```bash
+migrate -path services/cove-directory/migrations -database "<directory url>" up
+migrate -path services/cove-catalog/migrations   -database "<catalog url>" goto 12
+# merge the bump PR and wait for the rollout
+migrate -path services/cove-catalog/migrations   -database "<catalog url>" up
+```
+
+`000012_items_require_maker` stops with an error, changing nothing, if an item's brand matches no business or differs from its maker's name. Add the brand as a business in cove-directory, then run `force 11` on cove-catalog and rerun.
+
+Rolling back reverses the order: cove-catalog `down 2`, then cove-directory `down 1`. The brands' items go back to brand-only; items moved to Other stay with Other.
 
 ---
 

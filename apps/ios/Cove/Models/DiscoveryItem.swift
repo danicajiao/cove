@@ -42,17 +42,13 @@ struct DiscoveryItem: Item {
     // MARK: - Display
 
     var name: String
-    /// Absent for brand-only and secondhand items, and for items made by the fallback business "Other".
+    /// Absent for items made by the fallback business "Other", which has no page.
     var businessName: String?
     var businessID: String?
-    /// Plain brand name, set when the item's brand isn't a business.
-    var brand: String?
+    /// "Made by" line: the maker's name, or "Other" when the maker is unknown.
+    /// Empty when the response carries no maker (`PlaceItem`).
+    var madeBy: String
     var itemDescription: String?
-
-    /// "Made by" line: the business when there is one, otherwise the brand.
-    var madeBy: String {
-        businessName ?? brand ?? ""
-    }
 
     /// Places that sell this item ("Where to find it"), nearest first for discovery results.
     var places: [Place]
@@ -81,6 +77,10 @@ struct DiscoveryItem: Item {
 // MARK: - Factory
 
 extension DiscoveryItem {
+    /// Shown as the maker when it is unknown. The API leaves out the fallback
+    /// business Other, since it has no page.
+    static let otherMaker = "Other"
+
     /// Creates a `DiscoveryItem` from a `GET /discovery` result.
     init(discovery: Components.Schemas.DiscoveryResult) {
         id = discovery.id
@@ -95,7 +95,7 @@ extension DiscoveryItem {
         name = discovery.name
         businessName = discovery.business?.name
         businessID = discovery.business?.id
-        brand = discovery.brand
+        madeBy = discovery.business?.name ?? Self.otherMaker
         itemDescription = discovery.description
         places = discovery.places.map {
             Place(id: $0.id, name: $0.name, type: $0._type.rawValue, listingURL: $0.listing_url)
@@ -120,7 +120,7 @@ extension DiscoveryItem {
         name = placeItem.name
         businessName = nil
         businessID = nil
-        brand = nil
+        madeBy = ""
         itemDescription = nil
         places = []
 
@@ -141,7 +141,7 @@ extension DiscoveryItem {
         name = detail.name
         businessName = detail.business?.name
         businessID = detail.business?.id
-        brand = detail.brand
+        madeBy = detail.business?.name ?? Self.otherMaker
         itemDescription = detail.description
         places = (detail.places ?? []).map {
             Place(id: $0.id, name: $0.name, type: $0._type, listingURL: $0.listing_url)

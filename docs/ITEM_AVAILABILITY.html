@@ -591,7 +591,7 @@ dl.mini dd { margin: 2px 0 0; font-size: 14px; }
         <dl>
           <div><dt>directory.places.operated_by</dt><dd>The one business that runs a place, required. Thump → 1 place, Onyx → 8, Gallery 12's business → 1.</dd></div>
           <div><dt>directory.place_vendors (business_id, place_id, schedule, note)</dt><dd>Businesses that sell at a place without running it, like a market's vendors.</dd></div>
-          <div><dt>catalog.items.business_id</dt><dd>Who makes the item. Nullable today, for brand-only and secondhand items.</dd></div>
+          <div><dt>catalog.items.business_id</dt><dd>Who makes the item, required. A brand or a band is a business too; Other when the maker is unknown.</dd></div>
           <div><dt>directory.businesses: Other</dt><dd>The shared maker for items whose maker isn't known. No page, and it stays out of business listings and trust scoring.</dd></div>
           <div><dt>catalog.availability (item_id, place_id, listing_source)</dt><dd>Which places carry an item. <code>listing_source</code> already tells "their own place" (business_listed) from a stockist (place_listed).</dd></div>
           <div><dt>catalog.entity_signals</dt><dd>Trust signals like B Corp, attached to a business or an item. A place shows its operator's.</dd></div>

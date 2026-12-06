@@ -15,14 +15,18 @@
 #   before the rename (danicajiao/cove#494).
 # - catalog 000011 seeds items for the businesses and places directory 000010
 #   adds, and deletes the demo items whose businesses directory 000011 then
-#   deletes. So directory stops at 000010 until catalog is up
+#   deletes. So directory stops at 000010 until catalog has 000011
 #   (danicajiao/cove#503).
+# - catalog 000012 points brand-only items at the brands directory 000013
+#   adds, so directory is up before catalog goes past 000011
+#   (danicajiao/cove#522).
 
 cove-directory 4
 cove-catalog 7
 cove-user 3
 
 cove-directory 10
-cove-catalog up
+cove-catalog 11
 cove-directory up
+cove-catalog up
 cove-user up
