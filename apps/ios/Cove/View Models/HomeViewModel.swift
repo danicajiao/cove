@@ -10,6 +10,9 @@ import SwiftUI
 
 @MainActor
 class HomeViewModel: ObservableObject {
+    /// How many places, popular items and businesses Home shows.
+    static let sectionLimit = 4
+
     @Published var items = [any Item]()
     @Published var isLoadingItems = false
     /// The city covering the user's location, for the header photo. `nil` outside
@@ -131,7 +134,11 @@ class HomeViewModel: ObservableObject {
         isLoadingPlaces = true
         defer { isLoadingPlaces = false }
         do {
-            places = try await homeRepository.fetchNearbyPlaces(lat: location.latitude, lon: location.longitude)
+            places = try await homeRepository.fetchNearbyPlaces(
+                lat: location.latitude,
+                lon: location.longitude,
+                limit: Self.sectionLimit
+            )
         } catch {
             print("❌ fetchNearbyPlaces failed: \(error)")
         }
@@ -142,7 +149,11 @@ class HomeViewModel: ObservableObject {
         isLoadingBusinesses = true
         defer { isLoadingBusinesses = false }
         do {
-            businesses = try await homeRepository.fetchFeaturedBusinesses(lat: location.latitude, lon: location.longitude)
+            businesses = try await homeRepository.fetchFeaturedBusinesses(
+                lat: location.latitude,
+                lon: location.longitude,
+                limit: Self.sectionLimit
+            )
         } catch {
             print("❌ fetchFeaturedBusinesses failed: \(error)")
         }
@@ -211,7 +222,7 @@ class HomeViewModel: ObservableObject {
 
         isLoadingItems = true
         defer { isLoadingItems = false }
-        let fetched = try await itemRepository.fetchHome()
+        let fetched = try await itemRepository.fetchHome(limit: Self.sectionLimit)
 
         if fetched.isEmpty {
             print("No items returned from request")

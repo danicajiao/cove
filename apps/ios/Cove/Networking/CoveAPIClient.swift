@@ -106,16 +106,18 @@ final class CoveAPIClient: @unchecked Sendable {
     ///   - lat: Latitude in decimal degrees. Must be paired with `lon` for proximity scoring.
     ///   - lon: Longitude in decimal degrees. Must be paired with `lat`.
     ///   - radius: Search radius in metres. Applies only when `lat`/`lon` are present; defaults to 50 km server-side.
+    ///   - limit: Most results to return (1–100). When `nil` the gateway returns 25.
     /// - Returns: An array of `DiscoveryResult` items ordered by blended score.
     func discovery(
         query: String? = nil,
         category: String? = nil,
         lat: Double? = nil,
         lon: Double? = nil,
-        radius: Double? = nil
+        radius: Double? = nil,
+        limit: Int? = nil
     ) async throws -> [Components.Schemas.DiscoveryResult] {
         let response = try await client.getDiscovery(
-            query: .init(q: query, lat: lat, lon: lon, radius: radius, category: category)
+            query: .init(q: query, lat: lat, lon: lon, radius: radius, category: category, limit: limit)
         )
         switch response {
         case let .ok(okResult):

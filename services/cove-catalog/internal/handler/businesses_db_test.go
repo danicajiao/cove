@@ -315,6 +315,33 @@ func TestDiscoveryTrust_ResolvesFromBusinesses(t *testing.T) {
 	}
 }
 
+func TestDiscoveryLimit_CapsResults(t *testing.T) {
+	db := testPool(t)
+	f := setupFixture(t, db)
+	d := &Deps{DB: db}
+
+	var all, two struct {
+		Results []struct {
+			ID string `json:"id"`
+		} `json:"results"`
+	}
+	getJSON(t, d, "/discovery?q="+url.QueryEscape(f.token), &all)
+	getJSON(t, d, "/discovery?limit=2&q="+url.QueryEscape(f.token), &two)
+
+	if len(all.Results) <= 2 {
+		t.Fatalf("fixture returned %d items without a limit; need more than 2", len(all.Results))
+	}
+	if len(two.Results) != 2 {
+		t.Fatalf("limit=2 returned %d items", len(two.Results))
+	}
+	// The cap keeps the ranking: the two results are the top two.
+	for i := range two.Results {
+		if two.Results[i].ID != all.Results[i].ID {
+			t.Errorf("result %d = %s, want %s", i, two.Results[i].ID, all.Results[i].ID)
+		}
+	}
+}
+
 func TestOtherMaker_ReturnsNoBusiness(t *testing.T) {
 	db := testPool(t)
 	f := setupFixture(t, db)

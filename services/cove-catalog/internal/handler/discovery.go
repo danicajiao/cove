@@ -50,12 +50,19 @@ type placeSummary struct {
 //   - lat, lon — decimal-degree coordinates; must appear together
 //   - radius   — search radius in metres (default 50 000 when lat/lon provided)
 //   - category — ltree path; scopes results to that subtree (e.g. "food.coffee")
+//   - limit    — most results to return, 1–100 (default 25)
 func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("q")
 	latStr := r.URL.Query().Get("lat")
 	lonStr := r.URL.Query().Get("lon")
 	radiusStr := r.URL.Query().Get("radius")
 	category := r.URL.Query().Get("category")
+
+	limit, ok := parseDiscoveryLimit(r.URL.Query().Get("limit"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("limit must be a whole number from 1 to %d", maxDiscoveryLimit))
+		return
+	}
 
 	var lat, lon, radiusM *float64
 	if latStr != "" || lonStr != "" {
@@ -84,7 +91,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		radiusM = &defaultRadius
 	}
 
-	sql, args := buildDiscoverySQL(q, lat, lon, radiusM, category)
+	sql, args := buildDiscoverySQL(q, lat, lon, radiusM, category, limit)
 
 	rows, err := d.DB.Query(r.Context(), sql, args...)
 	if err != nil {
@@ -117,7 +124,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var raws []rawRow
-	itemIDs := make([]pgtype.UUID, 0, 25)
+	itemIDs := make([]pgtype.UUID, 0, limit)
 
 	for rows.Next() {
 		var rw rawRow
@@ -204,6 +211,24 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
 
+const (
+	defaultDiscoveryLimit = 25
+	maxDiscoveryLimit     = 100
+)
+
+// parseDiscoveryLimit reads the limit query param. Empty means the default;
+// anything that isn't a whole number from 1 to maxDiscoveryLimit is rejected.
+func parseDiscoveryLimit(raw string) (int, bool) {
+	if raw == "" {
+		return defaultDiscoveryLimit, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 || n > maxDiscoveryLimit {
+		return 0, false
+	}
+	return n, true
+}
+
 // discoveryTrustExpr is an item's trust at a place: its maker's trust_score
 // plus the place operator's. A business that both makes the item and runs the
 // place counts once. The fallback business Other adds nothing, and an inactive
@@ -216,8 +241,8 @@ var discoveryTrustExpr = fmt.Sprintf(`(
 // buildDiscoverySQL constructs the discovery SELECT and its bound arguments.
 // All parameters except the active flags are optional; the query degrades
 // gracefully when none of q / geo / category are supplied (returns all active
-// items ranked by trust score).
-func buildDiscoverySQL(q string, lat, lon, radiusM *float64, category string) (string, []any) {
+// items ranked by trust score). limit caps the number of rows.
+func buildDiscoverySQL(q string, lat, lon, radiusM *float64, category string, limit int) (string, []any) {
 	var args []any
 	n := 0
 	bind := func(v any) string {
@@ -244,6 +269,7 @@ func buildDiscoverySQL(q string, lat, lon, radiusM *float64, category string) (s
 	if hasCat {
 		catRef = bind(category)
 	}
+	limitRef := bind(limit)
 
 	// Geography point expression used in both score and WHERE.
 	var geoPoint string
@@ -334,13 +360,14 @@ SELECT
     media_key, img_width, img_height
 FROM ranked
 ORDER BY score DESC
-LIMIT 25`,
+LIMIT %s`,
 		distanceExpr,
 		discoveryTrustExpr,
 		scoreExpr,
 		OtherBusinessID,
 		whereClause,
 		scoreExpr,
+		limitRef,
 	)
 
 	return sql, args

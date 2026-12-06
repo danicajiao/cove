@@ -130,7 +130,7 @@
             .init(id: "f6000001-c171-0000-0000-000000000001", name: "Denver", state: "CO", distance_m: 1200)
         }
 
-        func fetchNearbyPlaces(lat _: Double, lon _: Double) async throws -> [Components.Schemas.NearbyPlace] {
+        func fetchNearbyPlaces(lat _: Double, lon _: Double, limit _: Int) async throws -> [Components.Schemas.NearbyPlace] {
             [
                 .init(
                     id: "f2000001-cafe-0000-0000-000000000010",
@@ -157,7 +157,7 @@
             ]
         }
 
-        func fetchFeaturedBusinesses(lat _: Double, lon _: Double) async throws -> [Components.Schemas.FeaturedBusiness] {
+        func fetchFeaturedBusinesses(lat _: Double, lon _: Double, limit _: Int) async throws -> [Components.Schemas.FeaturedBusiness] {
             [
                 .init(
                     id: PreviewDirectory.IDs.mangoTree,
