@@ -277,7 +277,7 @@ Visit lists are user data, so they live in `cove-user`'s `profile` schema (see [
 | `directory.places.operated_by` (`NOT NULL`) | Which business runs a place. Thump runs 1, Call Your Mother 5, Onyx 8, and a gallery is run by its own business. |
 | `directory.place_vendors` | Businesses that sell at a place without running it, such as market vendors, with an optional schedule and note |
 | `directory.businesses` row `Other` (`f1000001-c0ff-0000-0000-000000000000`) | The shared maker for items whose maker isn't known. No page, no vendor rows, no follows, no trust. |
-| `catalog.items.business_id` (nullable today), `catalog.items.brand` | Who makes the item, or a plain brand name. The maker becomes required and `brand` is retired. |
+| `catalog.items.business_id` (`NOT NULL`) | Who makes the item: a business, a brand, a band or an artist, or Other when unknown (#522) |
 | `catalog.items.price_cents` | The list price |
 | `catalog.availability` (`item_id`, `place_id`, `listing_source`, `is_active`) | Which places have an item. `listing_source` already tells the maker's own listing (`business_listed`) apart from a stockist's (`place_listed`). |
 | `catalog.entity_signals` | Trust signals like B Corp, on a business or an item. A place shows its operator's. |

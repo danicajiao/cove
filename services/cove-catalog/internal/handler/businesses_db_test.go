@@ -65,18 +65,18 @@ func newUUID(t *testing.T) string {
 // maker, one by the second business, and one by Other. Each business, Other
 // included, has a signal of its own.
 type fixture struct {
-	token                      string
-	maker, operator            string
-	makerPlace, operatorPlace  string
-	otherPlace                 string
-	category                   string
-	makerSig, operatorSig      string
-	otherSig, itemSig          string
-	itemAtMakerPlace           string // made by maker, at the maker's place
-	itemAtBothPlaces           string // made by maker, at both places
-	itemByOtherAtOtherPlace    string // made by Other, at Other's place
-	itemNoMakerAtOperatorPlace string // no maker, at the operator's place
-	itemMakerAtOperatorPlace   string // made by maker, at the operator's place only
+	token                     string
+	maker, operator           string
+	makerPlace, operatorPlace string
+	otherPlace                string
+	category                  string
+	makerSig, operatorSig     string
+	otherSig, itemSig         string
+	itemAtMakerPlace          string // made by maker, at the maker's place
+	itemAtBothPlaces          string // made by maker, at both places
+	itemByOtherAtOtherPlace   string // made by Other, at Other's place
+	itemOtherAtOperatorPlace  string // made by Other, at the operator's place
+	itemMakerAtOperatorPlace  string // made by maker, at the operator's place only
 }
 
 func exec(t *testing.T, db *pgxpool.Pool, sql string, args ...any) {
@@ -90,22 +90,22 @@ func setupFixture(t *testing.T, db *pgxpool.Pool) fixture {
 	t.Helper()
 	tok := randomToken(t)
 	f := fixture{
-		token:                      "zq" + tok,
-		maker:                      newUUID(t),
-		operator:                   newUUID(t),
-		makerPlace:                 newUUID(t),
-		operatorPlace:              newUUID(t),
-		otherPlace:                 newUUID(t),
-		category:                   newUUID(t),
-		makerSig:                   newUUID(t),
-		operatorSig:                newUUID(t),
-		otherSig:                   newUUID(t),
-		itemSig:                    newUUID(t),
-		itemAtMakerPlace:           newUUID(t),
-		itemAtBothPlaces:           newUUID(t),
-		itemByOtherAtOtherPlace:    newUUID(t),
-		itemNoMakerAtOperatorPlace: newUUID(t),
-		itemMakerAtOperatorPlace:   newUUID(t),
+		token:                    "zq" + tok,
+		maker:                    newUUID(t),
+		operator:                 newUUID(t),
+		makerPlace:               newUUID(t),
+		operatorPlace:            newUUID(t),
+		otherPlace:               newUUID(t),
+		category:                 newUUID(t),
+		makerSig:                 newUUID(t),
+		operatorSig:              newUUID(t),
+		otherSig:                 newUUID(t),
+		itemSig:                  newUUID(t),
+		itemAtMakerPlace:         newUUID(t),
+		itemAtBothPlaces:         newUUID(t),
+		itemByOtherAtOtherPlace:  newUUID(t),
+		itemOtherAtOperatorPlace: newUUID(t),
+		itemMakerAtOperatorPlace: newUUID(t),
 	}
 
 	var otherTrust float64
@@ -117,7 +117,7 @@ func setupFixture(t *testing.T, db *pgxpool.Pool) fixture {
 	t.Cleanup(func() {
 		ctx := context.Background()
 		items := []string{f.itemAtMakerPlace, f.itemAtBothPlaces, f.itemByOtherAtOtherPlace,
-			f.itemNoMakerAtOperatorPlace, f.itemMakerAtOperatorPlace}
+			f.itemOtherAtOperatorPlace, f.itemMakerAtOperatorPlace}
 		stmts := []struct {
 			sql  string
 			args []any
@@ -162,15 +162,15 @@ func setupFixture(t *testing.T, db *pgxpool.Pool) fixture {
 	    ($1, $6, $8, $9||' at maker place'),
 	    ($2, $6, $8, $9||' at both places'),
 	    ($3, $7, $8, $9||' by other'),
-	    ($4, NULL, $8, $9||' no maker'),
+	    ($4, $7, $8, $9||' by other at operator place'),
 	    ($5, $6, $8, $9||' maker at operator place')`,
 		f.itemAtMakerPlace, f.itemAtBothPlaces, f.itemByOtherAtOtherPlace,
-		f.itemNoMakerAtOperatorPlace, f.itemMakerAtOperatorPlace,
+		f.itemOtherAtOperatorPlace, f.itemMakerAtOperatorPlace,
 		f.maker, OtherBusinessID, f.category, f.token)
 	exec(t, db, `INSERT INTO catalog.availability (item_id, place_id) VALUES
 	    ($1, $6), ($2, $6), ($2, $7), ($3, $8), ($4, $7), ($5, $7)`,
 		f.itemAtMakerPlace, f.itemAtBothPlaces, f.itemByOtherAtOtherPlace,
-		f.itemNoMakerAtOperatorPlace, f.itemMakerAtOperatorPlace,
+		f.itemOtherAtOperatorPlace, f.itemMakerAtOperatorPlace,
 		f.makerPlace, f.operatorPlace, f.otherPlace)
 	exec(t, db, `INSERT INTO catalog.entity_signals (signal_id, business_id, item_id, status) VALUES
 	    ($1, $5, NULL, 'verified'),
@@ -242,8 +242,8 @@ func TestItemSignals_ResolveFromBusinesses(t *testing.T) {
 			f.itemAtBothPlaces, []string{"Maker signal", "Operator signal"}},
 		{"Other contributes no signals as maker or operator",
 			f.itemByOtherAtOtherPlace, []string{}},
-		{"no maker: only the operator's signals",
-			f.itemNoMakerAtOperatorPlace, []string{"Operator signal"}},
+		{"Other as maker: only the operator's signals",
+			f.itemOtherAtOperatorPlace, []string{"Operator signal"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -294,7 +294,7 @@ func TestDiscoveryTrust_ResolvesFromBusinesses(t *testing.T) {
 	}{
 		{"maker runs the place: counted once", f.itemAtMakerPlace, 2},
 		{"maker plus another operator", f.itemMakerAtOperatorPlace, 3.5},
-		{"no maker: operator only", f.itemNoMakerAtOperatorPlace, 1.5},
+		{"Other as maker: operator only", f.itemOtherAtOperatorPlace, 1.5},
 		{"Other adds nothing as maker or operator", f.itemByOtherAtOtherPlace, 0},
 		// The operator's place ranks first: 2 + 1.5 beats the maker's own 2.
 		{"two places: trust of the place shown", f.itemAtBothPlaces, 3.5},

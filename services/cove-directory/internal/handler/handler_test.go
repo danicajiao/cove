@@ -146,7 +146,7 @@ func newTestStore() *fakeStore {
 		businesses: map[string]BusinessRow{
 			mangoID: {
 				ID: mangoID, Name: "Mango Tree Coffee", Slug: strPtr("mango-tree-coffee"),
-				Tier: "verified_business", TrustScore: 3, City: strPtr("Englewood"), State: strPtr("CO"),
+				Type: "organization", Tier: "verified_business", TrustScore: 3, City: strPtr("Englewood"), State: strPtr("CO"),
 			},
 			emptyID: {ID: emptyID, Name: "Jarman and Co", Tier: "individual_lister"},
 			otherID: {ID: otherID, Name: "Other", Slug: strPtr("other"), Tier: "individual_lister"},
@@ -242,7 +242,7 @@ func TestBusinessHandler_ReturnsBusinessSignalsAndPlaces(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != mangoID || got.Name != "Mango Tree Coffee" || got.Tier != "verified_business" || got.TrustScore != 3 {
+	if got.ID != mangoID || got.Name != "Mango Tree Coffee" || got.Type != "organization" || got.Tier != "verified_business" || got.TrustScore != 3 {
 		t.Errorf("business = %+v", got)
 	}
 	if len(got.Signals) != 1 || got.Signals[0].Code != "b_corp" {

@@ -19,8 +19,7 @@ type discoveryResult struct {
 	PriceCents  *int    `json:"price_cents,omitempty"`
 	// SalePriceCents is the price while on sale; absent when not on sale.
 	SalePriceCents *int             `json:"sale_price_cents,omitempty"`
-	Brand          *string          `json:"brand,omitempty"`
-	Business       *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
+	Business       *businessSummary `json:"business,omitempty"` // nil for Other, whose items the app shows as "Other"
 	NearestPlace   placeSummary     `json:"nearest_place"`
 	Places         []placeSummary   `json:"places"`
 	PrimaryImage   *ImageVariants   `json:"primary_image,omitempty"`
@@ -107,7 +106,6 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		description        *string
 		priceCents         *int32
 		salePriceCents     *int32
-		brand              *string
 		businessID         pgtype.UUID
 		businessName       *string
 		businessTrustScore *float64
@@ -129,7 +127,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var rw rawRow
 		if err := rows.Scan(
-			&rw.itemID, &rw.itemName, &rw.description, &rw.priceCents, &rw.salePriceCents, &rw.brand,
+			&rw.itemID, &rw.itemName, &rw.description, &rw.priceCents, &rw.salePriceCents,
 			&rw.businessID, &rw.businessName, &rw.businessTrustScore,
 			&rw.plID, &rw.plName, &rw.plType, &rw.plListingURL,
 			&rw.distanceM, &rw.baseTrust, &rw.score,
@@ -192,7 +190,6 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 			Description:    rw.description,
 			PriceCents:     intPtr(rw.priceCents),
 			SalePriceCents: intPtr(rw.salePriceCents),
-			Brand:          rw.brand,
 			Business:       business,
 			NearestPlace: placeSummary{
 				ID:         formatUUID(rw.plID),
@@ -299,7 +296,7 @@ func buildDiscoverySQL(q string, lat, lon, radiusM *float64, category string, li
 	// WHERE predicates.
 	var where []string
 	// An item may have no maker; when it has one, the maker must be active.
-	where = append(where, "p.is_active", "(mk.id IS NULL OR mk.is_active)", "a.is_active", "pl.is_active")
+	where = append(where, "p.is_active", "mk.is_active", "a.is_active", "pl.is_active")
 	if hasQ {
 		where = append(where, fmt.Sprintf(
 			"p.search_vec @@ websearch_to_tsquery('english', %s)", qRef))
@@ -322,7 +319,6 @@ WITH ranked AS (
         p.description,
         p.price_cents,
         p.sale_price_cents,
-        p.brand,
         mk.id                               AS business_id,
         mk.name                             AS business_name,
         mk.trust_score                      AS business_trust_score,
@@ -337,7 +333,7 @@ WITH ranked AS (
         img.width                           AS img_width,
         img.height                          AS img_height
     FROM catalog.items             p
-    LEFT JOIN directory.businesses mk ON mk.id = p.business_id
+    JOIN directory.businesses mk ON mk.id = p.business_id
     JOIN catalog.availability      a  ON a.item_id = p.id
     JOIN directory.places          pl ON pl.id = a.place_id
     LEFT JOIN directory.businesses op ON op.id = pl.operated_by
@@ -353,7 +349,7 @@ WITH ranked AS (
     ORDER BY p.id, (%s) DESC
 )
 SELECT
-    id, name, description, price_cents, sale_price_cents, brand,
+    id, name, description, price_cents, sale_price_cents,
     business_id, business_name, business_trust_score,
     pl_id, pl_name, pl_type, pl_listing_url,
     distance_m, base_trust, score,

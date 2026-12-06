@@ -149,7 +149,7 @@ ItemSummary:
     id:         { type: string, format: uuid }
     name:       { type: string }
     priceCents: { type: integer }
-    businessName: { type: string }   # null for brand-only and secondhand items, and for Other
+    businessName: { type: string }   # null for Other (the app shows "Other")
     primaryImage:
       $ref: '#/components/schemas/ImageVariants'
 

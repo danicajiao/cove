@@ -21,8 +21,7 @@ type itemDetail struct {
 	Attributes     json.RawMessage  `json:"attributes,omitempty"`
 	Details        json.RawMessage  `json:"details,omitempty"`
 	CategoryID     string           `json:"category_id"`
-	Brand          *string          `json:"brand,omitempty"`
-	Business       *businessSummary `json:"business,omitempty"` // nil for brand-only and secondhand items, and for Other
+	Business       *businessSummary `json:"business,omitempty"` // nil for Other, whose items the app shows as "Other"
 	Signals        []Signal         `json:"signals"`
 	Places         []placeDetail    `json:"places"`
 	Media          []ItemMedia      `json:"media"`
@@ -50,7 +49,7 @@ func (d *Deps) ItemHandler(w http.ResponseWriter, r *http.Request) {
 	const itemSQL = `
 SELECT
     p.id, p.name, p.description, p.price_cents, p.sale_price_cents,
-    p.attributes, p.details, p.category_id::text, p.brand,
+    p.attributes, p.details, p.category_id::text,
     b.id AS business_id, b.name AS business_name, b.trust_score
 FROM catalog.items p
 LEFT JOIN directory.businesses b ON b.id = p.business_id
@@ -59,7 +58,7 @@ WHERE p.id = $1 AND p.is_active`
 	var (
 		itemID, businessID  pgtype.UUID
 		itemName            string
-		businessName, brand *string
+		businessName        *string
 		description         *string
 		priceCents          *int32
 		salePriceCents      *int32
@@ -69,7 +68,7 @@ WHERE p.id = $1 AND p.is_active`
 	)
 	err := d.DB.QueryRow(r.Context(), itemSQL, id).Scan(
 		&itemID, &itemName, &description, &priceCents, &salePriceCents,
-		&attributes, &details, &categoryID, &brand,
+		&attributes, &details, &categoryID,
 		&businessID, &businessName, &businessTrust,
 	)
 	if err != nil {
@@ -230,7 +229,8 @@ ORDER  BY sort_order`
 	pc := intPtr(priceCents)
 	spc := intPtr(salePriceCents)
 
-	// Other (unknown maker) has no page, so the item shows no maker.
+	// Other (unknown maker) has no page, so the response leaves out the maker
+	// and the app shows "Other".
 	var business *businessSummary
 	if businessID.Valid && formatUUID(businessID) != OtherBusinessID {
 		business = &businessSummary{
@@ -249,7 +249,6 @@ ORDER  BY sort_order`
 		Attributes:     attributes,
 		Details:        details,
 		CategoryID:     categoryID,
-		Brand:          brand,
 		Business:       business,
 		Signals:        nonNil(signals),
 		Places:         nonNil(places),

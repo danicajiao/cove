@@ -591,7 +591,7 @@ components:
           example: Booth 12
 
     BusinessDetail:
-      required: [id, name, tier, trust_score, signals, places, sells_at]
+      required: [id, name, type, tier, trust_score, signals, places, sells_at]
       properties:
         id:
           type: string
@@ -604,6 +604,10 @@ components:
           example: onyx-coffee-lab
         description:
           type: string
+        type:
+          type: string
+          enum: [organization, individual]
+          description: Who can start the page. The community can start an organization's page (a shop, a brand, a band); an individual creates or claims their own.
         tier:
           type: string
           enum: [verified_business, individual_lister]

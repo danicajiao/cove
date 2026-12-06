@@ -1273,11 +1273,8 @@ components:
           type: integer
           description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
           example: 1800
-        brand:
-          type: string
-          description: Plain brand name, set when the item's brand isn't a business.
         business:
-          description: The maker. Absent for brand-only and secondhand items, and when the maker is unknown (the fallback business Other, which has no page).
+          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
           $ref: "#/components/schemas/BusinessSummary"
         nearest_place:
           $ref: "#/components/schemas/PlaceSummary"
@@ -1393,11 +1390,8 @@ components:
         category_id:
           type: string
           format: uuid
-        brand:
-          type: string
-          description: Plain brand name, set when the item's brand isn't a business.
         business:
-          description: The maker. Absent for brand-only and secondhand items, and when the maker is unknown (the fallback business Other, which has no page).
+          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
           $ref: "#/components/schemas/BusinessSummary"
         signals:
           type: array
@@ -1575,7 +1569,7 @@ components:
           example: Booth 12
 
     BusinessDetail:
-      required: [id, name, tier, trust_score, signals, places, sells_at]
+      required: [id, name, type, tier, trust_score, signals, places, sells_at]
       properties:
         id:
           type: string
@@ -1588,6 +1582,10 @@ components:
           example: onyx-coffee-lab
         description:
           type: string
+        type:
+          type: string
+          enum: [organization, individual]
+          description: Who can start the page. The community can start an organization's page (a shop, a brand, a band); an individual creates or claims their own.
         tier:
           type: string
           enum: [verified_business, individual_lister]
