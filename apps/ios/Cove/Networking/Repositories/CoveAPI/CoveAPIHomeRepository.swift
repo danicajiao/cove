@@ -18,11 +18,11 @@ final class CoveAPIHomeRepository: HomeRepository {
         try await api.nearestCity(lat: lat, lon: lon)
     }
 
-    func fetchNearbyPlaces(lat: Double, lon: Double) async throws -> [Components.Schemas.NearbyPlace] {
-        try await api.nearbyPlaces(lat: lat, lon: lon)
+    func fetchNearbyPlaces(lat: Double, lon: Double, limit: Int) async throws -> [Components.Schemas.NearbyPlace] {
+        try await api.nearbyPlaces(lat: lat, lon: lon, limit: limit)
     }
 
-    func fetchFeaturedBusinesses(lat: Double, lon: Double) async throws -> [Components.Schemas.FeaturedBusiness] {
-        try await api.featuredBusinesses(lat: lat, lon: lon)
+    func fetchFeaturedBusinesses(lat: Double, lon: Double, limit: Int) async throws -> [Components.Schemas.FeaturedBusiness] {
+        try await api.featuredBusinesses(lat: lat, lon: lon, limit: limit)
     }
 }

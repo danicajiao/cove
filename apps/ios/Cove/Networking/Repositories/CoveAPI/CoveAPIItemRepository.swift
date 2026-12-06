@@ -25,9 +25,10 @@ final class CoveAPIItemRepository: ItemRepository {
 
     // MARK: - ItemRepository
 
-    func fetchHome() async throws -> [any Item] {
-        let results = try await api.discovery()
-        return results.map { DiscoveryItem(discovery: $0) }
+    func fetchHome(limit: Int) async throws -> [any Item] {
+        let results = try await api.discovery(limit: limit)
+        // Also capped here, for a cove-catalog that predates `limit` and returns 25.
+        return results.prefix(limit).map { DiscoveryItem(discovery: $0) }
     }
 
     func fetchItem(id: String) async throws -> any Item {
@@ -70,8 +71,8 @@ final class CoveAPIItemRepository: ItemRepository {
     /// path lookup is added, this returns top-scored items from the full feed —
     /// a reasonable fallback for the "similar items" shelf.
     func fetchSimilarItems(categoryId: String, limit: Int) async throws -> [any Item] {
-        let results = try await api.discovery()
-        return Array(results.prefix(limit).map { DiscoveryItem(discovery: $0) })
+        let results = try await api.discovery(limit: limit)
+        return results.prefix(limit).map { DiscoveryItem(discovery: $0) }
     }
 
     /// Fetches items by ID in parallel, one `GET /items/{id}` call per ID.

@@ -14,9 +14,9 @@ protocol HomeRepository {
     /// - Returns: The city, or `nil` when no city covers the point.
     func fetchNearestCity(lat: Double, lon: Double) async throws -> Components.Schemas.NearestCity?
 
-    /// Fetches places near the point, nearest first.
-    func fetchNearbyPlaces(lat: Double, lon: Double) async throws -> [Components.Schemas.NearbyPlace]
+    /// Fetches up to `limit` places near the point, nearest first.
+    func fetchNearbyPlaces(lat: Double, lon: Double, limit: Int) async throws -> [Components.Schemas.NearbyPlace]
 
-    /// Fetches businesses to feature, those with a place nearest the point first.
-    func fetchFeaturedBusinesses(lat: Double, lon: Double) async throws -> [Components.Schemas.FeaturedBusiness]
+    /// Fetches up to `limit` businesses to feature, those with a place nearest the point first.
+    func fetchFeaturedBusinesses(lat: Double, lon: Double, limit: Int) async throws -> [Components.Schemas.FeaturedBusiness]
 }

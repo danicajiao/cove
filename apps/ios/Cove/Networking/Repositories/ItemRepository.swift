@@ -12,7 +12,7 @@ import Foundation
 /// ViewModels depend on this protocol rather than on a specific data source.
 /// Swap the injected implementation (Firebase, CoveAPI, mock) without touching any ViewModel.
 ///
-/// **Ordering:** `fetchHome()` returns results in insertion order as
+/// **Ordering:** `fetchHome(limit:)` returns results in insertion order as
 /// determined by the backing store. No stable sort is guaranteed
 /// across implementations.
 ///
@@ -20,8 +20,8 @@ import Foundation
 /// implementation always returns `DiscoveryItem`; callers cast with `as?` to
 /// read its business, brand, places and image variants.
 protocol ItemRepository {
-    /// Fetches the full item catalogue for the home feed.
-    func fetchHome() async throws -> [any Item]
+    /// Fetches up to `limit` items for Home's Popular items, best ranked first.
+    func fetchHome(limit: Int) async throws -> [any Item]
 
     /// Fetches a single item by its unique ID.
     ///
