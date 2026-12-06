@@ -35,6 +35,7 @@ struct HomeView: View {
                         returnKeyType: .search,
                         leftIcon: "magnifyingglass"
                     )
+                    .anchorPreference(key: SearchFieldBoundsKey.self, value: .bounds) { $0 }
                     .padding(.horizontal, Spacing.xl)
 
                     CategoriesSection(viewModel: viewModel)
@@ -50,6 +51,24 @@ struct HomeView: View {
                     BusinessesSection(viewModel: viewModel)
                 }
                 .padding(.bottom, Spacing.xl)
+                .backgroundPreferenceValue(SearchFieldBoundsKey.self, alignment: .top) { field in
+                    // The photo runs from the top of the screen to the search
+                    // field's vertical center, wherever the header puts the field.
+                    GeometryReader { proxy in
+                        if let field {
+                            HeaderPhoto(image: viewModel.city?.image)
+                                .frame(height: proxy[field].midY)
+                                .clipped()
+                                .visualEffect { content, proxy in
+                                    // Pulling down past the top grows the photo from its
+                                    // bottom edge, so it fills the gap instead of showing
+                                    // the background, and the edge stays on the field.
+                                    let pull = max(0, proxy.frame(in: .global).minY)
+                                    return content.scaleEffect(1 + pull / proxy.size.height, anchor: .bottom)
+                                }
+                        }
+                    }
+                }
             }
             .ignoresSafeArea(edges: .top)
         }
@@ -63,16 +82,22 @@ struct HomeView: View {
 
 // MARK: - Header
 
-/// The greeting over the city photo, from the top of the screen down behind
-/// the top of the search field, with the city badge overlapping its trailing
-/// edge. Cities without a photo get a bundled street scene.
+/// Reports the search field's bounds so the city photo behind the header can
+/// end at the field's vertical center.
+private struct SearchFieldBoundsKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// The greeting, with the city badge overlapping its trailing edge. `HomeView`
+/// draws the city photo behind it, down to the search field's center.
 private struct HomeHeader: View {
     @ObservedObject var viewModel: HomeViewModel
     let safeAreaTop: CGFloat
 
-    /// Figma's photo is 208pt tall from the top of the screen with a 62pt
-    /// status bar, so it reaches 146pt into the content.
-    private static let photoDepth: CGFloat = 146
     private static let badgeDiameter: CGFloat = 143
 
     var body: some View {
@@ -101,16 +126,6 @@ private struct HomeHeader: View {
         .padding(.top, safeAreaTop + Spacing.xxxl)
         .padding(.horizontal, Spacing.xl)
         .frame(maxWidth: .infinity)
-        .background(alignment: .top) {
-            HeaderPhoto(image: viewModel.city?.image)
-                .frame(height: safeAreaTop + Self.photoDepth)
-                .visualEffect { content, proxy in
-                    // Pulling down past the top grows the photo from its bottom
-                    // edge, so it fills the gap instead of showing the background.
-                    let pull = max(0, proxy.frame(in: .global).minY)
-                    return content.scaleEffect(1 + pull / proxy.size.height, anchor: .bottom)
-                }
-        }
     }
 }
 
@@ -129,7 +144,8 @@ struct HeaderPhotoEffects: OptionSet {
 
 /// The covering city's photo, or a bundled street scene for cities without
 /// one (and when the city's photo fails to load). The brand gradient shows
-/// while a city photo loads.
+/// while a city photo loads. It fills whatever frame it's given; clip it to
+/// that frame, or a photo of another shape spills past it.
 private struct HeaderPhoto: View {
     let image: Components.Schemas.ImageVariants?
     var effects: HeaderPhotoEffects = .all
