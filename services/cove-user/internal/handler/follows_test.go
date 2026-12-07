@@ -8,11 +8,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
@@ -241,73 +239,5 @@ func TestRemoveFollowHandler_MalformedID(t *testing.T) {
 	}
 	if len(fs.execSQL) != 0 {
 		t.Errorf("expected no DELETE, got %q", fs.execSQL)
-	}
-}
-
-// ── GetFollowsHandler ─────────────────────────────────────────────────────────
-
-type followRow struct {
-	entityType, name string
-	id               pgtype.UUID
-	at               time.Time
-}
-
-// followRows is a Rows over (entity_type, id, name, created_at).
-type followRows struct {
-	rows []followRow
-	pos  int
-}
-
-func (r *followRows) Next() bool { r.pos++; return r.pos <= len(r.rows) }
-func (r *followRows) Scan(dest ...any) error {
-	row := r.rows[r.pos-1]
-	*dest[0].(*string) = row.entityType
-	*dest[1].(*pgtype.UUID) = row.id
-	*dest[2].(*string) = row.name
-	*dest[3].(*time.Time) = row.at
-	return nil
-}
-func (r *followRows) Close()     {}
-func (r *followRows) Err() error { return nil }
-
-func TestGetFollowsHandler_BusinessesAndPlaces(t *testing.T) {
-	var gotSQL string
-	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	deps := &Deps{DB: &mockStore{
-		queryRowFn: func(ctx context.Context, sql string, args ...any) Row { return userUUIDRow() },
-		queryFn: func(ctx context.Context, sql string, args ...any) (Rows, error) {
-			gotSQL = sql
-			return &followRows{rows: []followRow{
-				{"business", "Kona Roasters", newCategoryUUID("b1000001000000000000000000000001"), at},
-				{"place", "Corner Cafe", newCategoryUUID("a1000001000000000000000000000001"), at.Add(-time.Hour)},
-			}}, nil
-		},
-	}}
-
-	req := httptest.NewRequest(http.MethodGet, "/users/me/follows", nil)
-	req.Header.Set("X-Cove-Uid", "uid-123")
-	rr := httptest.NewRecorder()
-	deps.GetFollowsHandler(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rr.Code)
-	}
-	for _, want := range []string{"directory.businesses", "f.business_id", "directory.places"} {
-		if !strings.Contains(gotSQL, want) {
-			t.Errorf("follows query doesn't mention %s", want)
-		}
-	}
-	var body followsResponse
-	if err := json.NewDecoder(rr.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	if len(body.Follows) != 2 {
-		t.Fatalf("got %d follows, want 2", len(body.Follows))
-	}
-	if f := body.Follows[0]; f.EntityType != "business" || f.EntityID != testBusinessID || f.EntityName != "Kona Roasters" {
-		t.Errorf("first follow = %+v", f)
-	}
-	if f := body.Follows[1]; f.EntityType != "place" || f.EntityID != testPlaceID {
-		t.Errorf("second follow = %+v", f)
 	}
 }

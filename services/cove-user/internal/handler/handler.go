@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 // Row is the interface satisfied by *pgx.Row — used for QueryRow results.
@@ -62,7 +64,10 @@ func NewStore(p *pgxpool.Pool) Store { return &poolStore{p: p} }
 
 // Deps holds the shared dependencies injected into every handler.
 type Deps struct {
-	DB        Store
+	DB Store
+	// Signer signs the image URLs in the Summaries that favorites and follows
+	// return.
+	Signer    entity.Signer
 	CommitSHA string
 }
 

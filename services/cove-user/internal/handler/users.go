@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 // ── User profile ──────────────────────────────────────────────────────────────
@@ -157,10 +160,10 @@ RETURNING u.auth_uid, u.username, u.created_at, u.is_guest,
 
 // ── Favorites ─────────────────────────────────────────────────────────────────
 
+// favoriteItem is one result of GET /users/me/favorites (the spec's
+// FavoriteItem): the shared ItemSummary plus when it was favorited.
 type favoriteItem struct {
-	ItemID      string    `json:"item_id"`
-	ItemName    string    `json:"item_name"`
-	PriceCents  *int      `json:"price_cents,omitempty"`
+	entity.ItemSummary
 	FavoritedAt time.Time `json:"favorited_at"`
 }
 
@@ -200,12 +203,17 @@ func (d *Deps) GetFavoritesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	const q = `
-SELECT f.item_id, i.name, i.price_cents, f.created_at
+	// Every favorite is listed, as before: an item that was deactivated after
+	// it was favorited stays until it is removed. Its maker follows the shared
+	// rule and is left out when it has no page.
+	q := `
+SELECT ` + entity.ItemColumns + `,
+    f.created_at
 FROM profile.favorites f
 JOIN catalog.items i ON i.id = f.item_id
+` + entity.ItemJoins + `
 WHERE f.user_id = $1
-ORDER BY f.created_at DESC
+ORDER BY f.created_at DESC, i.id
 LIMIT $2 OFFSET $3`
 
 	rows, err := d.DB.Query(r.Context(), q, userID, limit, offset)
@@ -218,25 +226,15 @@ LIMIT $2 OFFSET $3`
 
 	favorites := []favoriteItem{}
 	for rows.Next() {
-		var itemID pgtype.UUID
-		var name string
-		var priceCents *int32
+		var sc entity.ItemScan
 		var favoritedAt time.Time
-		if err := rows.Scan(&itemID, &name, &priceCents, &favoritedAt); err != nil {
+		if err := rows.Scan(append(sc.Dest(), &favoritedAt)...); err != nil {
 			log.Printf("ERROR GetFavoritesHandler scan user_id=%s: %v", userID, err)
 			writeError(w, http.StatusInternalServerError, "favorites scan failed")
 			return
 		}
-		fi := favoriteItem{
-			ItemID:      formatUUID(itemID),
-			ItemName:    name,
-			FavoritedAt: favoritedAt,
-		}
-		if priceCents != nil {
-			v := int(*priceCents)
-			fi.PriceCents = &v
-		}
-		favorites = append(favorites, fi)
+		row := sc.Row()
+		favorites = append(favorites, favoriteItem{ItemSummary: row.Summary(d.Signer), FavoritedAt: favoritedAt})
 	}
 	if err := rows.Err(); err != nil {
 		writeError(w, http.StatusInternalServerError, "favorites iteration failed")
@@ -302,18 +300,30 @@ func (d *Deps) RemoveFavoriteHandler(w http.ResponseWriter, r *http.Request) {
 
 // ── Follows ───────────────────────────────────────────────────────────────────
 
-type follow struct {
-	EntityType string    `json:"entity_type"`
-	EntityID   string    `json:"entity_id"`
-	EntityName string    `json:"entity_name"`
+// followedBusiness is a business in GET /users/me/follows (the spec's
+// FollowedBusiness): the shared BusinessSummary plus when it was followed.
+type followedBusiness struct {
+	entity.BusinessSummary
+	FollowedAt time.Time `json:"followed_at"`
+}
+
+// followedPlace is a place in GET /users/me/follows (the spec's
+// FollowedPlace): the shared PlaceSummary plus when it was followed.
+type followedPlace struct {
+	entity.PlaceSummary
 	FollowedAt time.Time `json:"followed_at"`
 }
 
 type followsResponse struct {
-	Follows []follow `json:"follows"`
+	Businesses []followedBusiness `json:"businesses"`
+	Places     []followedPlace    `json:"places"`
 }
 
-// GetFollowsHandler handles GET /users/me/follows.
+// GetFollowsHandler handles GET /users/me/follows: the businesses and the
+// places the user follows, each list newest first. Every follow is listed, as
+// before: a business or place that was deactivated after it was followed
+// stays until it is unfollowed. A place's operator follows the shared rule and
+// is left out when it has no page.
 func (d *Deps) GetFollowsHandler(w http.ResponseWriter, r *http.Request) {
 	authUID := r.Header.Get("X-Cove-Uid")
 
@@ -321,53 +331,140 @@ func (d *Deps) GetFollowsHandler(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	ctx := r.Context()
 
-	const q = `
-SELECT 'business' AS entity_type, b.id, b.name, f.created_at
-FROM profile.follows f
-JOIN directory.businesses b ON b.id = f.business_id
-WHERE f.user_id = $1 AND f.business_id IS NOT NULL
-
-UNION ALL
-
-SELECT 'place' AS entity_type, pl.id, pl.name, f.created_at
-FROM profile.follows f
-JOIN directory.places pl ON pl.id = f.place_id
-WHERE f.user_id = $1 AND f.place_id IS NOT NULL
-
-ORDER BY 4 DESC`
-
-	rows, err := d.DB.Query(r.Context(), q, userID)
+	businesses, businessTimes, err := d.followedBusinessRows(ctx, userID)
 	if err != nil {
-		log.Printf("ERROR GetFollowsHandler user_id=%s: %v", userID, err)
+		log.Printf("ERROR GetFollowsHandler businesses user_id=%s: %v", userID, err)
 		writeError(w, http.StatusInternalServerError, "follows query failed")
 		return
 	}
-	defer rows.Close()
-
-	follows := []follow{}
-	for rows.Next() {
-		var entityType, entityName string
-		var followedAt time.Time
-		var entityID pgtype.UUID
-		if err := rows.Scan(&entityType, &entityID, &entityName, &followedAt); err != nil {
-			log.Printf("ERROR GetFollowsHandler scan user_id=%s: %v", userID, err)
-			writeError(w, http.StatusInternalServerError, "follows scan failed")
-			return
-		}
-		follows = append(follows, follow{
-			EntityType: entityType,
-			EntityID:   formatUUID(entityID),
-			EntityName: entityName,
-			FollowedAt: followedAt,
-		})
-	}
-	if err := rows.Err(); err != nil {
-		writeError(w, http.StatusInternalServerError, "follows iteration failed")
+	places, placeTimes, err := d.followedPlaceRows(ctx, userID)
+	if err != nil {
+		log.Printf("ERROR GetFollowsHandler places user_id=%s: %v", userID, err)
+		writeError(w, http.StatusInternalServerError, "follows query failed")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, followsResponse{Follows: follows})
+	// One signals query for the businesses and the places' operators.
+	var ids []string
+	seen := map[string]bool{}
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for _, b := range businesses {
+		add(b.ID)
+	}
+	for _, p := range places {
+		add(p.Operator())
+	}
+	signals, err := d.signalsByBusiness(ctx, ids)
+	if err != nil {
+		log.Printf("ERROR GetFollowsHandler signals user_id=%s: %v", userID, err)
+		writeError(w, http.StatusInternalServerError, "signals query failed")
+		return
+	}
+
+	resp := followsResponse{
+		Businesses: make([]followedBusiness, len(businesses)),
+		Places:     make([]followedPlace, len(places)),
+	}
+	for i, b := range businesses {
+		resp.Businesses[i] = followedBusiness{BusinessSummary: b.Summary(d.Signer, signals), FollowedAt: businessTimes[i]}
+	}
+	for i, p := range places {
+		resp.Places[i] = followedPlace{PlaceSummary: p.Summary(d.Signer, signals), FollowedAt: placeTimes[i]}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// followedBusinessRows returns the businesses a user follows, newest first,
+// with when each was followed.
+func (d *Deps) followedBusinessRows(ctx context.Context, userID string) ([]entity.BusinessRow, []time.Time, error) {
+	q := `
+SELECT ` + entity.BusinessColumns + `,
+    f.created_at
+FROM profile.follows f
+JOIN directory.businesses b ON b.id = f.business_id
+` + entity.BusinessJoins + `
+WHERE f.user_id = $1 AND f.business_id IS NOT NULL
+ORDER BY f.created_at DESC, b.id`
+
+	rows, err := d.DB.Query(ctx, q, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	var out []entity.BusinessRow
+	var times []time.Time
+	for rows.Next() {
+		var sc entity.BusinessScan
+		var at time.Time
+		if err := rows.Scan(append(sc.Dest(), &at)...); err != nil {
+			return nil, nil, err
+		}
+		out = append(out, sc.Row())
+		times = append(times, at)
+	}
+	return out, times, rows.Err()
+}
+
+// followedPlaceRows returns the places a user follows, newest first, with
+// when each was followed.
+func (d *Deps) followedPlaceRows(ctx context.Context, userID string) ([]entity.PlaceRow, []time.Time, error) {
+	q := `
+SELECT ` + entity.PlaceColumns + `,
+    f.created_at
+FROM profile.follows f
+JOIN directory.places pl ON pl.id = f.place_id
+` + entity.PlaceJoins + `
+WHERE f.user_id = $1 AND f.place_id IS NOT NULL
+ORDER BY f.created_at DESC, pl.id`
+
+	rows, err := d.DB.Query(ctx, q, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+
+	var out []entity.PlaceRow
+	var times []time.Time
+	for rows.Next() {
+		var sc entity.PlaceScan
+		var at time.Time
+		if err := rows.Scan(append(sc.Dest(), &at)...); err != nil {
+			return nil, nil, err
+		}
+		out = append(out, sc.Row())
+		times = append(times, at)
+	}
+	return out, times, rows.Err()
+}
+
+// signalsByBusiness returns the active signals of each given business, keyed
+// by business ID (entity.SignalsByBusinessQuery).
+func (d *Deps) signalsByBusiness(ctx context.Context, ids []string) (map[string][]entity.Signal, error) {
+	signals := map[string][]entity.Signal{}
+	if len(ids) == 0 {
+		return signals, nil
+	}
+	rows, err := d.DB.Query(ctx, entity.SignalsByBusinessQuery, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sc entity.SignalScan
+		if err := rows.Scan(sc.Dest()...); err != nil {
+			return nil, err
+		}
+		signals[sc.BusinessID] = append(signals[sc.BusinessID], sc.Signal)
+	}
+	return signals, rows.Err()
 }
 
 // otherBusinessID is the fallback business for unknown makers (cove-directory

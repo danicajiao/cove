@@ -1,17 +1,26 @@
 # Stage 1 — Build
-# Pure Go service (no CGo). The build context is services/cove-user so
-# only the service itself needs to be available.
+# Pure Go service (no CGo). The build context is the repo root (set in CI) so
+# the shared packages/entity and packages/imgproxy modules — referenced via
+# replace directives in go.mod — are available to copy in before the build runs.
 FROM golang:1.25-bookworm AS builder
 
 WORKDIR /build
 
-# Module files first, so the dependency-download layer caches
+# Shared modules first. The replace directives in services/cove-user/go.mod point
+# at ../../packages/entity and ../../packages/imgproxy, so both must exist on
+# disk before `go build` resolves them. The container layout mirrors the repo
+# so the relative paths line up.
+COPY packages/entity/ ./packages/entity/
+COPY packages/imgproxy/ ./packages/imgproxy/
+
+# Service module files next, so the dependency-download layer caches
 # independently of service source changes.
-COPY go.mod go.sum ./
+COPY services/cove-user/go.mod services/cove-user/go.sum ./services/cove-user/
+WORKDIR /build/services/cove-user
 RUN go mod download
 
 # Service source.
-COPY . ./
+COPY services/cove-user/ ./
 
 # COMMIT_SHA is injected by CI via --build-arg so /health reports the running commit.
 ARG COMMIT_SHA=dev

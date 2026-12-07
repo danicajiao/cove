@@ -291,28 +291,18 @@ func (s *PGStore) SignalsByBusiness(ctx context.Context, businessIDs []string) (
 	if len(businessIDs) == 0 {
 		return signals, nil
 	}
-	const q = `
-SELECT es.business_id, s.code, s.name, s.short_name, s.description, s.weight, es.status, es.verified_at, es.cert_number
-FROM   catalog.entity_signals es
-JOIN   catalog.signals s ON s.id = es.signal_id
-WHERE  es.business_id = ANY($1::uuid[]) AND s.is_active
-ORDER  BY es.business_id, s.weight DESC, s.name`
-
-	rows, err := s.DB.Query(ctx, q, businessIDs)
+	rows, err := s.DB.Query(ctx, entity.SignalsByBusinessQuery, businessIDs)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		var bID pgtype.UUID
-		var sig Signal
-		if err := rows.Scan(&bID, &sig.Code, &sig.Name, &sig.ShortName, &sig.Description, &sig.Weight,
-			&sig.Status, &sig.VerifiedAt, &sig.CertNumber); err != nil {
+		var sc entity.SignalScan
+		if err := rows.Scan(sc.Dest()...); err != nil {
 			return nil, err
 		}
-		id := formatUUID(bID)
-		signals[id] = append(signals[id], sig)
+		signals[sc.BusinessID] = append(signals[sc.BusinessID], sc.Signal)
 	}
 	return signals, rows.Err()
 }
