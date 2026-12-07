@@ -8,38 +8,25 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/danicajiao/cove/packages/entity"
 )
 
-// discoveryResult is one item in the GET /discovery response.
-type discoveryResult struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Description *string `json:"description,omitempty"`
-	PriceCents  *int    `json:"price_cents,omitempty"`
-	// SalePriceCents is the price while on sale; absent when not on sale.
-	SalePriceCents *int             `json:"sale_price_cents,omitempty"`
-	Business       *businessSummary `json:"business,omitempty"` // nil for Other, whose items the app shows as "Other"
-	NearestPlace   placeSummary     `json:"nearest_place"`
-	Places         []placeSummary   `json:"places"`
-	PrimaryImage   *ImageVariants   `json:"primary_image,omitempty"`
-	BaseTrust      float64          `json:"base_trust"`
-	Score          float64          `json:"score"`
+// discoveryItem is one result in the GET /discovery response: the shared
+// ItemSummary plus where to find it.
+type discoveryItem struct {
+	entity.ItemSummary
+	// NearestPlace is the place the item ranked best at.
+	NearestPlace itemPlace `json:"nearest_place"`
+	// Places are all the active places that sell the item ("Sold at").
+	Places []itemPlace `json:"places"`
 }
 
-// businessSummary is an item's maker.
-type businessSummary struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	TrustScore float64 `json:"trust_score"`
-}
-
-type placeSummary struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Type       string   `json:"type"`
-	DistanceM  *float64 `json:"distance_m,omitempty"`
-	ListingURL *string  `json:"listing_url,omitempty"`
+// itemPlace is a place that sells an item (the spec's ItemPlace).
+type itemPlace struct {
+	entity.PlaceRef
+	ListingURL *string `json:"listing_url,omitempty"`
+	// DistanceM is set only in discovery results with a location.
+	DistanceM *float64 `json:"distance_m,omitempty"`
 }
 
 // DiscoveryHandler handles GET /discovery.
@@ -101,44 +88,26 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type rawRow struct {
-		itemID             pgtype.UUID
-		itemName           string
-		description        *string
-		priceCents         *int32
-		salePriceCents     *int32
-		businessID         pgtype.UUID
-		businessName       *string
-		businessTrustScore *float64
-		plID               pgtype.UUID
-		plName             string
-		plType             string
-		plListingURL       *string
-		distanceM          *float64
-		baseTrust          float64
-		score              float64
-		mediaKey           *string
-		imgWidth           *int32
-		imgHeight          *int32
+		item    entity.ItemRow
+		nearest itemPlace
 	}
 
 	var raws []rawRow
-	itemIDs := make([]pgtype.UUID, 0, limit)
+	itemIDs := make([]string, 0, limit)
 
 	for rows.Next() {
+		var sc entity.ItemScan
 		var rw rawRow
-		if err := rows.Scan(
-			&rw.itemID, &rw.itemName, &rw.description, &rw.priceCents, &rw.salePriceCents,
-			&rw.businessID, &rw.businessName, &rw.businessTrustScore,
-			&rw.plID, &rw.plName, &rw.plType, &rw.plListingURL,
-			&rw.distanceM, &rw.baseTrust, &rw.score,
-			&rw.mediaKey, &rw.imgWidth, &rw.imgHeight,
-		); err != nil {
+		dest := append(sc.Dest(),
+			&rw.nearest.ID, &rw.nearest.Name, &rw.nearest.Type, &rw.nearest.ListingURL, &rw.nearest.DistanceM)
+		if err := rows.Scan(dest...); err != nil {
 			log.Printf("ERROR discovery scan: %v", err)
 			writeError(w, http.StatusInternalServerError, "result scan failed")
 			return
 		}
+		rw.item = sc.Row()
 		raws = append(raws, rw)
-		itemIDs = append(itemIDs, rw.itemID)
+		itemIDs = append(itemIDs, rw.item.ID)
 	}
 	if err := rows.Err(); err != nil {
 		log.Printf("ERROR discovery rows: %v", err)
@@ -158,50 +127,12 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	results := make([]discoveryResult, 0, len(raws))
+	results := make([]discoveryItem, 0, len(raws))
 	for _, rw := range raws {
-		itemIDStr := formatUUID(rw.itemID)
-
-		var primaryImage *ImageVariants
-		if rw.mediaKey != nil && *rw.mediaKey != "" {
-			w2, h2 := 0, 0
-			if rw.imgWidth != nil {
-				w2 = int(*rw.imgWidth)
-			}
-			if rw.imgHeight != nil {
-				h2 = int(*rw.imgHeight)
-			}
-			primaryImage = d.signListVariants(*rw.mediaKey, w2, h2)
-		}
-
-		// Other (unknown maker) has no page, so the item shows no maker.
-		var business *businessSummary
-		if rw.businessID.Valid && formatUUID(rw.businessID) != OtherBusinessID {
-			business = &businessSummary{
-				ID:         formatUUID(rw.businessID),
-				Name:       *rw.businessName,
-				TrustScore: *rw.businessTrustScore,
-			}
-		}
-
-		results = append(results, discoveryResult{
-			ID:             itemIDStr,
-			Name:           rw.itemName,
-			Description:    rw.description,
-			PriceCents:     intPtr(rw.priceCents),
-			SalePriceCents: intPtr(rw.salePriceCents),
-			Business:       business,
-			NearestPlace: placeSummary{
-				ID:         formatUUID(rw.plID),
-				Name:       rw.plName,
-				Type:       rw.plType,
-				DistanceM:  rw.distanceM,
-				ListingURL: rw.plListingURL,
-			},
-			Places:       nonNil(plMap[itemIDStr]),
-			PrimaryImage: primaryImage,
-			BaseTrust:    rw.baseTrust,
-			Score:        rw.score,
+		results = append(results, discoveryItem{
+			ItemSummary:  rw.item.Summary(d.Signer),
+			NearestPlace: rw.nearest,
+			Places:       nonNil(plMap[rw.item.ID]),
 		})
 	}
 
@@ -311,27 +242,18 @@ func buildDiscoverySQL(q string, lat, lon, radiusM *float64, category string, li
 	}
 	whereClause := strings.Join(where, "\n      AND ")
 
+	// ranked picks each item's best place; the outer query adds the item's
+	// summary columns (entity.ItemColumns) and keeps the ranking.
 	sql := fmt.Sprintf(`
 WITH ranked AS (
     SELECT DISTINCT ON (p.id)
-        p.id,
-        p.name,
-        p.description,
-        p.price_cents,
-        p.sale_price_cents,
-        mk.id                               AS business_id,
-        mk.name                             AS business_name,
-        mk.trust_score                      AS business_trust_score,
-        pl.id                               AS pl_id,
+        p.id                                AS item_id,
+        pl.id::text                         AS pl_id,
         pl.name                             AS pl_name,
         pl.type                             AS pl_type,
         a.listing_url                       AS pl_listing_url,
         %s                                  AS distance_m,
-        %s                                  AS base_trust,
-        (%s)                                AS score,
-        img.media_key,
-        img.width                           AS img_width,
-        img.height                          AS img_height
+        (%s)                                AS score
     FROM catalog.items             p
     JOIN directory.businesses mk ON mk.id = p.business_id
     JOIN catalog.availability      a  ON a.item_id = p.id
@@ -339,39 +261,33 @@ WITH ranked AS (
     LEFT JOIN directory.businesses op ON op.id = pl.operated_by
                                      AND op.is_active
                                      AND op.id <> '%s'
-    LEFT JOIN LATERAL (
-        SELECT media_key, width, height
-        FROM   catalog.media
-        WHERE  item_id = p.id AND role = 'primary'
-        LIMIT  1
-    ) img ON TRUE
     WHERE %s
     ORDER BY p.id, (%s) DESC
 )
 SELECT
-    id, name, description, price_cents, sale_price_cents,
-    business_id, business_name, business_trust_score,
-    pl_id, pl_name, pl_type, pl_listing_url,
-    distance_m, base_trust, score,
-    media_key, img_width, img_height
-FROM ranked
-ORDER BY score DESC
+    %s,
+    r.pl_id, r.pl_name, r.pl_type, r.pl_listing_url, r.distance_m
+FROM ranked r
+JOIN catalog.items i ON i.id = r.item_id
+%s
+ORDER BY r.score DESC, i.id
 LIMIT %s`,
 		distanceExpr,
-		discoveryTrustExpr,
 		scoreExpr,
 		OtherBusinessID,
 		whereClause,
 		scoreExpr,
+		entity.ItemColumns,
+		entity.ItemJoins,
 		limitRef,
 	)
 
 	return sql, args
 }
 
-// fetchPlacesForItems returns a map of itemID string → []placeSummary
+// fetchPlacesForItems returns a map of itemID string → []itemPlace
 // for all active places stocking any of the given items.
-func fetchPlacesForItems(ctx context.Context, d *Deps, itemIDs []pgtype.UUID, lat, lon *float64) (map[string][]placeSummary, error) {
+func fetchPlacesForItems(ctx context.Context, d *Deps, itemIDs []string, lat, lon *float64) (map[string][]itemPlace, error) {
 	if len(itemIDs) == 0 {
 		return nil, nil
 	}
@@ -389,15 +305,15 @@ func fetchPlacesForItems(ctx context.Context, d *Deps, itemIDs []pgtype.UUID, la
 
 	sql := fmt.Sprintf(`
 SELECT
-    a.item_id,
-    pl.id,
+    a.item_id::text,
+    pl.id::text,
     pl.name,
     pl.type,
     a.listing_url,
     %s AS distance_m
 FROM catalog.availability a
 JOIN directory.places     pl ON pl.id = a.place_id
-WHERE a.item_id = ANY($1)
+WHERE a.item_id = ANY($1::uuid[])
   AND a.is_active
   AND pl.is_active
 ORDER BY a.item_id, distance_m NULLS LAST`, distanceExpr)
@@ -408,24 +324,14 @@ ORDER BY a.item_id, distance_m NULLS LAST`, distanceExpr)
 	}
 	defer rows.Close()
 
-	result := make(map[string][]placeSummary)
+	result := make(map[string][]itemPlace)
 	for rows.Next() {
-		var itemID, plID pgtype.UUID
-		var plName, plType string
-		var listingURL *string
-		var distM *float64
-
-		if err := rows.Scan(&itemID, &plID, &plName, &plType, &listingURL, &distM); err != nil {
+		var itemID string
+		var pl itemPlace
+		if err := rows.Scan(&itemID, &pl.ID, &pl.Name, &pl.Type, &pl.ListingURL, &pl.DistanceM); err != nil {
 			return nil, err
 		}
-		key := formatUUID(itemID)
-		result[key] = append(result[key], placeSummary{
-			ID:         formatUUID(plID),
-			Name:       plName,
-			Type:       plType,
-			DistanceM:  distM,
-			ListingURL: listingURL,
-		})
+		result[itemID] = append(result[itemID], pl)
 	}
 	return result, rows.Err()
 }

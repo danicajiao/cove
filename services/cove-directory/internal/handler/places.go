@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 // placeDetailFull is the GET /places/{id} response body.
@@ -51,12 +53,11 @@ type placeOperator struct {
 	Name string `json:"name"`
 }
 
+// placeItem is an item available at a place (the spec's PlaceItem): the
+// shared ItemSummary plus its listing there.
 type placeItem struct {
-	ID         string         `json:"id"`
-	Name       string         `json:"name"`
-	PriceCents *int           `json:"price_cents,omitempty"`
-	ListingURL *string        `json:"listing_url,omitempty"`
-	Image      *ImageVariants `json:"image,omitempty"`
+	entity.ItemSummary
+	ListingURL *string `json:"listing_url,omitempty"`
 }
 
 // PlaceHandler handles GET /places/{id}.
@@ -111,17 +112,7 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 
 	var items []placeItem
 	for _, it := range rows {
-		var img *ImageVariants
-		if it.MediaKey != nil && *it.MediaKey != "" {
-			img = d.signListVariants(*it.MediaKey, it.ImageWidth, it.ImageHeight)
-		}
-		items = append(items, placeItem{
-			ID:         it.ID,
-			Name:       it.Name,
-			PriceCents: it.PriceCents,
-			ListingURL: it.ListingURL,
-			Image:      img,
-		})
+		items = append(items, placeItem{ItemSummary: it.Summary(d.Signer), ListingURL: it.ListingURL})
 	}
 
 	vendors, err := d.placeVendors(ctx, id, pl.OperatorID)

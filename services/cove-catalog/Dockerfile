@@ -1,14 +1,16 @@
 # Stage 1 — Build
 # Pure Go service (no CGo). The build context is the repo root (set in CI) so
-# the shared packages/imgproxy module — referenced via a replace directive in
-# go.mod — is available to copy in before the build runs.
+# the shared packages/entity and packages/imgproxy modules — referenced via
+# replace directives in go.mod — are available to copy in before the build runs.
 FROM golang:1.25-bookworm AS builder
 
 WORKDIR /build
 
-# Shared module first. The replace directive in services/cove-catalog/go.mod points
-# at ../../packages/imgproxy, so it must exist on disk before `go build` resolves
-# it. The container layout mirrors the repo so the relative path lines up.
+# Shared modules first. The replace directives in services/cove-catalog/go.mod point
+# at ../../packages/entity and ../../packages/imgproxy, so both must exist on
+# disk before `go build` resolves them. The container layout mirrors the repo
+# so the relative paths line up.
+COPY packages/entity/ ./packages/entity/
 COPY packages/imgproxy/ ./packages/imgproxy/
 
 # Service module files next, so the dependency-download layer caches

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/danicajiao/cove/packages/entity"
 	"github.com/danicajiao/cove/packages/imgproxy"
 )
 
@@ -35,16 +36,9 @@ type Signal struct {
 	CertNumber  *string    `json:"cert_number,omitempty"`
 }
 
-// ImageVariants holds signed imgproxy URLs for list-view sizes (thumb, sm, md).
-type ImageVariants struct {
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-	Thumb  string `json:"thumb"`
-	Sm     string `json:"sm"`
-	Md     string `json:"md"`
-	// Lg is set only on full-width images, such as a city's header photo.
-	Lg string `json:"lg,omitempty"`
-}
+// ImageVariants holds signed imgproxy URLs for list-view sizes (thumb, sm,
+// md), plus lg on full-width images such as a city's header photo.
+type ImageVariants = entity.ImageVariants
 
 // writeJSON writes a JSON-encoded body with the given HTTP status code.
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -112,15 +106,5 @@ func (d *Deps) signHeaderVariants(key string, width, height int) *ImageVariants 
 // signListVariants signs thumb, sm, and md for a media_key.
 // Returns nil if mediaKey is empty (no primary image on record).
 func (d *Deps) signListVariants(mediaKey string, width, height int) *ImageVariants {
-	if mediaKey == "" {
-		return nil
-	}
-	urls := d.Signer.SignVariants(mediaKey, "thumb", "sm", "md")
-	return &ImageVariants{
-		Width:  width,
-		Height: height,
-		Thumb:  urls["thumb"],
-		Sm:     urls["sm"],
-		Md:     urls["md"],
-	}
+	return entity.SignListVariants(d.Signer, &mediaKey, width, height)
 }

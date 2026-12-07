@@ -230,3 +230,47 @@ func testSigner(t *testing.T) *imgproxy.Signer {
 	}
 	return signer
 }
+
+// Place items are the shared ItemSummary: the maker (none for Other), the
+// category and the sale price. An item whose maker is inactive isn't listed.
+func TestPGStore_PlaceItems(t *testing.T) {
+	db, ctx := vendorTestDB(t)
+	f := newVendorFixture(t, db, ctx)
+	if _, err := db.Exec(ctx, `UPDATE catalog.items SET price_cents = 2300, sale_price_cents = 1800 WHERE id = $1`, f.itemIDs[0]); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := NewPGStore(db).PlaceItems(ctx, f.market)
+	if err != nil {
+		t.Fatalf("PlaceItems: %v", err)
+	}
+	byID := map[string]PlaceItemRow{}
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	// itemIDs: maker, vendor with a row, operator, Other, inactive maker.
+	if len(rows) != 4 {
+		t.Fatalf("PlaceItems = %d rows, want 4 (not the inactive maker's)", len(rows))
+	}
+	if _, ok := byID[f.itemIDs[4]]; ok {
+		t.Errorf("item by the inactive business is listed")
+	}
+
+	signer, err := imgproxy.NewSigner(strings.Repeat("ab", 32), strings.Repeat("cd", 32), "https://img.test", "cove", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onSale := byID[f.itemIDs[0]].Summary(signer)
+	if onSale.Business == nil || onSale.Business.ID != f.itemMaker || onSale.Business.Name != "Vendor test Bonfire" {
+		t.Errorf("maker's item business = %+v, want Vendor test Bonfire", onSale.Business)
+	}
+	if onSale.CategoryID != f.categoryID {
+		t.Errorf("category_id = %q, want %q", onSale.CategoryID, f.categoryID)
+	}
+	if onSale.PriceCents == nil || *onSale.PriceCents != 2300 || onSale.SalePriceCents == nil || *onSale.SalePriceCents != 1800 {
+		t.Errorf("prices = %v / %v, want 2300 / 1800", onSale.PriceCents, onSale.SalePriceCents)
+	}
+	if other := byID[f.itemIDs[3]].Summary(signer); other.Business != nil || other.SalePriceCents != nil {
+		t.Errorf("Other's item = %+v, want no business and no sale price", other)
+	}
+}

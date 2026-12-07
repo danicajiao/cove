@@ -874,24 +874,6 @@ components:
 
     # ── Place detail ────────────────────────────────────────────────────
 
-    # Today's response shape. Replaced by PlaceItem in the shared entity shapes
-    # and removed when its endpoints switch over (#529).
-    LegacyPlaceItem:
-      required: [id, name]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        price_cents:
-          type: integer
-        listing_url:
-          type: string
-          format: uri
-        image:
-          $ref: "#/components/schemas/ImageVariants"
-
     PlaceOperator:
       description: The business that operates a place.
       required: [id, name]
@@ -991,7 +973,7 @@ components:
         items:
           type: array
           items:
-            $ref: "#/components/schemas/LegacyPlaceItem"
+            $ref: "#/components/schemas/PlaceItem"
         vendors:
           type: array
           description: |

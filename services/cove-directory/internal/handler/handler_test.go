@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/danicajiao/cove/packages/entity"
 	"github.com/danicajiao/cove/packages/imgproxy"
 )
 
@@ -182,9 +183,16 @@ func newTestStore() *fakeStore {
 		},
 		items: map[string][]PlaceItemRow{
 			cafeID: {
-				{ID: "c0000000-0000-0000-0000-000000000001", Name: "Mafafas beans", MediaKey: strPtr("images/items/mafafas.jpg"),
-					ImageWidth: 800, ImageHeight: 800},
-				{ID: "c0000000-0000-0000-0000-000000000002", Name: "Cold Brew"},
+				{ItemRow: entity.ItemRow{
+					ID: "c0000000-0000-0000-0000-000000000001", Name: "Mafafas beans", CategoryID: "a0000000-0000-0000-0000-0000000000c1",
+					PriceCents: intPtr(2000), SalePriceCents: intPtr(1800),
+					BusinessID: mangoID, BusinessName: "Mango Tree Coffee", BusinessActive: true,
+					ImageKey: strPtr("images/items/mafafas.jpg"), ImageWidth: 800, ImageHeight: 800,
+				}, ListingURL: strPtr("https://mangotree.example/mafafas")},
+				{ItemRow: entity.ItemRow{
+					ID: "c0000000-0000-0000-0000-000000000002", Name: "Cold Brew", CategoryID: "a0000000-0000-0000-0000-0000000000c2",
+					PriceCents: intPtr(500), BusinessID: otherID, BusinessName: "Other", BusinessActive: true,
+				}},
 			},
 		},
 		// Out of order on purpose: the handler orders vendors and drops the
@@ -325,6 +333,34 @@ func TestPlaceHandler_ReturnsOperatorAndItsSignals(t *testing.T) {
 	}
 	if detail.Items[1].Image != nil {
 		t.Errorf("second item image = %+v, want none", detail.Items[1].Image)
+	}
+
+	// Place items are the shared ItemSummary: the maker, the category and the
+	// sale price, with no maker for Other.
+	onSale, other := detail.Items[0], detail.Items[1]
+	if onSale.Business == nil || onSale.Business.ID != mangoID || onSale.Business.Name != "Mango Tree Coffee" {
+		t.Errorf("first item business = %+v, want Mango Tree Coffee", onSale.Business)
+	}
+	if onSale.CategoryID != "a0000000-0000-0000-0000-0000000000c1" {
+		t.Errorf("first item category_id = %q", onSale.CategoryID)
+	}
+	if onSale.PriceCents == nil || *onSale.PriceCents != 2000 || onSale.SalePriceCents == nil || *onSale.SalePriceCents != 1800 {
+		t.Errorf("first item prices = %v / %v, want 2000 / 1800", onSale.PriceCents, onSale.SalePriceCents)
+	}
+	if onSale.ListingURL == nil || *onSale.ListingURL != "https://mangotree.example/mafafas" {
+		t.Errorf("first item listing_url = %v", onSale.ListingURL)
+	}
+	if other.Business != nil || other.SalePriceCents != nil {
+		t.Errorf("Other item = %+v, want no business and no sale price", other)
+	}
+	var raw struct {
+		Items []map[string]json.RawMessage `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw.Items[1]["business"]; ok {
+		t.Errorf("Other item has a business key: %s", raw.Items[1]["business"])
 	}
 }
 
@@ -537,3 +573,5 @@ func TestBusinessHandler_SellsAt(t *testing.T) {
 		t.Errorf("places = %+v, want its two cafés", got.Places)
 	}
 }
+
+func intPtr(v int) *int { return &v }

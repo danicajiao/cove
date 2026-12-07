@@ -6,13 +6,15 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 // OtherBusinessID is the fixed ID of the fallback business "Other", the maker
 // of items whose maker is unknown (migration 000005_businesses). It has no
 // page: GET /businesses/{id} returns 404 for it and place pages never show it
 // as an operator.
-const OtherBusinessID = "f1000001-c0ff-0000-0000-000000000000"
+const OtherBusinessID = entity.OtherBusinessID
 
 // businessDetail is the GET /businesses/{id} response body.
 type businessDetail struct {

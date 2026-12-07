@@ -24,6 +24,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 func testPool(t *testing.T) *pgxpool.Pool {
@@ -200,8 +202,8 @@ func getJSON(t *testing.T, d *Deps, target string, v any) {
 func signalNames(t *testing.T, d *Deps, itemID string) []string {
 	t.Helper()
 	var body struct {
-		Business *businessSummary `json:"business"`
-		Signals  []Signal         `json:"signals"`
+		Business *entity.BusinessRef `json:"business"`
+		Signals  []Signal            `json:"signals"`
 	}
 	getJSON(t, d, "/items/"+itemID, &body)
 	names := make([]string, 0, len(body.Signals))
@@ -265,6 +267,23 @@ func TestItemSignals_SkipsInactiveOperator(t *testing.T) {
 	}
 }
 
+// baseTrust evaluates discoveryTrustExpr for an item at a place. Discovery
+// ranks on it but no longer returns it, so the test reads it directly.
+func baseTrust(t *testing.T, db *pgxpool.Pool, item, place string) float64 {
+	t.Helper()
+	sql := `SELECT ` + discoveryTrustExpr + `
+FROM catalog.items p
+JOIN directory.businesses mk ON mk.id = p.business_id
+JOIN directory.places pl ON pl.id = $2
+LEFT JOIN directory.businesses op ON op.id = pl.operated_by AND op.is_active AND op.id <> $3
+WHERE p.id = $1`
+	var v float64
+	if err := db.QueryRow(context.Background(), sql, item, place, OtherBusinessID).Scan(&v); err != nil {
+		t.Fatalf("base trust %s at %s: %v", item, place, err)
+	}
+	return v
+}
+
 func TestDiscoveryTrust_ResolvesFromBusinesses(t *testing.T) {
 	db := testPool(t)
 	f := setupFixture(t, db)
@@ -272,18 +291,14 @@ func TestDiscoveryTrust_ResolvesFromBusinesses(t *testing.T) {
 
 	var body struct {
 		Results []struct {
-			ID           string           `json:"id"`
-			Business     *businessSummary `json:"business"`
-			NearestPlace placeSummary     `json:"nearest_place"`
-			BaseTrust    float64          `json:"base_trust"`
+			ID           string    `json:"id"`
+			NearestPlace itemPlace `json:"nearest_place"`
 		} `json:"results"`
 	}
 	getJSON(t, d, "/discovery?q="+url.QueryEscape(f.token), &body)
 
-	got := map[string]float64{}
 	nearest := map[string]string{}
 	for _, r := range body.Results {
-		got[r.ID] = r.BaseTrust
 		nearest[r.ID] = r.NearestPlace.ID
 	}
 
@@ -301,12 +316,12 @@ func TestDiscoveryTrust_ResolvesFromBusinesses(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			bt, ok := got[tc.item]
+			place, ok := nearest[tc.item]
 			if !ok {
 				t.Fatalf("item %s missing from discovery results", tc.item)
 			}
-			if bt != tc.want {
-				t.Errorf("base_trust = %v, want %v", bt, tc.want)
+			if bt := baseTrust(t, db, tc.item, place); bt != tc.want {
+				t.Errorf("base trust = %v, want %v", bt, tc.want)
 			}
 		})
 	}
@@ -355,7 +370,7 @@ func TestOtherMaker_ReturnsNoBusiness(t *testing.T) {
 		{f.itemAtMakerPlace, true},
 	} {
 		var item struct {
-			Business *businessSummary `json:"business"`
+			Business *entity.BusinessRef `json:"business"`
 		}
 		getJSON(t, d, "/items/"+tc.item, &item)
 		if (item.Business != nil) != tc.wantBiz {
@@ -365,8 +380,8 @@ func TestOtherMaker_ReturnsNoBusiness(t *testing.T) {
 
 	var disc struct {
 		Results []struct {
-			ID       string           `json:"id"`
-			Business *businessSummary `json:"business"`
+			ID       string              `json:"id"`
+			Business *entity.BusinessRef `json:"business"`
 		} `json:"results"`
 	}
 	getJSON(t, d, "/discovery?q="+url.QueryEscape(f.token), &disc)
@@ -382,5 +397,61 @@ func TestOtherMaker_ReturnsNoBusiness(t *testing.T) {
 	}
 	if !seen {
 		t.Errorf("discovery: item made by Other missing from results")
+	}
+}
+
+// itemBody is the ItemSummary part of a discovery result or an item page.
+type itemBody struct {
+	ID             string              `json:"id"`
+	CategoryID     string              `json:"category_id"`
+	Business       *entity.BusinessRef `json:"business"`
+	PriceCents     *int                `json:"price_cents"`
+	SalePriceCents *int                `json:"sale_price_cents"`
+}
+
+// Discovery results and item pages both carry the shared ItemSummary: the
+// maker (none for Other), the category and the sale price.
+func TestItemSummary_DiscoveryAndDetail(t *testing.T) {
+	db := testPool(t)
+	f := setupFixture(t, db)
+	d := &Deps{DB: db}
+	exec(t, db, `UPDATE catalog.items SET price_cents = 2300, sale_price_cents = 1800 WHERE id = $1`, f.itemAtMakerPlace)
+	exec(t, db, `UPDATE catalog.items SET price_cents = 1500 WHERE id = $1`, f.itemByOtherAtOtherPlace)
+
+	var disc struct {
+		Results []itemBody `json:"results"`
+	}
+	getJSON(t, d, "/discovery?q="+url.QueryEscape(f.token), &disc)
+	got := map[string]itemBody{}
+	for _, r := range disc.Results {
+		got[r.ID] = r
+	}
+	for _, id := range []string{f.itemAtMakerPlace, f.itemByOtherAtOtherPlace} {
+		var page itemBody
+		getJSON(t, d, "/items/"+id, &page)
+		for where, it := range map[string]itemBody{"discovery": got[id], "item page": page} {
+			if it.ID != id {
+				t.Fatalf("%s: item %s missing", where, id)
+			}
+			if it.CategoryID != f.category {
+				t.Errorf("%s %s: category_id = %q, want %q", where, id, it.CategoryID, f.category)
+			}
+			switch id {
+			case f.itemAtMakerPlace:
+				if it.Business == nil || it.Business.ID != f.maker || it.Business.Name != "Maker "+f.token {
+					t.Errorf("%s: business = %+v, want the maker", where, it.Business)
+				}
+				if it.PriceCents == nil || *it.PriceCents != 2300 || it.SalePriceCents == nil || *it.SalePriceCents != 1800 {
+					t.Errorf("%s: prices = %v / %v, want 2300 / 1800", where, it.PriceCents, it.SalePriceCents)
+				}
+			case f.itemByOtherAtOtherPlace:
+				if it.Business != nil {
+					t.Errorf("%s: business = %+v, want none for Other", where, it.Business)
+				}
+				if it.SalePriceCents != nil {
+					t.Errorf("%s: sale_price_cents = %v, want none", where, *it.SalePriceCents)
+				}
+			}
+		}
 	}
 }
