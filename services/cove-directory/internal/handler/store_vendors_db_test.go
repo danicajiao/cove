@@ -138,8 +138,8 @@ func TestPGStore_PlaceVendors(t *testing.T) {
 			t.Errorf("candidate %s missing", id)
 			continue
 		}
-		if got.HasRow != want.hasRow || got.IsActive != want.active || got.IsOperator != want.operator {
-			t.Errorf("%s (%s): row=%v active=%v operator=%v, want %+v", id, got.Name, got.HasRow, got.IsActive, got.IsOperator, want)
+		if got.HasRow != want.hasRow || got.Active != want.active || got.IsOperator != want.operator {
+			t.Errorf("%s (%s): row=%v active=%v operator=%v, want %+v", id, got.Name, got.HasRow, got.Active, got.IsOperator, want)
 		}
 	}
 	zeal := byID[f.rowVendor]

@@ -133,7 +133,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LegacyBusinessDetail"
+                $ref: "#/components/schemas/BusinessDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -174,7 +174,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LegacyBusinessDetail"
+                $ref: "#/components/schemas/BusinessDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -618,10 +618,9 @@ components:
                 first, including those with no items listed yet; then businesses
                 whose items are available here without one. Each group is ordered
                 by name. Never includes the operator, the fallback business
-                "Other" or an inactive business. Today's vendor shape until
-                #530 moves it to PlaceVendor (a BusinessSummary).
+                "Other" or an inactive business.
               items:
-                $ref: "#/components/schemas/LegacyPlaceVendor"
+                $ref: "#/components/schemas/PlaceVendor"
 
     PlaceItem:
       description: An item available at a place, on the place's page.
@@ -708,38 +707,14 @@ components:
             $ref: "#/components/schemas/NearbyPlace"
 
     FeaturedBusiness:
-      description: A business in the featured list (the Business Card).
-      required: [id, name, signals]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          example: Jarman and Co
-        kind:
-          type: string
-          description: The label on the card, such as "Roaster" or "Events".
-          example: Events
-        city:
-          type: string
-        state:
-          type: string
-        description:
-          type: string
-        distance_m:
-          type: number
-          description: Distance in metres to the business's nearest place. Absent without a location or a place.
-        signals:
-          type: array
-          items:
-            $ref: "#/components/schemas/Signal"
-        logo:
-          description: Absent without a logo.
-          $ref: "#/components/schemas/ImageVariants"
-        cover:
-          description: The card's cover image. Absent without one.
-          $ref: "#/components/schemas/ImageVariants"
+      description: A business in the featured list (GET /businesses), with its distance.
+      allOf:
+        - $ref: "#/components/schemas/BusinessSummary"
+        - properties:
+            distance_m:
+              type: number
+              description: Distance in metres to the business's nearest place. Absent without a location or a place.
+              example: 1234.5
 
     FeaturedBusinessesResponse:
       required: [businesses]
@@ -748,101 +723,3 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FeaturedBusiness"
-
-    # ── Business detail ─────────────────────────────────────────────────────────
-
-    # Today's response shape. Replaced by BusinessDetail in the shared entity shapes
-    # and removed when its endpoints switch over (#530).
-    LegacyBusinessDetail:
-      required: [id, name, type, tier, trust_score, signals, places, sells_at]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          example: Onyx Coffee Lab
-        slug:
-          type: string
-          example: onyx-coffee-lab
-        description:
-          type: string
-        type:
-          type: string
-          enum: [organization, individual]
-          description: Who can start the page. The community can start an organization's page (a shop, a brand, a band); an individual creates or claims their own.
-        tier:
-          type: string
-          enum: [verified_business, individual_lister]
-        trust_score:
-          type: number
-          example: 3
-        city:
-          type: string
-        state:
-          type: string
-        website_url:
-          type: string
-          format: uri
-        signals:
-          type: array
-          items:
-            $ref: "#/components/schemas/Signal"
-        places:
-          type: array
-          description: The places this business operates.
-          items:
-            $ref: "#/components/schemas/PlaceSummary"
-        sells_at:
-          type: array
-          description: |
-            The active places where this business is a vendor, by name. Only
-            places with a "sells at" link; places that carry its items without
-            one aren't listed.
-          items:
-            $ref: "#/components/schemas/VendorPlace"
-
-    # ── Place detail ────────────────────────────────────────────────────
-
-    # Today's response shape. Replaced by PlaceVendor in the shared entity shapes
-    # and removed when PlaceDetail.vendors switches over (#530).
-    LegacyPlaceVendor:
-      description: |
-        A business that sells at a place without operating it, such as a
-        farmers market vendor.
-      required: [id, name, tier, signals]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          example: Mango Tree Coffee
-        slug:
-          type: string
-          example: mango-tree-coffee
-        tier:
-          type: string
-          enum: [verified_business, individual_lister]
-        city:
-          type: string
-          example: Englewood
-        state:
-          type: string
-          example: CO
-        logo:
-          description: The business's logo. Absent when it has none.
-          $ref: "#/components/schemas/ImageVariants"
-        schedule:
-          type: string
-          description: When the vendor sells here, from its "sells at" link.
-          example: Sundays, May–Nov
-        note:
-          type: string
-          description: A note from its "sells at" link, such as a booth number.
-          example: Booth 12
-        signals:
-          type: array
-          description: The vendor's own signals.
-          items:
-            $ref: "#/components/schemas/Signal"

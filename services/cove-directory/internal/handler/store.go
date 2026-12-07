@@ -18,10 +18,8 @@ var ErrNotFound = errors.New("not found")
 // Store reads the directory (and the catalog rows its pages show). Handlers
 // depend on this interface so tests can swap in a fake.
 type Store interface {
-	// Business returns an active business by ID.
-	Business(ctx context.Context, id string) (BusinessRow, error)
-	// BusinessSignals returns the active signals attached to a business.
-	BusinessSignals(ctx context.Context, businessID string) ([]Signal, error)
+	// Business returns a listed business (entity.BusinessListed) by ID.
+	Business(ctx context.Context, id string) (BusinessDetailRow, error)
 	// BusinessPlaces returns the active places a business operates, by name.
 	BusinessPlaces(ctx context.Context, businessID string) ([]entity.PlaceRow, error)
 	// Place returns an active place by ID. Its operator fields are empty when
@@ -38,7 +36,7 @@ type Store interface {
 	// orders the rest.
 	PlaceVendors(ctx context.Context, placeID string) ([]VendorRow, error)
 	// SignalsByBusiness returns the active signals of each given business,
-	// keyed by business ID, each list ordered like BusinessSignals.
+	// keyed by business ID, each list by weight, highest first, then name.
 	SignalsByBusiness(ctx context.Context, businessIDs []string) (map[string][]Signal, error)
 	// BusinessSellsAt returns the active places where a business is a vendor
 	// (has a directory.place_vendors row), by name.
@@ -50,12 +48,12 @@ type Store interface {
 	// online stores), nearest first, each with its operator when the
 	// operator has a page.
 	NearbyPlaces(ctx context.Context, lat, lon float64, limit int) ([]NearbyPlaceRow, error)
-	// FeaturedBusinesses returns up to limit active businesses that have at
-	// least one active signal, never Other. With a location (lat and lon both
+	// FeaturedBusinesses returns up to limit listed businesses
+	// (entity.BusinessListed) that have at least one active signal. With a location (lat and lon both
 	// set) they're ordered by the distance to their nearest place, operated
 	// or sold at, and businesses without a place come last; otherwise by
 	// name.
-	FeaturedBusinesses(ctx context.Context, lat, lon *float64, limit int) ([]BusinessListRow, error)
+	FeaturedBusinesses(ctx context.Context, lat, lon *float64, limit int) ([]FeaturedBusinessRow, error)
 }
 
 // NearbyPlaceRow is a place in the nearby list, with its distance from the
@@ -73,23 +71,12 @@ type SellsAtRow struct {
 	Note     *string
 }
 
-// BusinessListRow is a business in the featured list.
-type BusinessListRow struct {
-	ID          string
-	Name        string
-	Kind        *string
-	City        *string
-	State       *string
-	Description *string
+// FeaturedBusinessRow is a business in the featured list.
+type FeaturedBusinessRow struct {
+	entity.BusinessRow
 	// DistanceM is the distance to the business's nearest place; nil without
 	// a location or a place.
 	DistanceM *float64
-	LogoKey   *string
-	LogoW     int
-	LogoH     int
-	CoverKey  *string
-	CoverW    int
-	CoverH    int
 }
 
 // CityRow is a row of directory.cities with its distance from a point.
@@ -104,18 +91,10 @@ type CityRow struct {
 	ImageHeight int
 }
 
-// BusinessRow is a row of directory.businesses.
-type BusinessRow struct {
-	ID          string
-	Name        string
-	Slug        *string
-	Description *string
-	Type        string
-	Tier        string
-	TrustScore  float64
-	City        *string
-	State       *string
-	WebsiteURL  *string
+// BusinessDetailRow is a business with what its page adds to the summary.
+type BusinessDetailRow struct {
+	entity.BusinessRow
+	WebsiteURL *string
 }
 
 // PlaceDetailRow is a place with what its page adds to the summary.
@@ -135,13 +114,8 @@ type PlaceItemRow struct {
 // VendorRow is a business that sells at a place, from a place_vendors row
 // (HasRow) or from its items' availability there.
 type VendorRow struct {
-	ID       string
-	Name     string
-	Slug     *string
-	Tier     string
-	City     *string
-	State    *string
-	IsActive bool
+	// BusinessRow may be unlisted (inactive, or Other): PlaceHandler drops it.
+	entity.BusinessRow
 	// IsOperator is true when the business operates the place.
 	IsOperator bool
 	// HasRow is true when the business has a place_vendors row at the place.
@@ -149,10 +123,6 @@ type VendorRow struct {
 	// Schedule and Note come from the place_vendors row; nil without one.
 	Schedule *string
 	Note     *string
-	// LogoKey is the media_key of the business's logo; nil without one.
-	LogoKey    *string
-	LogoWidth  int
-	LogoHeight int
 }
 
 // PGStore is the Postgres implementation of Store.
@@ -166,53 +136,25 @@ func NewPGStore(db *pgxpool.Pool) *PGStore {
 }
 
 // Business implements Store.
-func (s *PGStore) Business(ctx context.Context, id string) (BusinessRow, error) {
-	const q = `
-SELECT id, name, slug, description, type, tier, trust_score, city, state, website_url
-FROM   directory.businesses
-WHERE  id = $1 AND is_active`
+func (s *PGStore) Business(ctx context.Context, id string) (BusinessDetailRow, error) {
+	q := `
+SELECT ` + entity.BusinessColumns + `,
+    b.website_url
+FROM   directory.businesses b
+` + entity.BusinessJoins + `
+WHERE  b.id = $1 AND ` + entity.BusinessListed
 
-	var b BusinessRow
-	var bID pgtype.UUID
-	err := s.DB.QueryRow(ctx, q, id).Scan(
-		&bID, &b.Name, &b.Slug, &b.Description, &b.Type, &b.Tier, &b.TrustScore,
-		&b.City, &b.State, &b.WebsiteURL,
-	)
+	var sc entity.BusinessScan
+	var b BusinessDetailRow
+	err := s.DB.QueryRow(ctx, q, id).Scan(append(sc.Dest(), &b.WebsiteURL)...)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return BusinessRow{}, ErrNotFound
+		return BusinessDetailRow{}, ErrNotFound
 	}
 	if err != nil {
-		return BusinessRow{}, err
+		return BusinessDetailRow{}, err
 	}
-	b.ID = formatUUID(bID)
+	b.BusinessRow = sc.Row()
 	return b, nil
-}
-
-// BusinessSignals implements Store.
-func (s *PGStore) BusinessSignals(ctx context.Context, businessID string) ([]Signal, error) {
-	const q = `
-SELECT s.code, s.name, s.short_name, s.description, s.weight, es.status, es.verified_at, es.cert_number
-FROM   catalog.entity_signals es
-JOIN   catalog.signals s ON s.id = es.signal_id
-WHERE  es.business_id = $1 AND s.is_active
-ORDER  BY s.weight DESC, s.name`
-
-	rows, err := s.DB.Query(ctx, q, businessID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var signals []Signal
-	for rows.Next() {
-		var sig Signal
-		if err := rows.Scan(&sig.Code, &sig.Name, &sig.ShortName, &sig.Description, &sig.Weight,
-			&sig.Status, &sig.VerifiedAt, &sig.CertNumber); err != nil {
-			return nil, err
-		}
-		signals = append(signals, sig)
-	}
-	return signals, rows.Err()
 }
 
 // BusinessPlaces implements Store.
@@ -299,7 +241,7 @@ ORDER BY i.name, i.id`
 
 // PlaceVendors implements Store.
 func (s *PGStore) PlaceVendors(ctx context.Context, placeID string) ([]VendorRow, error) {
-	const q = `
+	q := `
 WITH candidates AS (
     SELECT business_id, true AS has_row, schedule, note
     FROM   directory.place_vendors
@@ -315,21 +257,13 @@ WITH candidates AS (
                WHERE  pv.place_id = $1 AND pv.business_id = i.business_id
            )
 )
-SELECT
-    b.id, b.name, b.slug, b.tier, b.city, b.state, b.is_active,
+SELECT ` + entity.BusinessColumns + `,
     b.id = pl.operated_by,
-    c.has_row, c.schedule, c.note,
-    logo.media_key, logo.width, logo.height
+    c.has_row, c.schedule, c.note
 FROM candidates c
 JOIN directory.businesses b  ON b.id = c.business_id
 JOIN directory.places     pl ON pl.id = $1
-LEFT JOIN LATERAL (
-    SELECT media_key, width, height
-    FROM   catalog.media
-    WHERE  business_id = b.id AND role = 'logo'
-    ORDER  BY sort_order, created_at
-    LIMIT  1
-) logo ON TRUE
+` + entity.BusinessJoins + `
 ORDER BY c.has_row DESC, b.name, b.id`
 
 	rows, err := s.DB.Query(ctx, q, placeID)
@@ -340,21 +274,12 @@ ORDER BY c.has_row DESC, b.name, b.id`
 
 	var vendors []VendorRow
 	for rows.Next() {
-		var bID pgtype.UUID
+		var sc entity.BusinessScan
 		var v VendorRow
-		var logoWidth, logoHeight *int32
-		if err := rows.Scan(&bID, &v.Name, &v.Slug, &v.Tier, &v.City, &v.State, &v.IsActive,
-			&v.IsOperator, &v.HasRow, &v.Schedule, &v.Note,
-			&v.LogoKey, &logoWidth, &logoHeight); err != nil {
+		if err := rows.Scan(append(sc.Dest(), &v.IsOperator, &v.HasRow, &v.Schedule, &v.Note)...); err != nil {
 			return nil, err
 		}
-		v.ID = formatUUID(bID)
-		if logoWidth != nil {
-			v.LogoWidth = int(*logoWidth)
-		}
-		if logoHeight != nil {
-			v.LogoHeight = int(*logoHeight)
-		}
+		v.BusinessRow = sc.Row()
 		vendors = append(vendors, v)
 	}
 	return vendors, rows.Err()
@@ -451,18 +376,6 @@ LIMIT  1`
 	return c, nil
 }
 
-// firstMedia is a LATERAL subquery for the first catalog.media row of a role
-// for an owner column (business_id or place_id) matching an outer column.
-func firstMedia(owner, outer, role string) string {
-	return `LEFT JOIN LATERAL (
-    SELECT media_key, width, height
-    FROM   catalog.media
-    WHERE  ` + owner + ` = ` + outer + ` AND role = '` + role + `'
-    ORDER  BY sort_order, created_at
-    LIMIT  1
-) `
-}
-
 // NearbyPlaces implements Store.
 func (s *PGStore) NearbyPlaces(ctx context.Context, lat, lon float64, limit int) ([]NearbyPlaceRow, error) {
 	q := `
@@ -494,7 +407,7 @@ LIMIT  $3`
 }
 
 // FeaturedBusinesses implements Store.
-func (s *PGStore) FeaturedBusinesses(ctx context.Context, lat, lon *float64, limit int) ([]BusinessListRow, error) {
+func (s *PGStore) FeaturedBusinesses(ctx context.Context, lat, lon *float64, limit int) ([]FeaturedBusinessRow, error) {
 	// A NULL point makes every distance NULL, so without a location the
 	// order falls through to the name.
 	q := `
@@ -511,14 +424,12 @@ nearest AS (
     WHERE  pl.is_active AND pl.type <> 'online' AND pl.location IS NOT NULL
     GROUP  BY bp.business_id
 )
-SELECT b.id, b.name, b.kind, b.city, b.state, b.description, n.distance_m,
-       logo.media_key, logo.width, logo.height,
-       cover.media_key, cover.width, cover.height
+SELECT ` + entity.BusinessColumns + `,
+       n.distance_m
 FROM   directory.businesses b
 LEFT JOIN nearest n ON n.business_id = b.id
-` + firstMedia("business_id", "b.id", "logo") + `logo ON true
-` + firstMedia("business_id", "b.id", "cover") + `cover ON true
-WHERE  b.is_active AND b.id <> $4
+` + entity.BusinessJoins + `
+WHERE  ` + entity.BusinessListed + `
   AND  EXISTS (
            SELECT 1
            FROM   catalog.entity_signals es
@@ -528,32 +439,21 @@ WHERE  b.is_active AND b.id <> $4
 ORDER  BY n.distance_m NULLS LAST, b.name
 LIMIT  $3`
 
-	rows, err := s.DB.Query(ctx, q, lat, lon, limit, OtherBusinessID)
+	rows, err := s.DB.Query(ctx, q, lat, lon, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var businesses []BusinessListRow
+	var businesses []FeaturedBusinessRow
 	for rows.Next() {
-		var b BusinessListRow
-		var bID pgtype.UUID
-		var lw, lh, cw, ch *int32
-		if err := rows.Scan(&bID, &b.Name, &b.Kind, &b.City, &b.State, &b.Description,
-			&b.DistanceM, &b.LogoKey, &lw, &lh, &b.CoverKey, &cw, &ch); err != nil {
+		var sc entity.BusinessScan
+		var b FeaturedBusinessRow
+		if err := rows.Scan(append(sc.Dest(), &b.DistanceM)...); err != nil {
 			return nil, err
 		}
-		b.ID = formatUUID(bID)
-		b.LogoW, b.LogoH = intOr0(lw), intOr0(lh)
-		b.CoverW, b.CoverH = intOr0(cw), intOr0(ch)
+		b.BusinessRow = sc.Row()
 		businesses = append(businesses, b)
 	}
 	return businesses, rows.Err()
-}
-
-func intOr0(v *int32) int {
-	if v == nil {
-		return 0
-	}
-	return int(*v)
 }

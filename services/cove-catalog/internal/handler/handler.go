@@ -32,7 +32,6 @@ const OtherBusinessID = entity.OtherBusinessID
 // Signal is a trust signal attached to a business or an item.
 type Signal = entity.Signal
 
-
 // ItemMedia holds signed imgproxy URLs for all five variant sizes.
 // Used in detail responses that expose the full gallery.
 type ItemMedia struct {

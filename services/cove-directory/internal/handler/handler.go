@@ -123,3 +123,25 @@ func (d *Deps) placeSummaries(ctx context.Context, rows []entity.PlaceRow) ([]en
 	}
 	return out, nil
 }
+
+// businessSummaries builds the BusinessSummary of each row, with its signals,
+// fetched in one query. Every endpoint that returns businesses uses it. The
+// rows must be listed (entity.BusinessRow.Listed): callers drop the others.
+func (d *Deps) businessSummaries(ctx context.Context, rows []entity.BusinessRow) ([]entity.BusinessSummary, error) {
+	if len(rows) == 0 {
+		return []entity.BusinessSummary{}, nil
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	signals, err := d.Store.SignalsByBusiness(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entity.BusinessSummary, len(rows))
+	for i, r := range rows {
+		out[i] = r.Summary(d.Signer, signals)
+	}
+	return out, nil
+}

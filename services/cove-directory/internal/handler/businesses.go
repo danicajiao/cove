@@ -16,21 +16,14 @@ import (
 // as an operator.
 const OtherBusinessID = entity.OtherBusinessID
 
-// businessDetail is the GET /businesses/{id} response body.
+// businessDetail is the GET /businesses/{id} response body (the spec's
+// BusinessDetail): the shared BusinessSummary plus what the business's page
+// shows.
 type businessDetail struct {
-	ID          string                `json:"id"`
-	Name        string                `json:"name"`
-	Slug        *string               `json:"slug,omitempty"`
-	Description *string               `json:"description,omitempty"`
-	Type        string                `json:"type"` // organization or individual: who can start the page
-	Tier        string                `json:"tier"`
-	TrustScore  float64               `json:"trust_score"`
-	City        *string               `json:"city,omitempty"`
-	State       *string               `json:"state,omitempty"`
-	WebsiteURL  *string               `json:"website_url,omitempty"`
-	Signals     []Signal              `json:"signals"`
-	Places      []entity.PlaceSummary `json:"places"`
-	SellsAt     []vendorPlace         `json:"sells_at"`
+	entity.BusinessSummary
+	WebsiteURL *string               `json:"website_url,omitempty"`
+	Places     []entity.PlaceSummary `json:"places"`
+	SellsAt    []vendorPlace         `json:"sells_at"`
 }
 
 // vendorPlace is a place where a business is a vendor ("Also available at";
@@ -43,8 +36,8 @@ type vendorPlace struct {
 }
 
 // BusinessHandler handles GET /businesses/{id} (and the deprecated
-// GET /producers/{id} alias). Returns the business with its signals, the
-// places it operates and the places where it is a vendor.
+// GET /producers/{id} alias). Returns the business's summary (with its
+// signals), the places it operates and the places where it is a vendor.
 func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 	// A malformed ID can't match a business. The fallback business has no page.
 	id, ok := parseID(chi.URLParam(r, "id"))
@@ -64,7 +57,7 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "business query failed")
 		return
 	}
-	signals, err := d.Store.BusinessSignals(ctx, id)
+	business, err := d.businessSummaries(ctx, []entity.BusinessRow{b.BusinessRow})
 	if err != nil {
 		log.Printf("ERROR business signals id=%s: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "signals query failed")
@@ -102,18 +95,9 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, businessDetail{
-		ID:          b.ID,
-		Name:        b.Name,
-		Slug:        b.Slug,
-		Description: b.Description,
-		Type:        b.Type,
-		Tier:        b.Tier,
-		TrustScore:  b.TrustScore,
-		City:        b.City,
-		State:       b.State,
-		WebsiteURL:  b.WebsiteURL,
-		Signals:     nonNil(signals),
-		Places:      nonNil(summaries[:len(places)]),
-		SellsAt:     nonNil(sellsAt),
+		BusinessSummary: business[0],
+		WebsiteURL:      b.WebsiteURL,
+		Places:          nonNil(summaries[:len(places)]),
+		SellsAt:         nonNil(sellsAt),
 	})
 }

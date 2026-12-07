@@ -24,7 +24,7 @@ const (
 
 // fakeStore is an in-memory Store keyed by ID.
 type fakeStore struct {
-	businesses map[string]BusinessRow
+	businesses map[string]BusinessDetailRow
 	signals    map[string][]Signal // by business ID
 	places     map[string]PlaceDetailRow
 	opPlaces   map[string][]entity.PlaceRow // by operator ID
@@ -33,7 +33,7 @@ type fakeStore struct {
 	sellsAt    map[string][]SellsAtRow      // by business ID
 	cities     []CityRow                    // NearestCity returns the first
 	nearby     []NearbyPlaceRow             // NearbyPlaces returns these
-	featured   []BusinessListRow            // FeaturedBusinesses returns these
+	featured   []FeaturedBusinessRow        // FeaturedBusinesses returns these
 	err        error                        // returned by every call when set
 
 	// cityLat and cityLon record the last NearestCity call.
@@ -78,7 +78,7 @@ func (f *fakeStore) NearbyPlaces(_ context.Context, lat, lon float64, limit int)
 	return f.nearby, f.err
 }
 
-func (f *fakeStore) FeaturedBusinesses(_ context.Context, lat, lon *float64, limit int) ([]BusinessListRow, error) {
+func (f *fakeStore) FeaturedBusinesses(_ context.Context, lat, lon *float64, limit int) ([]FeaturedBusinessRow, error) {
 	f.listLat, f.listLon, f.listLimit = lat, lon, limit
 	return f.featured, f.err
 }
@@ -87,19 +87,15 @@ func (f *fakeStore) BusinessSellsAt(_ context.Context, id string) ([]SellsAtRow,
 	return f.sellsAt[id], f.err
 }
 
-func (f *fakeStore) Business(_ context.Context, id string) (BusinessRow, error) {
+func (f *fakeStore) Business(_ context.Context, id string) (BusinessDetailRow, error) {
 	if f.err != nil {
-		return BusinessRow{}, f.err
+		return BusinessDetailRow{}, f.err
 	}
 	b, ok := f.businesses[id]
 	if !ok {
-		return BusinessRow{}, ErrNotFound
+		return BusinessDetailRow{}, ErrNotFound
 	}
 	return b, nil
-}
-
-func (f *fakeStore) BusinessSignals(_ context.Context, id string) ([]Signal, error) {
-	return f.signals[id], f.err
 }
 
 func (f *fakeStore) BusinessPlaces(_ context.Context, id string) ([]entity.PlaceRow, error) {
@@ -144,13 +140,16 @@ const (
 func newTestStore() *fakeStore {
 	verified := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 	return &fakeStore{
-		businesses: map[string]BusinessRow{
-			mangoID: {
-				ID: mangoID, Name: "Mango Tree Coffee", Slug: strPtr("mango-tree-coffee"),
-				Type: "organization", Tier: "verified_business", TrustScore: 3, City: strPtr("Englewood"), State: strPtr("CO"),
-			},
-			emptyID: {ID: emptyID, Name: "Jarman and Co", Tier: "individual_lister"},
-			otherID: {ID: otherID, Name: "Other", Slug: strPtr("other"), Tier: "individual_lister"},
+		businesses: map[string]BusinessDetailRow{
+			mangoID: {BusinessRow: entity.BusinessRow{
+				ID: mangoID, Name: "Mango Tree Coffee", Type: "organization", Kind: strPtr("Roaster"),
+				Tier: "verified_business", City: strPtr("Englewood"), State: strPtr("CO"),
+				Description: strPtr("Single-origin coffee"), Active: true,
+				LogoKey: strPtr("images/businesses/mango-logo.png"), LogoWidth: 512, LogoHeight: 512,
+				CoverKey: strPtr("images/businesses/mango-cover.jpg"), CoverWidth: 1600, CoverHeight: 900,
+			}, WebsiteURL: strPtr("https://mangotree.example")},
+			emptyID: {BusinessRow: entity.BusinessRow{ID: emptyID, Name: "Jarman and Co", Type: "organization", Tier: "individual_lister", Active: true}},
+			otherID: {BusinessRow: entity.BusinessRow{ID: otherID, Name: "Other", Type: "organization", Tier: "individual_lister", Active: true}},
 		},
 		signals: map[string][]Signal{
 			otherID: {{Code: "should_not_show", Name: "Hidden", Weight: 1, Status: "verified"}},
@@ -200,18 +199,20 @@ func newTestStore() *fakeStore {
 		// operator, Other and inactive businesses.
 		vendors: map[string][]VendorRow{
 			pearlID: {
-				{ID: bonfireID, Name: "Bonfire Burritos", Tier: "verified_business", IsActive: true},
-				{ID: jarmanOp, Name: "Jarman and Co", Tier: "verified_business", IsActive: true, IsOperator: true},
-				{ID: zealID, Name: "Zeal Farm", Tier: "individual_lister", IsActive: true, HasRow: true},
-				{ID: otherID, Name: "Other", Tier: "individual_lister", IsActive: true},
-				{ID: closedID, Name: "Closed Co", Tier: "individual_lister", HasRow: true},
+				{BusinessRow: entity.BusinessRow{ID: bonfireID, Name: "Bonfire Burritos", Type: "organization", Tier: "verified_business", Active: true}},
+				{BusinessRow: entity.BusinessRow{ID: jarmanOp, Name: "Jarman and Co", Type: "organization", Tier: "verified_business", Active: true}, IsOperator: true},
+				{BusinessRow: entity.BusinessRow{ID: zealID, Name: "Zeal Farm", Type: "individual", Tier: "individual_lister", Active: true}, HasRow: true},
+				{BusinessRow: entity.BusinessRow{ID: otherID, Name: "Other", Type: "organization", Tier: "individual_lister", Active: true}},
+				{BusinessRow: entity.BusinessRow{ID: closedID, Name: "Closed Co", Type: "organization", Tier: "individual_lister"}, HasRow: true},
 				{
-					ID: mangoID, Name: "Mango Tree Coffee", Slug: strPtr("mango-tree-coffee"), Tier: "verified_business",
-					City: strPtr("Englewood"), State: strPtr("CO"), IsActive: true, HasRow: true,
-					Schedule: strPtr("Sundays, May–Nov"), Note: strPtr("Booth 12"),
-					LogoKey: strPtr("images/businesses/mango-logo.png"), LogoWidth: 512, LogoHeight: 512,
+					BusinessRow: entity.BusinessRow{
+						ID: mangoID, Name: "Mango Tree Coffee", Type: "organization", Kind: strPtr("Roaster"), Tier: "verified_business",
+						City: strPtr("Englewood"), State: strPtr("CO"), Active: true,
+						LogoKey: strPtr("images/businesses/mango-logo.png"), LogoWidth: 512, LogoHeight: 512,
+					},
+					HasRow: true, Schedule: strPtr("Sundays, May–Nov"), Note: strPtr("Booth 12"),
 				},
-				{ID: alpineID, Name: "alpine Honey", Tier: "individual_lister", IsActive: true},
+				{BusinessRow: entity.BusinessRow{ID: alpineID, Name: "alpine Honey", Type: "individual", Tier: "individual_lister", Active: true}},
 			},
 		},
 		sellsAt: map[string][]SellsAtRow{
@@ -254,8 +255,14 @@ func TestBusinessHandler_ReturnsBusinessSignalsAndPlaces(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != mangoID || got.Name != "Mango Tree Coffee" || got.Type != "organization" || got.Tier != "verified_business" || got.TrustScore != 3 {
+	// The business is a BusinessSummary plus its website.
+	if got.ID != mangoID || got.Name != "Mango Tree Coffee" || got.Type != "organization" || got.Tier != "verified_business" ||
+		got.Kind == nil || *got.Kind != "Roaster" || got.Description == nil || *got.City != "Englewood" || *got.State != "CO" ||
+		got.WebsiteURL == nil || *got.WebsiteURL != "https://mangotree.example" {
 		t.Errorf("business = %+v", got)
+	}
+	if got.Logo == nil || got.Logo.Thumb == "" || got.Logo.Width != 512 || got.Cover == nil || got.Cover.Width != 1600 {
+		t.Errorf("logo = %+v, cover = %+v, want signed variants", got.Logo, got.Cover)
 	}
 	if len(got.Signals) != 1 || got.Signals[0].Code != "b_corp" {
 		t.Errorf("signals = %+v, want b_corp", got.Signals)
@@ -497,7 +504,7 @@ func TestPlaceHandler_VendorsOrderAndExclusions(t *testing.T) {
 	}
 
 	mango := got.Vendors[0]
-	if mango.Name != "Mango Tree Coffee" || mango.Tier != "verified_business" ||
+	if mango.Name != "Mango Tree Coffee" || mango.Type != "organization" || mango.Kind == nil || *mango.Kind != "Roaster" || mango.Tier != "verified_business" ||
 		mango.City == nil || *mango.City != "Englewood" || mango.State == nil || *mango.State != "CO" {
 		t.Errorf("mango = %+v", mango)
 	}
@@ -568,9 +575,9 @@ func TestPlaceHandler_OnlyExcludedVendorsIsEmpty(t *testing.T) {
 	store := newTestStore()
 	store.vendors[cafeID] = []VendorRow{
 		// Not flagged by the store, but it's the visible operator.
-		{ID: mangoID, Name: "Mango Tree Coffee", IsActive: true},
-		{ID: otherID, Name: "Other", IsActive: true, HasRow: true},
-		{ID: closedID, Name: "Closed Co", HasRow: true},
+		{BusinessRow: entity.BusinessRow{ID: mangoID, Name: "Mango Tree Coffee", Active: true}},
+		{BusinessRow: entity.BusinessRow{ID: otherID, Name: "Other", Active: true}, HasRow: true},
+		{BusinessRow: entity.BusinessRow{ID: closedID, Name: "Closed Co"}, HasRow: true},
 	}
 	rec := serve(t, store, "/places/"+cafeID)
 	var got map[string]json.RawMessage
