@@ -7,29 +7,30 @@ import SwiftUI
 
 /// A business, matching the Figma Business Card: cover image, then the logo,
 /// name and "Kind · City, ST", a short description and signal chips. Home's
-/// "Businesses with purpose" row. Opens the business view.
+/// "Businesses with purpose" row and a place view's Vendors row. Opens the
+/// business view.
+///
+/// A vendor passes its schedule and note at the place as `detail`, which
+/// takes the description's slot.
 ///
 /// Without a cover the slot is a `fills/quinary` placeholder, and without a
 /// logo `BusinessLogo` shows the name's first letter. Follow waits for #491,
 /// so it's left out.
 struct BusinessCard: View {
-    let id: String
-    let name: String
-    /// The business's label, e.g. "Roaster" or "Events".
-    var kind: String?
-    /// Where it's based, e.g. "Denver, CO".
-    var location: String?
-    var description: String?
-    var signals: [Components.Schemas.Signal] = []
-    var logo: Components.Schemas.ImageVariants?
-    var cover: Components.Schemas.ImageVariants?
+    let business: Components.Schemas.BusinessSummary
+    /// Shown in place of the description, e.g. a vendor's "Sundays · Booth 12".
+    var detail: String?
 
     private var subtitle: String? {
-        [kind, location].compactMap(\.self).joined(separator: " · ").nilIfEmpty
+        [business.kind, business.area].compactMap(\.self).joined(separator: " · ").nilIfEmpty
+    }
+
+    private var bodyText: String? {
+        detail ?? business.description?.nilIfEmpty
     }
 
     var body: some View {
-        NavigationLink(value: Path.business(id: id)) {
+        NavigationLink(value: Path.business(id: business.id)) {
             VStack(alignment: .leading, spacing: 0) {
                 coverImage
                     .frame(height: 140)
@@ -38,9 +39,9 @@ struct BusinessCard: View {
 
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     HStack(spacing: Spacing.sm) {
-                        BusinessLogo(name: name, logo: logo, size: .small)
+                        BusinessLogo(name: business.name, logo: business.logo, size: .small)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(name)
+                            Text(business.name)
                                 .textStyle(.headingSM)
                                 .foregroundStyle(Color.Colors.Text.primary)
                                 .lineLimit(1)
@@ -54,16 +55,16 @@ struct BusinessCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    if let description, !description.isEmpty {
-                        Text(description)
+                    if let bodyText {
+                        Text(bodyText)
                             .textStyle(.bodySM)
                             .foregroundStyle(Color.Colors.Text.secondary)
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    if !signals.isEmpty {
-                        SignalChipRow(signals: signals, limit: 2, wraps: false)
+                    if !business.signals.isEmpty {
+                        SignalChipRow(signals: business.signals, limit: 2, wraps: false)
                     }
                 }
                 .padding(Spacing.md)
@@ -80,7 +81,7 @@ struct BusinessCard: View {
     /// The cover photo, or the placeholder when there's none or it fails to load.
     @ViewBuilder
     private var coverImage: some View {
-        if let url = cover?.url(forTargetPointSize: 330) {
+        if let url = business.cover?.url(forTargetPointSize: 330) {
             AsyncImage(url: url) { phase in
                 if let loaded = phase.image {
                     loaded
@@ -99,17 +100,23 @@ struct BusinessCard: View {
 
 extension BusinessCard {
     /// A business from `GET /businesses` (Home's "Businesses with purpose").
-    init(featured business: Components.Schemas.FeaturedBusiness) {
+    init(featured: Components.Schemas.FeaturedBusiness) {
+        self.init(business: featured.value1)
+    }
+
+    /// A vendor in a place view's Vendors row, with its schedule and note there.
+    init(vendor: Components.Schemas.PlaceVendor) {
         self.init(
-            id: business.id,
-            name: business.name,
-            kind: business.kind,
-            location: [business.city, business.state].compactMap(\.self).joined(separator: ", ").nilIfEmpty,
-            description: business.description,
-            signals: business.signals,
-            logo: business.logo,
-            cover: business.cover
+            business: vendor.value1,
+            detail: [vendor.value2.schedule, vendor.value2.note].compactMap { $0?.nilIfEmpty }.joined(separator: " · ").nilIfEmpty
         )
+    }
+}
+
+extension Components.Schemas.BusinessSummary {
+    /// "City, ST", or nil when the business has neither.
+    var area: String? {
+        [city, state].compactMap { $0?.nilIfEmpty }.joined(separator: ", ").nilIfEmpty
     }
 }
 
@@ -117,17 +124,21 @@ extension BusinessCard {
     NavigationStack {
         ScrollView(.horizontal) {
             HStack(spacing: Spacing.md) {
-                BusinessCard(
-                    id: "1", name: "Jarman and Co", kind: "Events", location: "Denver, CO",
+                BusinessCard(business: .init(
+                    id: "1", name: "Jarman and Co", _type: .organization, kind: "Events", tier: .verified_business,
+                    city: "Denver", state: "CO",
                     description: "Denver events company that runs South Pearl Street Market.",
                     signals: [
                         .init(code: "colorado_grown", name: "Colorado-grown", weight: 2, status: .verified),
                         .init(code: "b_corp", name: "B Corp Certified", short_name: "B Corp", weight: 3, status: .verified)
                     ]
+                ))
+                .frame(width: 330)
+                BusinessCard(
+                    business: .init(id: "2", name: "Onyx Coffee Lab", _type: .organization, kind: "Roaster", tier: .individual_lister, signals: []),
+                    detail: "Sundays · Booth 12"
                 )
                 .frame(width: 330)
-                BusinessCard(id: "2", name: "Onyx Coffee Lab", kind: "Roaster")
-                    .frame(width: 330)
             }
             .padding()
         }

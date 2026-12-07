@@ -12,8 +12,8 @@ struct ItemDetailTabs: View {
     let tabSpacing = Spacing.xs
 
     var body: some View {
-        if let discoveryDetails = viewModel.itemDetails as? DiscoveryItemDetails {
-            // Phase 3 API-backed items: two-tab layout (Description / About).
+        if let detail = viewModel.detail {
+            // Two-tab layout (Description / About).
             VStack(spacing: stackSpacing) {
                 HStack(spacing: tabSpacing) {
                     tabPill("Description", selection: .description)
@@ -22,18 +22,23 @@ struct ItemDetailTabs: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 if viewModel.detailSelection == .description {
-                    Text(discoveryDetails.description ?? "No description available.")
+                    Text(detail.value2.description ?? "No description available.")
                         .textStyle(.bodyMD)
                         .foregroundStyle(Color.Colors.Text.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if viewModel.detailSelection == .about {
-                    Text(discoveryDetails.about ?? "")
+                    Text(aboutText(detail) ?? "")
                         .textStyle(.bodyMD)
                         .foregroundStyle(Color.Colors.Text.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
+    }
+
+    /// The `about` text from the item's `details`, when it has one.
+    private func aboutText(_ detail: Components.Schemas.ItemDetail) -> String? {
+        detail.value2.details?.additionalProperties.value["about"] as? String
     }
 
     @ViewBuilder

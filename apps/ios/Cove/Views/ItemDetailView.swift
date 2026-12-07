@@ -30,10 +30,11 @@ struct ItemDetailView: View {
 
     var body: some View {
         Group {
-            if let item = viewModel.item {
+            if let item = viewModel.item, let detail = viewModel.detail {
                 // Item loaded, display the details
                 ItemDetailContent(
                     item: item,
+                    places: detail.value2.places,
                     viewModel: viewModel,
                     uiImage: $uiImage,
                     hasNoImage: $hasNoImage,
@@ -58,36 +59,22 @@ struct ItemDetailView: View {
 
 /// Extracted content view to handle the item display
 private struct ItemDetailContent: View {
-    let item: any Item
+    let item: DiscoveryItem
+    /// Places that sell the item, for the "Where to find it" section.
+    let places: [Components.Schemas.ItemPlace]
     @ObservedObject var viewModel: ItemDetailViewModel
     @Binding var uiImage: UIImage?
     /// True once loading finished without a photo: the item has none, or it failed to load.
     @Binding var hasNoImage: Bool
     @Binding var averageColor: Color
 
-    @Environment(\.imageRepository) private var imageRepository
     @EnvironmentObject private var appState: AppState
 
     // MARK: - Image fetch
 
     private func fetchImage() async {
-        // Fast path: use the pre-signed URL from the API when available.
-        if let discoveryItem = item as? DiscoveryItem,
-           let variants = discoveryItem.primaryImage,
-           let url = variants.url(forTargetPointSize: 300)
-        {
-            await loadImage(from: url)
-            return
-        }
-
-        // Fallback: fetch a signed URL via the image repository (legacy items).
-        guard !item.defaultImageURL.isEmpty else { return }
-        do {
-            let url = try await imageRepository.imageURL(for: item.defaultImageURL)
-            await loadImage(from: url)
-        } catch {
-            print("Error fetching image: \(error.localizedDescription)")
-        }
+        guard let url = item.image?.url(forTargetPointSize: 300) else { return }
+        await loadImage(from: url)
     }
 
     private func loadImage(from url: URL) async {
@@ -104,30 +91,6 @@ private struct ItemDetailContent: View {
         }
     }
 
-    // MARK: - Computed properties
-
-    var titleStr: String {
-        (item as? DiscoveryItem)?.name ?? "Title"
-    }
-
-    /// The maker, or "Other" when it is unknown.
-    var subtitleStr: String {
-        (item as? DiscoveryItem)?.madeBy ?? ""
-    }
-
-    /// Places that sell the item, for the "Where to find it" section.
-    var places: [DiscoveryItem.Place] {
-        (item as? DiscoveryItem)?.places ?? []
-    }
-
-    var price: Float {
-        item.defaultPrice
-    }
-
-    var salePrice: Float? {
-        (item as? DiscoveryItem)?.salePrice
-    }
-
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -140,7 +103,7 @@ private struct ItemDetailContent: View {
                             Color.Colors.Brand.blue
                                 .padding(.top, -1000)
                         )
-                } else if hasNoImage {
+                } else if hasNoImage || item.image == nil {
                     ItemImagePlaceholder(symbolSize: 56)
                         .frame(height: 300)
                         .background(Color.Colors.Fills.quinary.padding(.top, -1000))
@@ -160,12 +123,12 @@ private struct ItemDetailContent: View {
                 VStack(spacing: Spacing.xl) {
                     VStack(spacing: Spacing.lg) {
                         VStack(spacing: 0) {
-                            Text(titleStr)
+                            Text(item.name)
                                 .textStyle(.headingSM)
                                 .foregroundStyle(Color.Colors.Text.primary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                            Text(subtitleStr)
+                            Text(item.madeBy)
                                 .textStyle(.bodyMD)
                                 .foregroundStyle(Color.Colors.Text.tertiary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,17 +137,17 @@ private struct ItemDetailContent: View {
                             // Item Header Price=Sale, the sale price in
                             // brand/sage with the old price in the note.
                             Group {
-                                if let salePrice {
+                                if let salePrice = item.salePrice {
                                     HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
                                         Text("$\(Int(salePrice))")
                                             .textStyle(.bodyLG)
                                             .foregroundStyle(Color.Colors.Brand.sage)
-                                        Text("On sale · was $\(Int(price))")
+                                        Text("On sale · was $\(Int(item.price))")
                                             .textStyle(.caption)
                                             .foregroundStyle(Color.Colors.Text.tertiary)
                                     }
                                 } else {
-                                    Text("$\(Int(price))")
+                                    Text("$\(Int(item.price))")
                                         .textStyle(.bodyLG)
                                         .foregroundStyle(Color.Colors.Brand.accent)
                                 }
@@ -238,8 +201,8 @@ private struct ItemDetailContent: View {
                             SectionHeader(title: "Where to find it")
 
                             VStack(spacing: Spacing.md) {
-                                ForEach(places) { place in
-                                    NavigationLink(value: Path.place(id: place.id)) {
+                                ForEach(places, id: \.value1.id) { place in
+                                    NavigationLink(value: Path.place(id: place.value1.id)) {
                                         PlaceRow(place: place)
                                     }
                                     .buttonStyle(.plain)
@@ -287,14 +250,14 @@ private struct ItemDetailContent: View {
 
 /// One place in the "Where to find it" list: name and place type.
 private struct PlaceRow: View {
-    let place: DiscoveryItem.Place
+    let place: Components.Schemas.ItemPlace
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text(place.name)
+            Text(place.value1.name)
                 .font(Font.custom("Lato-Bold", size: 16))
                 .foregroundStyle(Color.Colors.Text.primary)
-            Text(place.typeLabel)
+            Text(place.value1._type.label)
                 .textStyle(.bodySM)
                 .foregroundStyle(Color.Colors.Text.tertiary)
         }

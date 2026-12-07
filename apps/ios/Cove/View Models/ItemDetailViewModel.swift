@@ -1,6 +1,5 @@
 //
 //  ItemDetailViewModel.swift
-//  Cove
 //
 //  Created by Daniel Cajiao on 4/9/23.
 //
@@ -8,10 +7,10 @@
 import Foundation
 
 class ItemDetailViewModel: ObservableObject {
-    @Published var item: (any Item)?
-    @Published var itemDetails: (any ItemDetails)?
+    /// The item's page from `GET /items/{id}`.
+    @Published var detail: Components.Schemas.ItemDetail?
     @Published var detailSelection: DetailSelection
-    @Published var similarItems: [any Item]
+    @Published var similarItems: [DiscoveryItem]
 
     private let itemRepository: ItemRepository
 
@@ -20,57 +19,46 @@ class ItemDetailViewModel: ObservableObject {
         case about
     }
 
+    /// The item's `ItemSummary`, as a card model.
+    var item: DiscoveryItem? {
+        detail.map { DiscoveryItem(summary: $0.value1) }
+    }
+
     init(
         itemId: String,
         itemRepository: ItemRepository = CoveAPIItemRepository()
     ) {
         self.itemRepository = itemRepository
-        item = nil
         detailSelection = .description
-        similarItems = [any Item]()
+        similarItems = []
 
         Task {
             await fetchItem(itemId)
-            if self.item != nil {
+            if self.detail != nil {
                 do {
-                    try await fetchItemDetails()
                     try await fetchSimilarItems()
                 } catch {
-                    print("Error fetching item details or similar items: \(error)")
+                    print("Error fetching similar items: \(error)")
                 }
             }
         }
     }
 
     func fetchItem(_ id: String) async {
-        print("Fetching item with id: \(id)")
         do {
             let fetched = try await itemRepository.fetchItem(id: id)
-            await MainActor.run { self.item = fetched }
+            await MainActor.run { self.detail = fetched }
         } catch {
             print("Error fetching item: \(error)")
         }
-    }
-
-    func fetchItemDetails() async throws {
-        guard let item else { return }
-
-        print("Fetching item details...")
-        let details = try await itemRepository.fetchDetails(for: item)
-        await MainActor.run { self.itemDetails = details }
     }
 
     func fetchSimilarItems() async throws {
         if !similarItems.isEmpty { return }
         guard let item else { return }
 
-        print("Fetching similar items...")
         let fetched = try await itemRepository.fetchSimilarItems(categoryId: item.categoryId, limit: 5)
-
-        if fetched.isEmpty {
-            print("No items returned from request")
-            return
-        }
+        if fetched.isEmpty { return }
 
         await MainActor.run { self.similarItems = fetched }
     }

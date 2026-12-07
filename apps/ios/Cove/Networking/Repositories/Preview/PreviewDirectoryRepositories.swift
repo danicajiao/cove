@@ -23,86 +23,108 @@
             status: .verified
         )
 
-        static let southPearl = Components.Schemas.PlaceDetail(
+        static let southPearlSummary = Components.Schemas.PlaceSummary(
             id: IDs.southPearl,
             name: "South Pearl Street Market",
-            description: "Farmers market on Sundays from 9am to 1pm, May to November, selling food grown, raised or made in Colorado.",
             _type: .market,
-            trust_score: 2,
             city: "Denver",
             state: "CO",
-            address: "1400 and 1500 blocks of S Pearl St, between E Iowa Ave and E Arkansas Ave",
-            website_url: "https://southpearlstreet.com",
+            description: "Farmers market on Sundays from 9am to 1pm, May to November, selling food grown, raised or made in Colorado.",
             operated_by: .init(id: IDs.jarman, name: "Jarman and Co"),
-            signals: [coloradoGrown],
-            items: [
-                .init(id: "f3000001-1234-0000-0000-000000000005", name: "Mafafas beans", price_cents: 1800),
-                .init(id: "f3000001-1234-0000-0000-000000000006", name: "Cold Brew", price_cents: 500),
-                .init(id: "f3000001-1234-0000-0000-000000000007", name: "Chupacabra Burrito", price_cents: 1200)
-            ],
-            vendors: [
-                .init(
-                    id: IDs.bonfire,
-                    name: "Bonfire Burritos",
-                    tier: .verified_business,
-                    city: "Denver",
-                    state: "CO",
-                    schedule: "Sundays",
-                    signals: []
-                ),
-                .init(
-                    id: IDs.mangoTree,
-                    name: "Mango Tree Coffee",
-                    tier: .verified_business,
-                    city: "Englewood",
-                    state: "CO",
-                    schedule: "Sundays",
-                    signals: []
-                )
-            ]
+            signals: [coloradoGrown]
+        )
+
+        static let jarmanSummary = Components.Schemas.BusinessSummary(
+            id: IDs.jarman,
+            name: "Jarman and Co",
+            _type: .organization,
+            kind: "Events",
+            tier: .verified_business,
+            city: "Denver",
+            state: "CO",
+            description: "Denver events company that organizes South Pearl Street Market, a Sunday farmers market in Platt Park.",
+            signals: [coloradoGrown]
+        )
+
+        static let mangoTreeSummary = Components.Schemas.BusinessSummary(
+            id: IDs.mangoTree,
+            name: "Mango Tree Coffee",
+            _type: .organization,
+            kind: "Roaster",
+            tier: .verified_business,
+            city: "Englewood",
+            state: "CO",
+            description: "Coffee roaster selling whole bean coffee and cold brew at South Pearl Street Market on Sundays.",
+            signals: []
+        )
+
+        static let bonfireSummary = Components.Schemas.BusinessSummary(
+            id: IDs.bonfire,
+            name: "Bonfire Burritos",
+            _type: .organization,
+            kind: "Burritos",
+            tier: .verified_business,
+            city: "Denver",
+            state: "CO",
+            description: "Burrito maker selling at South Pearl Street Market on Sundays.",
+            signals: []
+        )
+
+        /// A category UUID for the sample items, so favoriting them records one.
+        static let coffeeCategory = "f4000001-ca7e-0000-0000-000000000001"
+
+        static let southPearl = Components.Schemas.PlaceDetail(
+            value1: southPearlSummary,
+            value2: .init(
+                address: "1400 and 1500 blocks of S Pearl St, between E Iowa Ave and E Arkansas Ave",
+                website_url: "https://southpearlstreet.com",
+                items: [
+                    .init(value1: .init(
+                        id: "f3000001-1234-0000-0000-000000000005",
+                        name: "Mafafas beans",
+                        category_id: coffeeCategory,
+                        business: .init(id: IDs.mangoTree, name: "Mango Tree Coffee"),
+                        price_cents: 1800,
+                        sale_price_cents: 1500
+                    ), value2: .init()),
+                    .init(value1: .init(
+                        id: "f3000001-1234-0000-0000-000000000006",
+                        name: "Cold Brew",
+                        category_id: coffeeCategory,
+                        business: .init(id: IDs.mangoTree, name: "Mango Tree Coffee"),
+                        price_cents: 500
+                    ), value2: .init()),
+                    .init(value1: .init(
+                        id: "f3000001-1234-0000-0000-000000000007",
+                        name: "Chupacabra Burrito",
+                        category_id: coffeeCategory,
+                        price_cents: 1200
+                    ), value2: .init())
+                ],
+                vendors: [
+                    .init(value1: bonfireSummary, value2: .init(schedule: "Sundays")),
+                    .init(value1: mangoTreeSummary, value2: .init(schedule: "Sundays", note: "Booth 12"))
+                ]
+            )
         )
 
         static let jarman = Components.Schemas.BusinessDetail(
-            id: IDs.jarman,
-            name: "Jarman and Co",
-            description: "Denver events company that organizes South Pearl Street Market, a Sunday farmers market in Platt Park.",
-            _type: .organization,
-            tier: .verified_business,
-            trust_score: 2,
-            city: "Denver",
-            state: "CO",
-            website_url: "https://jarmanandcoevents.com",
-            signals: [coloradoGrown],
-            places: [.init(id: IDs.southPearl, name: "South Pearl Street Market", _type: "market")],
-            sells_at: []
+            value1: jarmanSummary,
+            value2: .init(
+                website_url: "https://jarmanandcoevents.com",
+                places: [southPearlSummary],
+                sells_at: []
+            )
         )
 
         static let mangoTree = Components.Schemas.BusinessDetail(
-            id: IDs.mangoTree,
-            name: "Mango Tree Coffee",
-            description: "Coffee roaster selling whole bean coffee and cold brew at South Pearl Street Market on Sundays.",
-            _type: .organization,
-            tier: .verified_business,
-            trust_score: 0,
-            city: "Englewood",
-            state: "CO",
-            signals: [],
-            places: [],
-            sells_at: [.init(id: IDs.southPearl, name: "South Pearl Street Market", _type: "market", schedule: "Sundays")]
+            value1: mangoTreeSummary,
+            value2: .init(places: [], sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays"))])
         )
 
         static let bonfire = Components.Schemas.BusinessDetail(
-            id: IDs.bonfire,
-            name: "Bonfire Burritos",
-            description: "Burrito maker selling at South Pearl Street Market on Sundays.",
-            _type: .organization,
-            tier: .verified_business,
-            trust_score: 0,
-            city: "Denver",
-            state: "CO",
-            signals: [],
-            places: [],
-            sells_at: [.init(id: IDs.southPearl, name: "South Pearl Street Market", _type: "market", schedule: "Sundays")]
+            value1: bonfireSummary,
+            value2: .init(places: [], sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays"))])
         )
     }
 
@@ -136,50 +158,38 @@
         func fetchNearbyPlaces(lat _: Double, lon _: Double, limit _: Int) async throws -> [Components.Schemas.NearbyPlace] {
             [
                 .init(
-                    id: "f2000001-cafe-0000-0000-000000000010",
-                    name: "Garage Sale Vintage",
-                    _type: .shop,
-                    kind: "Vintage & Bar",
-                    city: "Denver",
-                    state: "CO",
-                    description: "Vintage from 40+ local vendors, with a taco and tequila bar.",
-                    distance_m: 400,
-                    signals: [PreviewDirectory.coloradoGrown]
+                    value1: .init(
+                        id: "f2000001-cafe-0000-0000-000000000010",
+                        name: "Garage Sale Vintage",
+                        _type: .shop,
+                        kind: "Vintage & Bar",
+                        city: "Denver",
+                        state: "CO",
+                        description: "Vintage from 40+ local vendors, with a taco and tequila bar.",
+                        signals: [PreviewDirectory.coloradoGrown]
+                    ),
+                    value2: .init(distance_m: 400)
                 ),
                 .init(
-                    id: "f2000001-cafe-0000-0000-000000000016",
-                    name: "Patagonia",
-                    _type: .shop,
-                    kind: "Store",
-                    city: "Denver",
-                    state: "CO",
-                    description: "Patagonia’s Denver store on Walnut Street in RiNo.",
-                    distance_m: 2100,
-                    signals: []
+                    value1: .init(
+                        id: "f2000001-cafe-0000-0000-000000000016",
+                        name: "Patagonia",
+                        _type: .shop,
+                        kind: "Store",
+                        city: "Denver",
+                        state: "CO",
+                        description: "Patagonia’s Denver store on Walnut Street in RiNo.",
+                        signals: []
+                    ),
+                    value2: .init(distance_m: 2100)
                 )
             ]
         }
 
         func fetchFeaturedBusinesses(lat _: Double, lon _: Double, limit _: Int) async throws -> [Components.Schemas.FeaturedBusiness] {
             [
-                .init(
-                    id: PreviewDirectory.IDs.mangoTree,
-                    name: "Mango Tree Coffee",
-                    kind: "Roaster",
-                    city: "Englewood",
-                    state: "CO",
-                    description: "A nonprofit-owned roaster whose profits all go to MANNA Worldwide.",
-                    signals: [PreviewDirectory.coloradoGrown]
-                ),
-                .init(
-                    id: PreviewDirectory.IDs.bonfire,
-                    name: "Bonfire Burritos",
-                    kind: "Burritos",
-                    city: "Golden",
-                    state: "CO",
-                    description: "Breakfast burritos hand-rolled in Golden and Wheat Ridge.",
-                    signals: []
-                )
+                .init(value1: PreviewDirectory.mangoTreeSummary, value2: .init()),
+                .init(value1: PreviewDirectory.bonfireSummary, value2: .init())
             ]
         }
     }

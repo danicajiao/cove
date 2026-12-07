@@ -15,7 +15,7 @@ import Foundation
 /// When a location provider is added, pass it through `fetch(...)`.
 @MainActor
 class CategoryResultsViewModel: ObservableObject {
-    @Published var items: [any Item] = []
+    @Published var items: [DiscoveryItem] = []
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
 
@@ -39,7 +39,7 @@ class CategoryResultsViewModel: ObservableObject {
         errorMessage = nil
         do {
             let results = try await api.discovery(category: categoryPath)
-            items = results.map { DiscoveryItem(discovery: $0) }
+            items = results.map { DiscoveryItem(summary: $0.value1) }
             hasLoaded = true
         } catch {
             print("❌ category discovery failed: \(error)")

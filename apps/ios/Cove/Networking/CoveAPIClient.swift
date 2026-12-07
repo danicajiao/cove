@@ -107,7 +107,7 @@ final class CoveAPIClient: @unchecked Sendable {
     ///   - lon: Longitude in decimal degrees. Must be paired with `lat`.
     ///   - radius: Search radius in metres. Applies only when `lat`/`lon` are present; defaults to 50 km server-side.
     ///   - limit: Most results to return (1–100). When `nil` the gateway returns 25.
-    /// - Returns: An array of `DiscoveryResult` items ordered by blended score.
+    /// - Returns: Discovery results, each an `ItemSummary` plus where to find it, ordered by blended score.
     func discovery(
         query: String? = nil,
         category: String? = nil,
@@ -115,7 +115,7 @@ final class CoveAPIClient: @unchecked Sendable {
         lon: Double? = nil,
         radius: Double? = nil,
         limit: Int? = nil
-    ) async throws -> [Components.Schemas.DiscoveryResult] {
+    ) async throws -> [Components.Schemas.DiscoveryItem] {
         let response = try await client.getDiscovery(
             query: .init(q: query, lat: lat, lon: lon, radius: radius, category: category, limit: limit)
         )
@@ -135,8 +135,9 @@ final class CoveAPIClient: @unchecked Sendable {
 
     /// Fetches full item detail from `GET /items/{id}`.
     ///
-    /// Returns all item fields including trust signals, places, and
-    /// signed imgproxy URLs for all five image variants across every media row.
+    /// Returns the item's `ItemSummary` (in `value1`) plus its page fields (in
+    /// `value2`): description, trust signals, places, and signed imgproxy URLs
+    /// for all five image variants across every media row.
     ///
     /// - Parameter id: Item UUID string.
     /// - Returns: `ItemDetail` with pre-signed media URLs.

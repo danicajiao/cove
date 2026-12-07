@@ -55,7 +55,7 @@ class FavoritesStore: ObservableObject {
         }
         do {
             let favorites = try await repository.listFavorites(uid: user.uid)
-            favoriteIds = Set(favorites.map(\.itemId))
+            favoriteIds = Set(favorites.map(\.id))
         } catch {
             print("Error loading favorites: \(error)")
         }

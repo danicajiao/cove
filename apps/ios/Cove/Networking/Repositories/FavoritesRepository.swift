@@ -14,17 +14,15 @@ import Foundation
 /// remain the responsibility of `FavoritesStore`, which coordinates between
 /// in-memory state and this repository.
 ///
-/// **Ordering:** `listFavorites(uid:)` returns items in insertion order
-/// (most recently favorited last). Implementations should preserve this order
-/// where the backing store allows it.
+/// **Ordering:** `listFavorites(uid:)` returns items most recently favorited first.
 protocol FavoritesRepository {
-    /// Returns all favorited item references for the given user.
+    /// Returns the given user's favorited items, each as its `ItemSummary`.
     ///
     /// Returns an empty array when the user has no favorites — never throws
     /// for an empty list.
     ///
     /// - Parameter uid: The Firebase Auth UID of the user whose favorites to fetch.
-    func listFavorites(uid: String) async throws -> [FavoriteItem]
+    func listFavorites(uid: String) async throws -> [DiscoveryItem]
 
     /// Records an item as a favourite for the given user.
     ///
