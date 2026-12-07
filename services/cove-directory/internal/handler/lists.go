@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 const (
@@ -12,21 +14,11 @@ const (
 	maxListLimit     = 50
 )
 
-// placeListItem is one result of GET /places.
-type placeListItem struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Type        string  `json:"type"`
-	Kind        *string `json:"kind,omitempty"`
-	City        *string `json:"city,omitempty"`
-	State       *string `json:"state,omitempty"`
-	Description *string `json:"description,omitempty"`
-	DistanceM   float64 `json:"distance_m"`
-	// OperatedBy is null when the operator has no page (inactive, or Other).
-	OperatedBy *placeOperator `json:"operated_by"`
-	// Signals are the operator's, as on the place view.
-	Signals []Signal       `json:"signals"`
-	Image   *ImageVariants `json:"image,omitempty"`
+// nearbyPlace is one result of GET /places (the spec's NearbyPlace): the
+// shared PlaceSummary plus its distance from the requested point.
+type nearbyPlace struct {
+	entity.PlaceSummary
+	DistanceM float64 `json:"distance_m"`
 }
 
 // businessListItem is one result of GET /businesses.
@@ -69,35 +61,20 @@ func (d *Deps) NearbyPlacesHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "places query failed")
 		return
 	}
-	var operators []string
-	for _, p := range rows {
-		if p.OperatorID != "" {
-			operators = append(operators, p.OperatorID)
-		}
+	summaryRows := make([]entity.PlaceRow, len(rows))
+	for i, p := range rows {
+		summaryRows[i] = p.PlaceRow
 	}
-	signals, err := d.Store.SignalsByBusiness(ctx, operators)
+	summaries, err := d.placeSummaries(ctx, summaryRows)
 	if err != nil {
 		log.Printf("ERROR nearby places signals: %v", err)
 		writeError(w, http.StatusInternalServerError, "signals query failed")
 		return
 	}
 
-	places := make([]placeListItem, 0, len(rows))
-	for _, p := range rows {
-		item := placeListItem{
-			ID: p.ID, Name: p.Name, Type: p.Type, Kind: p.Kind,
-			City: p.City, State: p.State, Description: p.Description,
-			DistanceM: p.DistanceM,
-			Signals:   []Signal{},
-		}
-		if p.OperatorID != "" {
-			item.OperatedBy = &placeOperator{ID: p.OperatorID, Name: p.OperatorName}
-			item.Signals = nonNil(signals[p.OperatorID])
-		}
-		if p.ImageKey != nil {
-			item.Image = d.signListVariants(*p.ImageKey, p.ImageWidth, p.ImageHeight)
-		}
-		places = append(places, item)
+	places := make([]nearbyPlace, len(rows))
+	for i, p := range rows {
+		places[i] = nearbyPlace{PlaceSummary: summaries[i], DistanceM: p.DistanceM}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"places": places})
 }

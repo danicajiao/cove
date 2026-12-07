@@ -26,15 +26,15 @@ const (
 type fakeStore struct {
 	businesses map[string]BusinessRow
 	signals    map[string][]Signal // by business ID
-	places     map[string]PlaceRow
-	opPlaces   map[string][]BusinessPlace // by operator ID
-	items      map[string][]PlaceItemRow  // by place ID
-	vendors    map[string][]VendorRow     // by place ID
-	sellsAt    map[string][]SellsAtPlace  // by business ID
-	cities     []CityRow                  // NearestCity returns the first
-	nearby     []PlaceListRow             // NearbyPlaces returns these
-	featured   []BusinessListRow          // FeaturedBusinesses returns these
-	err        error                      // returned by every call when set
+	places     map[string]PlaceDetailRow
+	opPlaces   map[string][]entity.PlaceRow // by operator ID
+	items      map[string][]PlaceItemRow    // by place ID
+	vendors    map[string][]VendorRow       // by place ID
+	sellsAt    map[string][]SellsAtRow      // by business ID
+	cities     []CityRow                    // NearestCity returns the first
+	nearby     []NearbyPlaceRow             // NearbyPlaces returns these
+	featured   []BusinessListRow            // FeaturedBusinesses returns these
+	err        error                        // returned by every call when set
 
 	// cityLat and cityLon record the last NearestCity call.
 	cityLat, cityLon float64
@@ -73,7 +73,7 @@ func (f *fakeStore) NearestCity(_ context.Context, lat, lon float64) (CityRow, e
 	return f.cities[0], nil
 }
 
-func (f *fakeStore) NearbyPlaces(_ context.Context, lat, lon float64, limit int) ([]PlaceListRow, error) {
+func (f *fakeStore) NearbyPlaces(_ context.Context, lat, lon float64, limit int) ([]NearbyPlaceRow, error) {
 	f.listLat, f.listLon, f.listLimit = &lat, &lon, limit
 	return f.nearby, f.err
 }
@@ -83,7 +83,7 @@ func (f *fakeStore) FeaturedBusinesses(_ context.Context, lat, lon *float64, lim
 	return f.featured, f.err
 }
 
-func (f *fakeStore) BusinessSellsAt(_ context.Context, id string) ([]SellsAtPlace, error) {
+func (f *fakeStore) BusinessSellsAt(_ context.Context, id string) ([]SellsAtRow, error) {
 	return f.sellsAt[id], f.err
 }
 
@@ -102,17 +102,17 @@ func (f *fakeStore) BusinessSignals(_ context.Context, id string) ([]Signal, err
 	return f.signals[id], f.err
 }
 
-func (f *fakeStore) BusinessPlaces(_ context.Context, id string) ([]BusinessPlace, error) {
+func (f *fakeStore) BusinessPlaces(_ context.Context, id string) ([]entity.PlaceRow, error) {
 	return f.opPlaces[id], f.err
 }
 
-func (f *fakeStore) Place(_ context.Context, id string) (PlaceRow, error) {
+func (f *fakeStore) Place(_ context.Context, id string) (PlaceDetailRow, error) {
 	if f.err != nil {
-		return PlaceRow{}, f.err
+		return PlaceDetailRow{}, f.err
 	}
 	p, ok := f.places[id]
 	if !ok {
-		return PlaceRow{}, ErrNotFound
+		return PlaceDetailRow{}, ErrNotFound
 	}
 	return p, nil
 }
@@ -156,29 +156,30 @@ func newTestStore() *fakeStore {
 			otherID: {{Code: "should_not_show", Name: "Hidden", Weight: 1, Status: "verified"}},
 			mangoID: {{Code: "b_corp", Name: "B Corp Certified", Weight: 3, Status: "verified", VerifiedAt: &verified}},
 		},
-		places: map[string]PlaceRow{
-			cafeID: {
-				ID: cafeID, Name: "Mango Tree Englewood", Type: "cafe",
-				OperatorID: mangoID, OperatorName: "Mango Tree Coffee", OperatorTrustScore: 3,
-			},
-			pearlID: {
+		places: map[string]PlaceDetailRow{
+			cafeID: {PlaceRow: entity.PlaceRow{
+				ID: cafeID, Name: "Mango Tree Englewood", Type: "cafe", City: strPtr("Englewood"), State: strPtr("CO"),
+				OperatorID: mangoID, OperatorName: "Mango Tree Coffee",
+				ImageKey: strPtr("images/places/mango-englewood.jpg"), ImageWidth: 1200, ImageHeight: 800,
+			}, Address: strPtr("3955 S Broadway"), WebsiteURL: strPtr("https://mangotree.example")},
+			pearlID: {PlaceRow: entity.PlaceRow{
 				ID: pearlID, Name: "South Pearl Street Market", Type: "market",
-				OperatorID: jarmanOp, OperatorName: "Jarman and Co", OperatorTrustScore: 2,
-			},
+				OperatorID: jarmanOp, OperatorName: "Jarman and Co",
+			}},
 			// The store hides an inactive operator by returning no operator.
-			hiddenOp: {ID: hiddenOp, Name: "Closed Co Shop", Type: "shop"},
+			hiddenOp: {PlaceRow: entity.PlaceRow{ID: hiddenOp, Name: "Closed Co Shop", Type: "shop"}},
 			// Defense in depth: even if the store returned Other, the handler hides it.
-			otherOp: {
+			otherOp: {PlaceRow: entity.PlaceRow{
 				ID: otherOp, Name: "Unknown Stall", Type: "shop",
-				OperatorID: otherID, OperatorName: "Other", OperatorTrustScore: 1,
-			},
+				OperatorID: otherID, OperatorName: "Other",
+			}},
 		},
-		opPlaces: map[string][]BusinessPlace{
+		opPlaces: map[string][]entity.PlaceRow{
 			// Must never be read for Other: the handler 404s first.
 			otherID: {{ID: otherOp, Name: "Should not show", Type: "shop"}},
 			mangoID: {
-				{ID: cafeID, Name: "Mango Tree Englewood", Type: "cafe", Slug: "mango-tree-englewood"},
-				{ID: marketID, Name: "Mango Tree Littleton", Type: "cafe"},
+				{ID: cafeID, Name: "Mango Tree Englewood", Type: "cafe", City: strPtr("Englewood"), OperatorID: mangoID, OperatorName: "Mango Tree Coffee"},
+				{ID: marketID, Name: "Mango Tree Littleton", Type: "cafe", OperatorID: mangoID, OperatorName: "Mango Tree Coffee"},
 			},
 		},
 		items: map[string][]PlaceItemRow{
@@ -213,8 +214,11 @@ func newTestStore() *fakeStore {
 				{ID: alpineID, Name: "alpine Honey", Tier: "individual_lister", IsActive: true},
 			},
 		},
-		sellsAt: map[string][]SellsAtPlace{
-			mangoID: {{ID: pearlID, Name: "South Pearl Street Market", Type: "market", Schedule: strPtr("Sundays, May–Nov")}},
+		sellsAt: map[string][]SellsAtRow{
+			mangoID: {{PlaceRow: entity.PlaceRow{
+				ID: pearlID, Name: "South Pearl Street Market", Type: "market", Kind: strPtr("Farmers market"),
+				OperatorID: jarmanOp, OperatorName: "Jarman and Co",
+			}, Schedule: strPtr("Sundays, May–Nov"), Note: strPtr("Booth 12")}},
 		},
 	}
 }
@@ -258,6 +262,20 @@ func TestBusinessHandler_ReturnsBusinessSignalsAndPlaces(t *testing.T) {
 	}
 	if len(got.Places) != 2 || got.Places[0].ID != cafeID || got.Places[1].ID != marketID {
 		t.Errorf("places = %+v, want both Mango Tree cafés", got.Places)
+	}
+	// The places it operates are PlaceSummaries: the business is their
+	// operator, with its signals.
+	if p := got.Places[0]; p.OperatedBy == nil || p.OperatedBy.ID != mangoID || len(p.Signals) != 1 || p.Signals[0].Code != "b_corp" || *p.City != "Englewood" {
+		t.Errorf("places[0] = %+v, want Mango Tree as operator with b_corp", p)
+	}
+	// sells_at is a PlaceSummary plus the "sells at" row's schedule and note.
+	if len(got.SellsAt) != 1 {
+		t.Fatalf("sells_at = %+v, want South Pearl", got.SellsAt)
+	}
+	sa := got.SellsAt[0]
+	if sa.ID != pearlID || *sa.Kind != "Farmers market" || sa.OperatedBy == nil || sa.OperatedBy.ID != jarmanOp ||
+		*sa.Schedule != "Sundays, May–Nov" || *sa.Note != "Booth 12" {
+		t.Errorf("sells_at[0] = %+v", sa)
 	}
 }
 
@@ -314,11 +332,19 @@ func TestPlaceHandler_ReturnsOperatorAndItsSignals(t *testing.T) {
 			t.Errorf("response still has %s", gone)
 		}
 	}
-	if got["trust_score"] != float64(3) {
-		t.Errorf("trust_score = %v, want the operator's (3)", got["trust_score"])
+	for _, gone := range []string{"trust_score", "slug"} {
+		if _, ok := got[gone]; ok {
+			t.Errorf("response still has %s", gone)
+		}
+	}
+	if got["address"] != "3955 S Broadway" || got["city"] != "Englewood" || got["website_url"] != "https://mangotree.example" {
+		t.Errorf("address, city, website_url = %v, %v, %v", got["address"], got["city"], got["website_url"])
+	}
+	if img, ok := got["image"].(map[string]any); !ok || img["md"] == "" {
+		t.Errorf("image = %v, want the place's signed photo", got["image"])
 	}
 
-	var detail placeDetailFull
+	var detail placeDetail
 	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +460,7 @@ func TestPlaceHandler_HiddenOperator(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		want := map[string]string{"operated_by": "null", "signals": "[]", "items": "[]", "vendors": "[]", "trust_score": "0"}
+		want := map[string]string{"operated_by": "null", "signals": "[]", "items": "[]", "vendors": "[]"}
 		for key, v := range want {
 			if string(got[key]) != v {
 				t.Errorf("%s: %s = %s, want %s", name, key, got[key], v)
@@ -449,7 +475,7 @@ func TestPlaceHandler_VendorsOrderAndExclusions(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
 	}
-	var got placeDetailFull
+	var got placeDetail
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
@@ -532,8 +558,9 @@ func TestPlaceHandler_VendorsEmpty(t *testing.T) {
 	if string(got["vendors"]) != "[]" {
 		t.Errorf("vendors = %s, want []", got["vendors"])
 	}
-	if store.signalIDs != nil {
-		t.Errorf("signals fetched for %v, want no call", store.signalIDs)
+	// The only signals call is the operator's: none for vendors.
+	if len(store.signalIDs) != 1 || store.signalIDs[0] != mangoID {
+		t.Errorf("last signals call for %v, want only the operator", store.signalIDs)
 	}
 }
 

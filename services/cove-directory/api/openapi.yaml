@@ -272,7 +272,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LegacyPlaceDetail"
+                $ref: "#/components/schemas/PlaceDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -618,9 +618,10 @@ components:
                 first, including those with no items listed yet; then businesses
                 whose items are available here without one. Each group is ordered
                 by name. Never includes the operator, the fallback business
-                "Other" or an inactive business.
+                "Other" or an inactive business. Today's vendor shape until
+                #530 moves it to PlaceVendor (a BusinessSummary).
               items:
-                $ref: "#/components/schemas/PlaceVendor"
+                $ref: "#/components/schemas/LegacyPlaceVendor"
 
     PlaceItem:
       description: An item available at a place, on the place's page.
@@ -688,46 +689,15 @@ components:
     # ── Home lists ──────────────────────────────────────────────────────────
 
     NearbyPlace:
-      description: A place in the nearby list (the Place Card).
-      required: [id, name, type, distance_m, signals]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          example: South Pearl Street Market
-        type:
-          type: string
-          enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom]
-          example: market
-        kind:
-          type: string
-          description: A label that overrides the type's label on the card, such as "Vintage & Bar". Absent when the type's label is used.
-        city:
-          type: string
-        state:
-          type: string
-        description:
-          type: string
-        distance_m:
-          type: number
-          description: Distance in metres from the requested location.
-          example: 1234.5
-        operated_by:
-          description: |
-            The business that operates this place. Null when the operator has
-            no page (inactive, or the fallback business "Other"). Always sent;
-            a plain optional `$ref` like PlaceDetail.operated_by.
-          $ref: "#/components/schemas/PlaceOperator"
-        signals:
-          type: array
-          description: The operator's signals. Empty when the operator has no page.
-          items:
-            $ref: "#/components/schemas/Signal"
-        image:
-          description: The place's primary photo. Absent without one.
-          $ref: "#/components/schemas/ImageVariants"
+      description: A place in the nearby list (GET /places), with its distance.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - required: [distance_m]
+          properties:
+            distance_m:
+              type: number
+              description: Distance in metres from the requested location.
+              example: 1234.5
 
     NearbyPlacesResponse:
       required: [places]
@@ -781,46 +751,6 @@ components:
 
     # ── Business detail ─────────────────────────────────────────────────────────
 
-    BusinessPlace:
-      description: A place the business operates.
-      required: [id, name, type]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        type:
-          type: string
-        slug:
-          type: string
-
-    SellsAtPlace:
-      description: |
-        A place where the business is a vendor without operating it, such as a
-        farmers market ("Also available at").
-      required: [id, name, type]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          example: South Pearl Street Market
-        type:
-          type: string
-          example: market
-        slug:
-          type: string
-        schedule:
-          type: string
-          description: When the business sells there, as free text.
-          example: Sundays, May–Nov
-        note:
-          type: string
-          description: A note about the vendor there, such as a booth number.
-          example: Booth 12
-
     # Today's response shape. Replaced by BusinessDetail in the shared entity shapes
     # and removed when its endpoints switch over (#530).
     LegacyBusinessDetail:
@@ -862,7 +792,7 @@ components:
           type: array
           description: The places this business operates.
           items:
-            $ref: "#/components/schemas/BusinessPlace"
+            $ref: "#/components/schemas/PlaceSummary"
         sells_at:
           type: array
           description: |
@@ -870,23 +800,12 @@ components:
             places with a "sells at" link; places that carry its items without
             one aren't listed.
           items:
-            $ref: "#/components/schemas/SellsAtPlace"
+            $ref: "#/components/schemas/VendorPlace"
 
     # ── Place detail ────────────────────────────────────────────────────
 
-    PlaceOperator:
-      description: The business that operates a place.
-      required: [id, name]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          example: Onyx Coffee Lab
-
     # Today's response shape. Replaced by PlaceVendor in the shared entity shapes
-    # and removed when its endpoints switch over (#529).
+    # and removed when PlaceDetail.vendors switches over (#530).
     LegacyPlaceVendor:
       description: |
         A business that sells at a place without operating it, such as a
@@ -927,60 +846,3 @@ components:
           description: The vendor's own signals.
           items:
             $ref: "#/components/schemas/Signal"
-
-    # Today's response shape. Replaced by PlaceDetail in the shared entity shapes
-    # and removed when its endpoints switch over (#529).
-    LegacyPlaceDetail:
-      required: [id, name, type, trust_score, signals, items, vendors]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        description:
-          type: string
-        type:
-          type: string
-          enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
-        trust_score:
-          type: number
-          description: |
-            The operator's trust score. A place has no trust of its own.
-            0 when `operated_by` is null.
-        city:
-          type: string
-        state:
-          type: string
-        address:
-          type: string
-        website_url:
-          type: string
-          format: uri
-        operated_by:
-          description: |
-            The business that operates this place. Null when the operator has
-            no page (it is inactive, or it is the fallback business "Other").
-            Always sent. It is left out of `required` and written as a plain
-            `$ref` because swift-openapi-generator drops a `oneOf` with a
-            `null` branch; an optional property decodes `null` as absent.
-          $ref: "#/components/schemas/PlaceOperator"
-        signals:
-          type: array
-          description: The operator's signals. Empty when `operated_by` is null.
-          items:
-            $ref: "#/components/schemas/Signal"
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/PlaceItem"
-        vendors:
-          type: array
-          description: |
-            Businesses that sell here. Vendors with a "sells at" link come
-            first, including those with no items listed yet; then businesses
-            whose items are available here without one. Each group is ordered
-            by name. Never includes the operator, the fallback business
-            "Other" or an inactive business.
-          items:
-            $ref: "#/components/schemas/LegacyPlaceVendor"

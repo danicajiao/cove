@@ -5,19 +5,24 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 func TestNearbyPlacesHandler_ResultsAndOperatorSignals(t *testing.T) {
 	store := &fakeStore{
-		nearby: []PlaceListRow{
-			{ID: "p1", Name: "South Pearl Street Market", Type: "market", DistanceM: 1200,
+		nearby: []NearbyPlaceRow{
+			{PlaceRow: entity.PlaceRow{ID: "p1", Name: "South Pearl Street Market", Type: "market",
 				OperatorID: "b1", OperatorName: "Jarman and Co",
-				ImageKey: strPtr("images/places/spsm.jpg"), ImageWidth: 1200, ImageHeight: 800},
-			// Operator hidden (inactive or Other): no operated_by, no signals.
-			{ID: "p2", Name: "Corner Shop", Type: "shop", Kind: strPtr("Vintage & Bar"), DistanceM: 5000},
+				ImageKey: strPtr("images/places/spsm.jpg"), ImageWidth: 1200, ImageHeight: 800}, DistanceM: 1200},
+			// Operator hidden by the store (inactive): no operated_by, no signals.
+			{PlaceRow: entity.PlaceRow{ID: "p2", Name: "Corner Shop", Type: "shop", Kind: strPtr("Vintage & Bar")}, DistanceM: 5000},
+			// Other as operator is hidden even if the store returns it.
+			{PlaceRow: entity.PlaceRow{ID: "p3", Name: "Unknown Stall", Type: "shop", OperatorID: otherID, OperatorName: "Other"}, DistanceM: 7000},
 		},
 		signals: map[string][]Signal{
-			"b1": {{Code: "b_corp", Name: "B Corp Certified", ShortName: strPtr("B Corp"), Weight: 3, Status: "verified"}},
+			"b1":    {{Code: "b_corp", Name: "B Corp Certified", ShortName: strPtr("B Corp"), Weight: 3, Status: "verified"}},
+			otherID: {{Code: "should_not_show", Name: "Hidden", Weight: 1, Status: "verified"}},
 		},
 	}
 	rec := serve(t, store, "/places?lat=39.68&lon=-104.98&limit=5")
@@ -37,10 +42,16 @@ func TestNearbyPlacesHandler_ResultsAndOperatorSignals(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Places) != 2 {
-		t.Fatalf("got %d places, want 2", len(body.Places))
+	if len(body.Places) != 3 {
+		t.Fatalf("got %d places, want 3", len(body.Places))
 	}
 	first, second := body.Places[0], body.Places[1]
+	if first["distance_m"] != float64(1200) || first["type"] != "market" {
+		t.Errorf("first = %v, want the market at 1200 m", first)
+	}
+	if third := body.Places[2]; third["operated_by"] != nil || len(third["signals"].([]any)) != 0 {
+		t.Errorf("Other operator: operated_by = %v, signals = %v", third["operated_by"], third["signals"])
+	}
 	if op, _ := first["operated_by"].(map[string]any); op["name"] != "Jarman and Co" {
 		t.Errorf("operated_by = %v", first["operated_by"])
 	}
