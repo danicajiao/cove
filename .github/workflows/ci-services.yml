@@ -10,10 +10,11 @@ on:
       - 'services/cove-catalog/**'
       - 'services/cove-directory/**'
       - 'services/cove-user/**'
+      - 'packages/entity/**'
       - 'packages/imgproxy/**'
       - '.github/workflows/ci-services.yml'
   # Pull requests run this through ci.yml, which calls it only when the PR
-  # touches a service or packages/imgproxy. CI Gate in ci.yml is the
+  # touches a service or a shared package. CI Gate in ci.yml is the
   # required check.
   workflow_call:
   # Manual runs. By default: build, push and open a staging bump PR from any
@@ -138,7 +139,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 
-      # context is the repo root so the shared packages/imgproxy module is in
+      # context is the repo root so the shared packages/ modules are in
       # the build context; the service Dockerfile is selected via file:.
       - name: Build and push image (main / manual)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
@@ -203,7 +204,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 
-      # context is the repo root so the shared packages/imgproxy module is in
+      # context is the repo root so the shared packages/ modules are in
       # the build context; the service Dockerfile is selected via file:.
       - name: Build and push image (main / manual)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
@@ -268,7 +269,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 
-      # context is the repo root so the shared packages/imgproxy module is in
+      # context is the repo root so the shared packages/ modules are in
       # the build context; the service Dockerfile is selected via file:.
       - name: Build and push image (main / manual)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
@@ -380,11 +381,39 @@ jobs:
         working-directory: packages/imgproxy
         run: go vet ./...
 
+  # ── packages/entity ───────────────────────────────────────────────────────
+  packages-entity:
+    name: packages/entity
+    if: ${{ !inputs.promote_to_prod }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: packages/entity/go.mod
+          # No external deps → no go.sum, so dependency caching has nothing to key on.
+          cache: false
+
+      - name: Run tests
+        working-directory: packages/entity
+        run: go test ./...
+
+      - name: Run vet
+        working-directory: packages/entity
+        run: go vet ./...
+
   # ── bump-overlay-tags ─────────────────────────────────────────────────────
   bump-overlay-tags:
     name: Open homelab PR — bump overlay tags
     runs-on: ubuntu-latest
-    needs: [cove-api, cove-media, cove-catalog, cove-directory, cove-user, packages-imgproxy]
+    needs: [cove-api, cove-media, cove-catalog, cove-directory, cove-user, packages-entity, packages-imgproxy]
     # Only runs after a successful image push — same gate as the push steps
     # above. Always staging only: prod is promoted by promote-prod.
     if: ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && !inputs.promote_to_prod

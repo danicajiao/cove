@@ -6,32 +6,20 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/danicajiao/cove/packages/entity"
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// itemDetail is the GET /items/:id response body.
+// itemDetail is the GET /items/{id} response body: the shared ItemSummary
+// plus what the item's page shows (the spec's ItemDetail).
 type itemDetail struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Description *string `json:"description,omitempty"`
-	PriceCents  *int    `json:"price_cents,omitempty"`
-	// SalePriceCents is the price while on sale; absent when not on sale.
-	SalePriceCents *int             `json:"sale_price_cents,omitempty"`
-	Attributes     json.RawMessage  `json:"attributes,omitempty"`
-	Details        json.RawMessage  `json:"details,omitempty"`
-	CategoryID     string           `json:"category_id"`
-	Business       *businessSummary `json:"business,omitempty"` // nil for Other, whose items the app shows as "Other"
-	Signals        []Signal         `json:"signals"`
-	Places         []placeDetail    `json:"places"`
-	Media          []ItemMedia      `json:"media"`
-}
-
-type placeDetail struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	Type       string  `json:"type"`
-	ListingURL *string `json:"listing_url,omitempty"`
+	entity.ItemSummary
+	Description *string         `json:"description,omitempty"`
+	Attributes  json.RawMessage `json:"attributes,omitempty"`
+	Details     json.RawMessage `json:"details,omitempty"`
+	Signals     []Signal        `json:"signals"`
+	Places      []itemPlace     `json:"places"`
+	Media       []ItemMedia     `json:"media"`
 }
 
 // ItemHandler handles GET /items/{id}.
@@ -46,30 +34,20 @@ func (d *Deps) ItemHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ── Core item + maker ──────────────────────────────────────────────────
-	const itemSQL = `
-SELECT
-    p.id, p.name, p.description, p.price_cents, p.sale_price_cents,
-    p.attributes, p.details, p.category_id::text,
-    b.id AS business_id, b.name AS business_name, b.trust_score
-FROM catalog.items p
-LEFT JOIN directory.businesses b ON b.id = p.business_id
-WHERE p.id = $1 AND p.is_active`
+	itemSQL := `
+SELECT ` + entity.ItemColumns + `,
+    i.description, i.attributes, i.details
+FROM catalog.items i
+` + entity.ItemJoins + `
+WHERE i.id = $1 AND i.is_active`
 
 	var (
-		itemID, businessID  pgtype.UUID
-		itemName            string
-		businessName        *string
+		sc                  entity.ItemScan
 		description         *string
-		priceCents          *int32
-		salePriceCents      *int32
 		attributes, details []byte
-		categoryID          string
-		businessTrust       *float64
 	)
 	err := d.DB.QueryRow(r.Context(), itemSQL, id).Scan(
-		&itemID, &itemName, &description, &priceCents, &salePriceCents,
-		&attributes, &details, &categoryID,
-		&businessID, &businessName, &businessTrust,
+		append(sc.Dest(), &description, &attributes, &details)...,
 	)
 	if err != nil {
 		if isNotFound(err) {
@@ -158,7 +136,7 @@ ORDER BY weight DESC, name`
 
 	// ── Places ─────────────────────────────────────────────────────────────
 	const placesSQL = `
-SELECT pl.id, pl.name, pl.type, a.listing_url
+SELECT pl.id::text, pl.name, pl.type, a.listing_url
 FROM catalog.availability a
 JOIN directory.places     pl ON pl.id = a.place_id
 WHERE a.item_id = $1 AND a.is_active AND pl.is_active
@@ -172,22 +150,15 @@ ORDER BY pl.name`
 	}
 	defer plRows.Close()
 
-	var places []placeDetail
+	var places []itemPlace
 	for plRows.Next() {
-		var plID pgtype.UUID
-		var plName, plType string
-		var listingURL *string
-		if err := plRows.Scan(&plID, &plName, &plType, &listingURL); err != nil {
+		var pl itemPlace
+		if err := plRows.Scan(&pl.ID, &pl.Name, &pl.Type, &pl.ListingURL); err != nil {
 			log.Printf("ERROR places scan item=%s: %v", id, err)
 			writeError(w, http.StatusInternalServerError, "places scan failed")
 			return
 		}
-		places = append(places, placeDetail{
-			ID:         formatUUID(plID),
-			Name:       plName,
-			Type:       plType,
-			ListingURL: listingURL,
-		})
+		places = append(places, pl)
 	}
 	if err := plRows.Err(); err != nil {
 		writeError(w, http.StatusInternalServerError, "places iteration failed")
@@ -226,33 +197,16 @@ ORDER  BY sort_order`
 	}
 
 	// ── Assemble response ──────────────────────────────────────────────────
-	pc := intPtr(priceCents)
-	spc := intPtr(salePriceCents)
-
-	// Other (unknown maker) has no page, so the response leaves out the maker
-	// and the app shows "Other".
-	var business *businessSummary
-	if businessID.Valid && formatUUID(businessID) != OtherBusinessID {
-		business = &businessSummary{
-			ID:         formatUUID(businessID),
-			Name:       *businessName,
-			TrustScore: *businessTrust,
-		}
-	}
-
+	// The summary leaves out a maker without a page (Other, or inactive);
+	// the app shows "Other".
 	detail := itemDetail{
-		ID:             formatUUID(itemID),
-		Name:           itemName,
-		Description:    description,
-		PriceCents:     pc,
-		SalePriceCents: spc,
-		Attributes:     attributes,
-		Details:        details,
-		CategoryID:     categoryID,
-		Business:       business,
-		Signals:        nonNil(signals),
-		Places:         nonNil(places),
-		Media:          nonNil(media),
+		ItemSummary: sc.Row().Summary(d.Signer),
+		Description: description,
+		Attributes:  attributes,
+		Details:     details,
+		Signals:     nonNil(signals),
+		Places:      nonNil(places),
+		Media:       nonNil(media),
 	}
 
 	writeJSON(w, http.StatusOK, detail)

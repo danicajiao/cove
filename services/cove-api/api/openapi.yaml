@@ -143,7 +143,7 @@ paths:
       summary: Discover items
       description: |
         Proxied to cove-catalog. The core discovery query. Ranks items by a
-        blended score:
+        blended score, which it doesn't return:
           score = 0.40 × trust + 0.30 × text_relevance + 0.30 × proximity
 
         All query parameters are optional. When none are provided, returns all
@@ -269,7 +269,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LegacyItemDetail"
+                $ref: "#/components/schemas/ItemDetail"
         "401":
           description: Unauthorized — Firebase token missing or invalid.
           content:
@@ -338,7 +338,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-
 
   /businesses/{id}:
     get:
@@ -468,7 +467,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-
   /places/{id}:
     get:
       operationId: getPlace
@@ -558,7 +556,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-
 
   # ── User profile (cove-user) ──────────────────────────────────────────────
 
@@ -1216,47 +1213,6 @@ components:
         cert_number:
           type: string
 
-    # Today's response shape. Replaced by BusinessSummary in the shared entity shapes
-    # and removed when its endpoints switch over (#528).
-    LegacyBusinessSummary:
-      description: The business that makes an item.
-      required: [id, name, trust_score]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          example: Onyx Coffee Lab
-        trust_score:
-          type: number
-          example: 3
-
-    # Today's response shape. Replaced by PlaceSummary in the shared entity shapes
-    # and removed when its endpoints switch over (#528).
-    LegacyPlaceSummary:
-      required: [id, name, type]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        type:
-          type: string
-          enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
-          description: The online value is temporary, used only by the placeholder seed places.
-          example: cafe
-        distance_m:
-          type: number
-          description: |
-            Distance in metres from the requested location.
-            Absent when no geo params were provided.
-          example: 1234.5
-        listing_url:
-          type: string
-          format: uri
-
     # ── Shared entity shapes ─────────────────────────────────────────────────
     # Ref, Summary and Detail for items, places and businesses, plus their
     # context extensions. See "Entity shapes" in docs/DATA_MODEL.md.
@@ -1450,6 +1406,10 @@ components:
               type: string
               format: uri
               description: The item's page on the place's own site. Absent without one.
+            distance_m:
+              type: number
+              description: Distance in metres from the requested point. Only in discovery results with a location.
+              example: 1234.5
 
     PlaceDetail:
       description: A place's page. Every PlaceSummary field, plus what the page shows.
@@ -1545,48 +1505,22 @@ components:
 
     # ── Discovery schemas (cove-catalog) ──────────────────────────────────────
 
-    DiscoveryResult:
-      required: [id, name, nearest_place, places, base_trust, score]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          example: Southern Weather Blend
-        description:
-          type: string
-        price_cents:
-          type: integer
-          example: 2300
-        sale_price_cents:
-          type: integer
-          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
-          example: 1800
-        business:
-          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
-          $ref: "#/components/schemas/LegacyBusinessSummary"
-        nearest_place:
-          $ref: "#/components/schemas/LegacyPlaceSummary"
-        places:
-          type: array
-          description: All places that sell this item ("Sold at").
-          items:
-            $ref: "#/components/schemas/LegacyPlaceSummary"
-        primary_image:
-          $ref: "#/components/schemas/ImageVariants"
-        base_trust:
-          type: number
-          description: |
-            The maker's trust score plus the trust score of the business that
-            operates nearest_place. A business that both makes the item and
-            operates the place counts once. No maker, an inactive operator and
-            the fallback business Other each add 0.
-          example: 3
-        score:
-          type: number
-          description: Blended ranking score (trust + relevance + proximity).
-          example: 1.2
+    DiscoveryItem:
+      description: |
+        A discovery result: the item's ItemSummary plus where to find it. The
+        ranking score and its parts aren't returned.
+      allOf:
+        - $ref: "#/components/schemas/ItemSummary"
+        - required: [nearest_place, places]
+          properties:
+            nearest_place:
+              description: The place the item ranked best at, which weighs the place operator's trust and, with a location, the distance.
+              $ref: "#/components/schemas/ItemPlace"
+            places:
+              type: array
+              description: Every active place that sells the item ("Sold at"), nearest first when a location is given.
+              items:
+                $ref: "#/components/schemas/ItemPlace"
 
     DiscoveryResponse:
       required: [results]
@@ -1594,7 +1528,7 @@ components:
         results:
           type: array
           items:
-            $ref: "#/components/schemas/DiscoveryResult"
+            $ref: "#/components/schemas/DiscoveryItem"
 
     # ── Category schemas (cove-catalog) ───────────────────────────────────────
 
@@ -1637,68 +1571,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CategoryNode"
-
-    # ── Item detail schemas (cove-catalog) ────────────────────────────────────
-
-    PlaceDetailSummary:
-      required: [id, name, type]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        type:
-          type: string
-        listing_url:
-          type: string
-          format: uri
-
-    # Today's response shape. Replaced by ItemDetail in the shared entity shapes
-    # and removed when its endpoints switch over (#528).
-    LegacyItemDetail:
-      required: [id, name, category_id, signals, places, media]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        description:
-          type: string
-        price_cents:
-          type: integer
-        sale_price_cents:
-          type: integer
-          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
-        attributes:
-          type: object
-          description: Category-specific key-value attributes (flexible jsonb).
-          additionalProperties: true
-        details:
-          type: object
-          description: Rich display content (about text, origin info, tracklist, etc.).
-          additionalProperties: true
-        category_id:
-          type: string
-          format: uuid
-        business:
-          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
-          $ref: "#/components/schemas/LegacyBusinessSummary"
-        signals:
-          type: array
-          description: Trust signals of the item, its maker, and the operators of the places that carry it. A business that both makes the item and operates one of its places contributes its signals once.
-          items:
-            $ref: "#/components/schemas/Signal"
-        places:
-          type: array
-          items:
-            $ref: "#/components/schemas/PlaceDetailSummary"
-        media:
-          type: array
-          description: Full gallery with all five signed variant URLs per image.
-          items:
-            $ref: "#/components/schemas/ItemMedia"
 
     # ── Business detail schemas (cove-directory) ──────────────────────────────
 
@@ -1913,24 +1785,6 @@ components:
 
     # ── Place detail schemas (cove-directory) ─────────────────────────────────
 
-    # Today's response shape. Replaced by PlaceItem in the shared entity shapes
-    # and removed when its endpoints switch over (#529).
-    LegacyPlaceItem:
-      required: [id, name]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        price_cents:
-          type: integer
-        listing_url:
-          type: string
-          format: uri
-        image:
-          $ref: "#/components/schemas/ImageVariants"
-
     PlaceOperator:
       description: The business that operates a place.
       required: [id, name]
@@ -2030,7 +1884,7 @@ components:
         items:
           type: array
           items:
-            $ref: "#/components/schemas/LegacyPlaceItem"
+            $ref: "#/components/schemas/PlaceItem"
         vendors:
           type: array
           description: |

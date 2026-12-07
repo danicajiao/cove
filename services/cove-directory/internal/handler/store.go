@@ -7,6 +7,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 // ErrNotFound is returned by a Store when the requested row doesn't exist or
@@ -26,7 +28,8 @@ type Store interface {
 	// The operator fields are empty when the operator is inactive or is the
 	// fallback business Other, since neither has a page.
 	Place(ctx context.Context, id string) (PlaceRow, error)
-	// PlaceItems returns the active items available at a place, by name.
+	// PlaceItems returns the items available at a place, by name: active
+	// listings of active items whose maker is active (entity.ItemListed).
 	PlaceItems(ctx context.Context, placeID string) ([]PlaceItemRow, error)
 	// PlaceVendors returns the candidate vendors at a place: every business
 	// with a directory.place_vendors row there, and every business that makes
@@ -137,15 +140,11 @@ type PlaceRow struct {
 	OperatorTrustScore float64
 }
 
-// PlaceItemRow is an item available at a place, with its primary image key.
+// PlaceItemRow is an item available at a place: its summary columns and its
+// listing there.
 type PlaceItemRow struct {
-	ID          string
-	Name        string
-	PriceCents  *int
-	ListingURL  *string
-	MediaKey    *string
-	ImageWidth  int
-	ImageHeight int
+	entity.ItemRow
+	ListingURL *string
 }
 
 // VendorRow is a business that sells at a place, from a place_vendors row
@@ -298,21 +297,14 @@ WHERE pl.id = $1 AND pl.is_active`
 
 // PlaceItems implements Store.
 func (s *PGStore) PlaceItems(ctx context.Context, placeID string) ([]PlaceItemRow, error) {
-	const q = `
-SELECT
-    p.id, p.name, p.price_cents,
-    a.listing_url,
-    img.media_key, img.width, img.height
+	q := `
+SELECT ` + entity.ItemColumns + `,
+    a.listing_url
 FROM catalog.availability a
-JOIN catalog.items        p   ON p.id = a.item_id
-LEFT JOIN LATERAL (
-    SELECT media_key, width, height
-    FROM   catalog.media
-    WHERE  item_id = p.id AND role = 'primary'
-    LIMIT  1
-) img ON TRUE
-WHERE a.place_id = $1 AND a.is_active AND p.is_active
-ORDER BY p.name`
+JOIN catalog.items        i ON i.id = a.item_id
+` + entity.ItemJoins + `
+WHERE a.place_id = $1 AND a.is_active AND ` + entity.ItemListed + `
+ORDER BY i.name, i.id`
 
 	rows, err := s.DB.Query(ctx, q, placeID)
 	if err != nil {
@@ -322,24 +314,12 @@ ORDER BY p.name`
 
 	var items []PlaceItemRow
 	for rows.Next() {
-		var itemID pgtype.UUID
+		var sc entity.ItemScan
 		var it PlaceItemRow
-		var priceCents, imgWidth, imgHeight *int32
-		if err := rows.Scan(&itemID, &it.Name, &priceCents, &it.ListingURL,
-			&it.MediaKey, &imgWidth, &imgHeight); err != nil {
+		if err := rows.Scan(append(sc.Dest(), &it.ListingURL)...); err != nil {
 			return nil, err
 		}
-		it.ID = formatUUID(itemID)
-		if priceCents != nil {
-			v := int(*priceCents)
-			it.PriceCents = &v
-		}
-		if imgWidth != nil {
-			it.ImageWidth = int(*imgWidth)
-		}
-		if imgHeight != nil {
-			it.ImageHeight = int(*imgHeight)
-		}
+		it.ItemRow = sc.Row()
 		items = append(items, it)
 	}
 	return items, rows.Err()
