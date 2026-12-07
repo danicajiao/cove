@@ -41,24 +41,24 @@ private struct BusinessContent: View {
     let business: Components.Schemas.BusinessDetail
 
     private var area: String? {
-        [business.city, business.state].compactMap { $0?.nilIfEmpty }.joined(separator: ", ").nilIfEmpty
+        business.value1.area
     }
 
     var body: some View {
         DetailScreen(coverSymbol: "storefront") {
-            BusinessHeader(business: business, area: area)
+            BusinessHeader(business: business.value1, area: area)
 
-            if !business.places.isEmpty {
+            if !business.value2.places.isEmpty {
                 SectionRule()
-                placeRow(title: "Their locations", places: business.places.map {
-                    PlaceCard(id: $0.id, name: $0.name, type: $0._type)
+                placeRow(title: "Their locations", places: business.value2.places.map {
+                    PlaceCard(place: $0)
                 })
             }
 
-            if !business.sells_at.isEmpty {
+            if !business.value2.sells_at.isEmpty {
                 SectionRule()
-                placeRow(title: "Also available at", places: business.sells_at.map {
-                    PlaceCard(id: $0.id, name: $0.name, type: $0._type, detail: $0.schedule?.nilIfEmpty)
+                placeRow(title: "Also available at", places: business.value2.sells_at.map {
+                    PlaceCard(place: $0.value1, detail: $0.value2.schedule?.nilIfEmpty)
                 })
             }
 
@@ -93,7 +93,7 @@ private struct BusinessContent: View {
 
     private var detailRows: [MoreDetailsSection.Row] {
         var rows: [MoreDetailsSection.Row] = []
-        if let website = MoreDetailsSection.Row.website(business.website_url) {
+        if let website = MoreDetailsSection.Row.website(business.value2.website_url) {
             rows.append(website)
         }
         if let area {
@@ -106,12 +106,12 @@ private struct BusinessContent: View {
 /// Top of the business page (Figma Business Header): logo, name, area,
 /// description and up to three signals.
 private struct BusinessHeader: View {
-    let business: Components.Schemas.BusinessDetail
+    let business: Components.Schemas.BusinessSummary
     let area: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            BusinessLogo(name: business.name)
+            BusinessLogo(name: business.name, logo: business.logo)
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(business.name)

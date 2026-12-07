@@ -13,7 +13,7 @@ class HomeViewModel: ObservableObject {
     /// How many places, popular items and businesses Home shows.
     static let sectionLimit = 4
 
-    @Published var items = [any Item]()
+    @Published var items = [DiscoveryItem]()
     @Published var isLoadingItems = false
     /// The city covering the user's location, for the header photo. `nil` outside
     /// every city, and before it loads.

@@ -20,23 +20,16 @@ struct PlaceCard: View {
         case compact
     }
 
-    let id: String
-    let name: String
-    /// Place type code, e.g. `market` or `dessert_shop`.
-    let type: String
-    /// A label that replaces the type's on the meta line, e.g. "Vintage & Bar".
-    var kind: String?
-    /// Text after the type on the meta line, such as an area or a schedule.
-    var detail: String?
-    var description: String?
+    let place: Components.Schemas.PlaceSummary
     /// Straight-line distance from the user, in metres. No badge when nil.
     var distanceM: Double?
-    var signals: [Components.Schemas.Signal] = []
-    var image: Components.Schemas.ImageVariants?
+    /// Text after the type on the meta line, such as an area or a schedule.
+    var detail: String?
     var size: Size = .compact
 
+    /// The place's `kind` when it has one, e.g. "Vintage & Bar"; otherwise its type's label.
     private var typeLabel: String {
-        kind ?? DiscoveryItem.Place(id: id, name: name, type: type).typeLabel
+        place.kind ?? place._type.label
     }
 
     private var meta: String {
@@ -44,7 +37,7 @@ struct PlaceCard: View {
     }
 
     var body: some View {
-        NavigationLink(value: Path.place(id: id)) {
+        NavigationLink(value: Path.place(id: place.id)) {
             switch size {
             case .large: large
             case .compact: compact
@@ -72,11 +65,11 @@ struct PlaceCard: View {
                         .textStyle(.caption)
                         .foregroundStyle(Color.Colors.Text.tertiary)
                         .lineLimit(1)
-                    Text(name)
+                    Text(place.name)
                         .textStyle(.headingSM)
                         .foregroundStyle(Color.Colors.Text.primary)
                         .lineLimit(1)
-                    if let description, !description.isEmpty {
+                    if let description = place.description, !description.isEmpty {
                         Text(description)
                             .textStyle(.bodySM)
                             .foregroundStyle(Color.Colors.Text.secondary)
@@ -85,8 +78,8 @@ struct PlaceCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if !signals.isEmpty {
-                    SignalChipRow(signals: signals, limit: 2, wraps: false)
+                if !place.signals.isEmpty {
+                    SignalChipRow(signals: place.signals, limit: 2, wraps: false)
                 }
             }
             .padding(Spacing.md)
@@ -115,7 +108,7 @@ struct PlaceCard: View {
                     .textStyle(.caption)
                     .foregroundStyle(Color.Colors.Text.tertiary)
                     .lineLimit(1)
-                Text(name)
+                Text(place.name)
                     .textStyle(.headingSM)
                     .foregroundStyle(Color.Colors.Text.primary)
                     .lineLimit(1)
@@ -137,7 +130,7 @@ struct PlaceCard: View {
     private func photo(symbolSize: CGFloat) -> some View {
         Color.Colors.Fills.quinary
             .overlay {
-                if let url = image?.url(forTargetPointSize: size == .large ? 280 : 64) {
+                if let url = place.image?.url(forTargetPointSize: size == .large ? 280 : 64) {
                     AsyncImage(url: url) { phase in
                         if let loaded = phase.image {
                             loaded
@@ -155,7 +148,7 @@ struct PlaceCard: View {
     }
 
     private func typeSymbol(size: CGFloat) -> some View {
-        Image(systemName: PlaceTypeSymbol.name(for: type))
+        Image(systemName: PlaceTypeSymbol.name(for: place._type))
             .font(.system(size: size))
             .foregroundStyle(Color.Colors.Fills.tertiary)
     }
@@ -176,26 +169,27 @@ struct PlaceCard: View {
 
 extension PlaceCard {
     /// A place from `GET /places` (Home's "Places near you"), as a large card.
-    init(nearby place: Components.Schemas.NearbyPlace) {
+    init(nearby: Components.Schemas.NearbyPlace) {
         self.init(
-            id: place.id,
-            name: place.name,
-            type: place._type.rawValue,
-            kind: place.kind,
-            detail: [place.city, place.state].compactMap(\.self).joined(separator: ", ").nilIfEmpty,
-            description: place.description,
-            distanceM: place.distance_m,
-            signals: place.signals,
-            image: place.image,
+            place: nearby.value1,
+            distanceM: nearby.value2.distance_m,
+            detail: nearby.value1.area,
             size: .large
         )
     }
 }
 
+extension Components.Schemas.PlaceSummary {
+    /// "City, ST", or nil when the place has neither.
+    var area: String? {
+        [city, state].compactMap { $0?.nilIfEmpty }.joined(separator: ", ").nilIfEmpty
+    }
+}
+
 /// SF Symbol standing in for a place's photo, by place type.
 enum PlaceTypeSymbol {
-    static func name(for type: String) -> String {
-        switch type {
+    static func name(for type: Components.Schemas.PlaceType) -> String {
+        switch type.rawValue {
         case "cafe": "cup.and.saucer"
         case "restaurant": "fork.knife"
         case "bar", "taproom": "wineglass"
@@ -230,14 +224,19 @@ enum DistanceLabel {
         ScrollView(.horizontal) {
             HStack(spacing: Spacing.md) {
                 PlaceCard(
-                    id: "1", name: "South Pearl Street Market", type: "market",
-                    detail: "Denver", description: "Sunday farmers market on South Pearl Street, May to November.",
-                    distanceM: 6400, signals: [.init(code: "b_corp", name: "B Corp Certified", short_name: "B Corp", weight: 3, status: .verified)],
-                    size: .large
+                    place: .init(
+                        id: "1", name: "South Pearl Street Market", _type: .market, city: "Denver",
+                        description: "Sunday farmers market on South Pearl Street, May to November.",
+                        signals: [.init(code: "b_corp", name: "B Corp Certified", short_name: "B Corp", weight: 3, status: .verified)]
+                    ),
+                    distanceM: 6400, detail: "Denver", size: .large
                 )
                 .frame(width: 280)
-                PlaceCard(id: "2", name: "Rocky Mountain Vintage", type: "shop", kind: "Vintage & Bar", detail: "Englewood", size: .large)
-                    .frame(width: 280)
+                PlaceCard(
+                    place: .init(id: "2", name: "Rocky Mountain Vintage", _type: .shop, kind: "Vintage & Bar", signals: []),
+                    detail: "Englewood", size: .large
+                )
+                .frame(width: 280)
             }
             .padding()
         }
@@ -245,10 +244,11 @@ enum DistanceLabel {
 }
 
 #Preview("Compact") {
+    let market = Components.Schemas.PlaceSummary(id: "1", name: "South Pearl Street Market", _type: .market, signals: [])
     NavigationStack {
         VStack(spacing: Spacing.md) {
-            PlaceCard(id: "1", name: "South Pearl Street Market", type: "market")
-            PlaceCard(id: "1", name: "South Pearl Street Market", type: "market", detail: "Sundays", distanceM: 1200)
+            PlaceCard(place: market)
+            PlaceCard(place: market, distanceM: 1200, detail: "Sundays")
         }
         .padding()
     }

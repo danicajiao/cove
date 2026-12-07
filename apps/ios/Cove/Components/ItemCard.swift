@@ -13,45 +13,25 @@ private struct RGBAComponents {
     let alpha: CGFloat
 }
 
+/// An item, matching the Figma Item card: photo, name, the maker (or
+/// "Other"), and the price or sale price. Opens the item view.
 struct ItemCard: View {
-    var item: any Item
-    var titleStr: String = "Title"
-    var subtitleStr: String = "Subtitle"
-    var price: Float = 9
-    /// The sale price; the card shows the Figma Item `On Sale=Yes` variant when set.
-    var salePrice: Float?
-
-    @Environment(\.imageRepository) private var imageRepository
+    let item: DiscoveryItem
 
     @State private var uiImage: UIImage?
     /// True once loading finished without a photo: the item has none, or it failed to load.
     @State private var hasNoImage = false
     @State private var averageColor: Color = .white // Default background color
 
-    init(item: any Item) {
-        self.item = item
-
-        if let discoveryItem = item as? DiscoveryItem {
-            titleStr = discoveryItem.name
-            subtitleStr = discoveryItem.madeBy
-            price = discoveryItem.defaultPrice
-            salePrice = discoveryItem.salePrice
-        }
-    }
-
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            if let itemId = item.id {
-                NavigationLink(value: Path.item(id: itemId)) {
-                    cardContent
-                }
-                .buttonStyle(PlainButtonStyle())
-
-                LikeButton(itemId: itemId, categoryId: item.categoryId)
-                    .padding(Spacing.sm)
-            } else {
+            NavigationLink(value: Path.item(id: item.id)) {
                 cardContent
             }
+            .buttonStyle(PlainButtonStyle())
+
+            LikeButton(itemId: item.id, categoryId: item.categoryId)
+                .padding(Spacing.sm)
         }
     }
 
@@ -62,7 +42,7 @@ struct ItemCard: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit) // Maintain aspect ratio
                     .frame(maxHeight: .infinity)
-            } else if hasNoImage || !hasImageSource {
+            } else if hasNoImage || item.image == nil {
                 ItemImagePlaceholder()
                     .frame(maxHeight: .infinity)
             } else {
@@ -76,14 +56,14 @@ struct ItemCard: View {
 
             VStack(spacing: Spacing.sm) {
                 VStack(spacing: 0) {
-                    Text(titleStr)
+                    Text(item.name)
                         .textStyle(.headingXS)
                         .foregroundStyle(Color.Colors.Text.primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
-                    Text(subtitleStr)
+                    Text(item.madeBy)
                         .textStyle(.caption)
                         .foregroundStyle(Color.Colors.Text.tertiary)
                         .lineLimit(1)
@@ -105,17 +85,12 @@ struct ItemCard: View {
         .customShadow()
     }
 
-    /// False when the item has no photo to load, so the card shows the
-    /// placeholder straight away instead of a spinner.
-    private var hasImageSource: Bool {
-        (item as? DiscoveryItem)?.primaryImage != nil || !item.defaultImageURL.isEmpty
-    }
-
     /// The price, or on sale the regular price in `text/quaternary` next to
     /// the sale price in `brand/sage`, as in the Figma Item `On Sale=Yes`.
     @ViewBuilder
     private var priceRow: some View {
-        if let salePrice {
+        let price = item.price
+        if let salePrice = item.salePrice {
             HStack(spacing: Spacing.sm) {
                 Text("$\(Int(price))")
                     .foregroundStyle(Color.Colors.Text.quaternary)
@@ -136,23 +111,8 @@ struct ItemCard: View {
     }
 
     private func fetchImage() async {
-        // Fast path: use the pre-signed URL from the API when available.
-        if let discoveryItem = item as? DiscoveryItem,
-           let variants = discoveryItem.primaryImage,
-           let url = variants.url(forTargetPointSize: 171)
-        {
-            await loadImage(from: url)
-            return
-        }
-
-        // Fallback: fetch a signed URL via the image repository (legacy items).
-        guard !item.defaultImageURL.isEmpty else { return }
-        do {
-            let url = try await imageRepository.imageURL(for: item.defaultImageURL)
-            await loadImage(from: url)
-        } catch {
-            print("Error fetching image: \(error.localizedDescription)")
-        }
+        guard let url = item.image?.url(forTargetPointSize: 171) else { return }
+        await loadImage(from: url)
     }
 
     private func loadImage(from url: URL) async {
@@ -221,26 +181,20 @@ extension UIImage {
 }
 
 #Preview {
-    let item = DiscoveryItem(
+    let item = DiscoveryItem(summary: .init(
         id: "12345aaa",
-        createdAt: nil,
-        categoryId: "",
-        defaultPrice: 23,
-        defaultImageURL: "",
-        isFavorite: true,
-        itemDetailsId: "12345aaa",
         name: "Southern Weather Blend",
-        businessName: "Onyx Coffee Lab",
-        businessID: nil,
-        madeBy: "Onyx Coffee Lab",
-        itemDescription: nil,
-        places: [],
-        primaryImage: nil,
-        media: []
-    )
-    var onSale = item
-    onSale.id = "12345bbb"
-    onSale.salePrice = 18
+        category_id: "",
+        business: .init(id: "b1", name: "Onyx Coffee Lab"),
+        price_cents: 2300
+    ))
+    let onSale = DiscoveryItem(summary: .init(
+        id: "12345bbb",
+        name: "Southern Weather Blend",
+        category_id: "",
+        price_cents: 2300,
+        sale_price_cents: 1800
+    ))
 
     return HStack(spacing: Spacing.md) {
         ItemCard(item: onSale)

@@ -28,18 +28,16 @@ final class CoveAPIFavoritesRepository: FavoritesRepository {
 
     // MARK: - FavoritesRepository
 
-    func listFavorites(uid: String) async throws -> [FavoriteItem] {
+    func listFavorites(uid _: String) async throws -> [DiscoveryItem] {
         let response = try await api.favorites()
-        return response.favorites.map { fav in
-            FavoriteItem(id: fav.item_id, itemId: fav.item_id, categoryId: nil)
-        }
+        return response.favorites.map { DiscoveryItem(summary: $0.value1) }
     }
 
-    func add(itemId: String, categoryId: String, uid: String) async throws {
+    func add(itemId: String, categoryId _: String, uid _: String) async throws {
         try await api.addFavorite(itemId: itemId)
     }
 
-    func remove(itemId: String, uid: String) async throws {
+    func remove(itemId: String, uid _: String) async throws {
         try await api.removeFavorite(itemId: itemId)
     }
 }

@@ -39,10 +39,10 @@ private struct PlaceContent: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: Spacing.md), count: 2)
 
     var body: some View {
-        DetailScreen(coverSymbol: PlaceTypeSymbol.name(for: place._type.rawValue)) {
-            PlaceHeader(place: place)
+        DetailScreen(coverSymbol: PlaceTypeSymbol.name(for: place.value1._type)) {
+            PlaceHeader(place: place.value1)
 
-            if !place.vendors.isEmpty {
+            if !place.value2.vendors.isEmpty {
                 SectionRule()
                 vendors
             }
@@ -68,8 +68,9 @@ private struct PlaceContent: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: Spacing.md) {
-                    ForEach(place.vendors, id: \.id) { vendor in
-                        VendorCard(vendor: vendor)
+                    ForEach(place.value2.vendors, id: \.value1.id) { vendor in
+                        BusinessCard(vendor: vendor)
+                            .frame(width: 330)
                     }
                 }
                 .padding(.horizontal, Spacing.xl)
@@ -97,7 +98,7 @@ private struct PlaceContent: View {
 
     private var detailRows: [MoreDetailsSection.Row] {
         var rows: [MoreDetailsSection.Row] = []
-        if let website = MoreDetailsSection.Row.website(place.website_url) {
+        if let website = MoreDetailsSection.Row.website(place.value2.website_url) {
             rows.append(website)
         }
         if let address = fullAddress {
@@ -109,19 +110,17 @@ private struct PlaceContent: View {
     /// The street address followed by the city and state, e.g.
     /// "S Pearl St, Denver, CO".
     private var fullAddress: String? {
-        [place.address, place.city, place.state].compactMap { $0?.nilIfEmpty }.joined(separator: ", ").nilIfEmpty
+        [place.value2.address, place.value1.city, place.value1.state].compactMap { $0?.nilIfEmpty }.joined(separator: ", ").nilIfEmpty
     }
 }
 
 /// Top of the place page (Figma Place Header): name, type and area, "Run by"
 /// the operator, description and up to three of the operator's signals.
 private struct PlaceHeader: View {
-    let place: Components.Schemas.PlaceDetail
+    let place: Components.Schemas.PlaceSummary
 
     private var meta: String {
-        let typeLabel = DiscoveryItem.Place(id: place.id, name: place.name, type: place._type.rawValue).typeLabel
-        let area = [place.city, place.state].compactMap(\.self).joined(separator: ", ").nilIfEmpty
-        return [typeLabel, area].compactMap(\.self).joined(separator: " · ")
+        [place.kind ?? place._type.label, place.area].compactMap(\.self).joined(separator: " · ")
     }
 
     var body: some View {
