@@ -474,7 +474,7 @@ result_trust_score(item, place) =
 
 - **A business is counted once.** When the item's maker also operates the place, its `trust_score` is added once, not twice.
 - **Other counts 0,** as a maker or an operator. An inactive operator also counts 0.
-- **A place's trust is its operator's.** `places.trust_score` was dropped in epic #459, and `GET /places/{id}` returns the operator's `trust_score` (0 when the operator has no page).
+- **A place's trust is its operator's.** `places.trust_score` was dropped in epic #459, and since #529 no endpoint returns a place's trust score: a place shows its operator's signals.
 - **Item signals are not in the score yet.** The item's own signals are returned by `GET /items/{id}`, but discovery's trust term is the maker's and operator's scores only.
 
 **Materialize** `businesses.trust_score` (recompute when its signals change — rare; for v1, computed once at seed time) and B-tree index it (`businesses_trust_score_idx`) so the discovery `ORDER BY` is cheap.
@@ -1105,17 +1105,20 @@ A named schema for each context extension, rather than an inline `allOf` inside 
 |---|---|---|---|
 | `ItemPlace` | `PlaceRef` | `listing_url`, `distance_m` (discovery only) | `ItemDetail.places`, `DiscoveryItem.nearest_place` and `.places` |
 | `DiscoveryItem` | `ItemSummary` | `nearest_place`, `places` | `GET /discovery` |
+| `NearbyPlace` | `PlaceSummary` | `distance_m` | `GET /places` |
 | `PlaceItem` | `ItemSummary` | `listing_url` | `PlaceDetail.items` |
 | `PlaceVendor` | `BusinessSummary` | `schedule`, `note` | `PlaceDetail.vendors` |
 | `VendorPlace` | `PlaceSummary` | `schedule`, `note` | `BusinessDetail.sells_at` |
 
-`GET /discovery` returns `DiscoveryItem`: an `ItemSummary` plus `nearest_place` and `places`, each an `ItemPlace` with `distance_m` when the request has a location. The other list endpoints add their own context schemas the same way as they move over: `GET /places` with `distance_m` (#529), `GET /businesses` with `distance_m` (#530), and favorites and follows with `favorited_at` and `followed_at` (#531).
+`GET /discovery` returns `DiscoveryItem`: an `ItemSummary` plus `nearest_place` and `places`, each an `ItemPlace` with `distance_m` when the request has a location. `GET /places` returns `NearbyPlace`, a `PlaceSummary` with `distance_m`. The other list endpoints add their own context schemas the same way as they move over: `GET /businesses` with `distance_m` (#530), and favorites and follows with `favorited_at` and `followed_at` (#531).
 
 ### Shared Go code
 
-The Ref and Summary structs, the columns each Summary selects and the function that scans a row into one live in one Go module, `packages/entity`, beside `packages/imgproxy`. `cove-catalog`, `cove-directory` and `cove-user` all return Summaries (catalog for discovery, directory for its lists and pages, user for favorites and follows), so a copy per service would drift the way the 15 shapes before #526 did. Each service keeps its own queries and handlers and adds its context fields by embedding the shared struct, for example `struct { entity.PlaceSummary; DistanceM float64 }`. It was added in #528 with `ItemSummary` and its first two consumers; the place and business shapes follow in #529 and #530, and `cove-user` joins in #531.
+The Ref and Summary structs, the columns each Summary selects and the function that scans a row into one live in one Go module, `packages/entity`, beside `packages/imgproxy`. `cove-catalog`, `cove-directory` and `cove-user` all return Summaries (catalog for discovery, directory for its lists and pages, user for favorites and follows), so a copy per service would drift the way the 15 shapes before #526 did. Each service keeps its own queries and handlers and adds its context fields by embedding the shared struct, for example `struct { entity.PlaceSummary; DistanceM float64 }`. It was added in #528 with `ItemSummary` and its first two consumers. `PlaceSummary` and `Signal` followed in #529, the business shapes follow in #530, and `cove-user` joins in #531.
 
 For an item, `entity.ItemColumns` and `entity.ItemJoins` select an `ItemSummary` with the item aliased `i`, `entity.ItemScan` reads the row, and `ItemRow.Summary` signs the photo. The summary leaves out a maker without a page (Other, or an inactive business). `entity.ItemListed` keeps a list to active items with active makers, as discovery always did.
+
+A place works the same way: `entity.PlaceColumns` and `entity.PlaceJoins` select a `PlaceSummary` with the place aliased `pl`, joining its operator only when the operator has a page, and `PlaceRow.Summary` signs the photo and takes the operator's signals. In cove-directory, `Deps.placeSummaries` builds every place it returns, loading the operators' signals in one query: the nearby list, a place's page, and a business's `places` and `sells_at`.
 
 ---
 
@@ -1239,3 +1242,4 @@ Items still open:
 - **Version 8.4** (December 2026) — **Seeded addresses and place slugs (#524).** Checked every seeded place and business address and map point against Google Maps and corrected them in cove-directory `000014_seed_addresses_and_slugs`. Garage Sale Bar is its East Nashville bar. Added the [place slug format](#place-slugs), `<place name>-<city>-<last 4 hex of the UUID>`, and applied it to every seeded place.
 - **Version 8.5** (December 2026) — **Entity shapes (#527, epic #526).** Defined one Ref, Summary and Detail shape each for items, places and businesses (`BusinessRef`, `PlaceRef`, `ItemSummary`, `PlaceSummary`, `BusinessSummary`, `ItemDetail`, `PlaceDetail`, `BusinessDetail`), a shared `PlaceType` enum, and the context schemas `ItemPlace`, `PlaceItem`, `PlaceVendor` and `VendorPlace`. Details and context fields compose with `allOf`. Shared Go code goes in `packages/entity`. `slug`, `trust_score`, `base_trust` and `score` leave the responses as endpoints move over. See [Entity shapes](#entity-shapes).
 - **Version 8.6** (December 2026) — **Shared item shapes (#528, epic #526).** `GET /discovery` returns `DiscoveryItem` (replacing `DiscoveryResult`, without `description`, `base_trust` and `score`), `GET /items/{id}` returns the shared `ItemDetail`, and place pages list `PlaceItem`s, so place items now carry their maker, category and sale price. The item's photo is `image` everywhere (it was `primary_image` in discovery). The maker is a `BusinessRef` without `trust_score`, and an inactive maker is left out like Other. Added the `packages/entity` Go module.
+- **Version 8.7** (December 2026) — **Shared place shapes (#529, epic #526).** `GET /places` returns `NearbyPlace` (a `PlaceSummary` with `distance_m`), `GET /places/{id}` returns the shared `PlaceDetail`, and a business page's `places` and `sells_at` are `PlaceSummary` and `VendorPlace`, so they now carry the place's photo, label, city and operator. The place page no longer returns `trust_score`, `slug` is gone from a business's places, and its photo is now included. A place page's `vendors` keep today's shape until #530.

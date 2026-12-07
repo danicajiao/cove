@@ -274,3 +274,74 @@ func TestPGStore_PlaceItems(t *testing.T) {
 		t.Errorf("Other's item = %+v, want no business and no sale price", other)
 	}
 }
+
+// Every place query selects a PlaceSummary: the operator when it has a page,
+// none when it is inactive or Other.
+func TestPGStore_PlaceSummaries(t *testing.T) {
+	db, ctx := vendorTestDB(t)
+	f := newVendorFixture(t, db, ctx)
+	store := NewPGStore(db)
+	otherPlace := newTestUUID(t)
+	t.Cleanup(func() { _, _ = db.Exec(ctx, `DELETE FROM directory.places WHERE id = $1`, otherPlace) })
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("exec %q: %v", sql, err)
+		}
+	}
+	exec(`UPDATE directory.places SET kind = 'Farmers market', city = 'Denver', state = 'CO', address = '1 Pearl St',
+	        location = ST_Point(-104.98, 39.68)::geography WHERE id = $1`, f.market)
+	exec(`INSERT INTO directory.places (id, name, type, operated_by, location) VALUES ($1, 'Vendor test stall', 'shop', $2, ST_Point(-104.98, 39.68)::geography)`,
+		otherPlace, OtherBusinessID)
+
+	p, err := store.Place(ctx, f.market)
+	if err != nil {
+		t.Fatalf("Place: %v", err)
+	}
+	if p.OperatorID != f.operator || p.OperatorName != "Vendor test operator" || *p.Kind != "Farmers market" ||
+		*p.City != "Denver" || *p.Address != "1 Pearl St" || p.Type != "market" {
+		t.Errorf("Place = %+v", p)
+	}
+
+	operated, err := store.BusinessPlaces(ctx, f.operator)
+	if err != nil {
+		t.Fatalf("BusinessPlaces: %v", err)
+	}
+	if len(operated) != 2 || operated[0].OperatorID != f.operator || operated[1].OperatorID != f.operator {
+		t.Errorf("BusinessPlaces = %+v, want the cafe and the market, operated by the operator", operated)
+	}
+
+	sellsAt, err := store.BusinessSellsAt(ctx, f.rowVendor)
+	if err != nil {
+		t.Fatalf("BusinessSellsAt: %v", err)
+	}
+	if len(sellsAt) != 1 || sellsAt[0].ID != f.market || sellsAt[0].OperatorID != f.operator ||
+		*sellsAt[0].Schedule != "Sundays" || *sellsAt[0].Note != "Booth 4" || *sellsAt[0].Kind != "Farmers market" {
+		t.Errorf("BusinessSellsAt = %+v", sellsAt)
+	}
+
+	nearby, err := store.NearbyPlaces(ctx, 39.68, -104.98, 50)
+	if err != nil {
+		t.Fatalf("NearbyPlaces: %v", err)
+	}
+	found := map[string]NearbyPlaceRow{}
+	for _, n := range nearby {
+		found[n.ID] = n
+	}
+	if n, ok := found[f.market]; !ok || n.OperatorID != f.operator || n.DistanceM != 0 {
+		t.Errorf("nearby market = %+v (found %v), want its operator at 0 m", n, ok)
+	}
+	if n, ok := found[otherPlace]; !ok || n.OperatorID != "" {
+		t.Errorf("nearby place run by Other = %+v (found %v), want no operator", n, ok)
+	}
+
+	other, err := store.Place(ctx, otherPlace)
+	if err != nil || other.OperatorID != "" || other.Operator() != "" {
+		t.Errorf("place run by Other: %+v, %v; want no operator", other, err)
+	}
+	exec(`UPDATE directory.businesses SET is_active = false WHERE id = $1`, f.operator)
+	hidden, err := store.Place(ctx, f.market)
+	if err != nil || hidden.OperatorID != "" || hidden.OperatorName != "" {
+		t.Errorf("place with an inactive operator: %+v, %v; want no operator", hidden, err)
+	}
+}

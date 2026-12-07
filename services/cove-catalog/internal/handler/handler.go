@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -31,16 +30,7 @@ type Deps struct {
 const OtherBusinessID = entity.OtherBusinessID
 
 // Signal is a trust signal attached to a business or an item.
-type Signal struct {
-	Code        string     `json:"code"`
-	Name        string     `json:"name"`
-	ShortName   *string    `json:"short_name,omitempty"` // the chip label; clients fall back to Name
-	Description *string    `json:"description,omitempty"`
-	Weight      float64    `json:"weight"`
-	Status      string     `json:"status"`
-	VerifiedAt  *time.Time `json:"verified_at,omitempty"`
-	CertNumber  *string    `json:"cert_number,omitempty"`
-}
+type Signal = entity.Signal
 
 
 // ItemMedia holds signed imgproxy URLs for all five variant sizes.

@@ -4,11 +4,11 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -24,17 +24,7 @@ type Deps struct {
 }
 
 // Signal is a trust signal attached to a business or item.
-type Signal struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
-	// ShortName is the label on signal chips; clients fall back to Name.
-	ShortName   *string    `json:"short_name,omitempty"`
-	Description *string    `json:"description,omitempty"`
-	Weight      float64    `json:"weight"`
-	Status      string     `json:"status"`
-	VerifiedAt  *time.Time `json:"verified_at,omitempty"`
-	CertNumber  *string    `json:"cert_number,omitempty"`
-}
+type Signal = entity.Signal
 
 // ImageVariants holds signed imgproxy URLs for list-view sizes (thumb, sm,
 // md), plus lg on full-width images such as a city's header photo.
@@ -107,4 +97,29 @@ func (d *Deps) signHeaderVariants(key string, width, height int) *ImageVariants 
 // Returns nil if mediaKey is empty (no primary image on record).
 func (d *Deps) signListVariants(mediaKey string, width, height int) *ImageVariants {
 	return entity.SignListVariants(d.Signer, &mediaKey, width, height)
+}
+
+// placeSummaries builds the PlaceSummary of each row, with its operator's
+// signals, fetched in one query. Every endpoint that returns places uses it.
+func (d *Deps) placeSummaries(ctx context.Context, rows []entity.PlaceRow) ([]entity.PlaceSummary, error) {
+	var operators []string
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if op := r.Operator(); op != "" && !seen[op] {
+			seen[op] = true
+			operators = append(operators, op)
+		}
+	}
+	var signals map[string][]Signal
+	if len(operators) > 0 {
+		var err error
+		if signals, err = d.Store.SignalsByBusiness(ctx, operators); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]entity.PlaceSummary, len(rows))
+	for i, r := range rows {
+		out[i] = r.Summary(d.Signer, signals)
+	}
+	return out, nil
 }

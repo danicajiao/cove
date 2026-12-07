@@ -23,11 +23,11 @@ type Store interface {
 	// BusinessSignals returns the active signals attached to a business.
 	BusinessSignals(ctx context.Context, businessID string) ([]Signal, error)
 	// BusinessPlaces returns the active places a business operates, by name.
-	BusinessPlaces(ctx context.Context, businessID string) ([]BusinessPlace, error)
-	// Place returns an active place by ID, with its operator's ID and name.
-	// The operator fields are empty when the operator is inactive or is the
-	// fallback business Other, since neither has a page.
-	Place(ctx context.Context, id string) (PlaceRow, error)
+	BusinessPlaces(ctx context.Context, businessID string) ([]entity.PlaceRow, error)
+	// Place returns an active place by ID. Its operator fields are empty when
+	// the operator is inactive or is the fallback business Other, since
+	// neither has a page.
+	Place(ctx context.Context, id string) (PlaceDetailRow, error)
 	// PlaceItems returns the items available at a place, by name: active
 	// listings of active items whose maker is active (entity.ItemListed).
 	PlaceItems(ctx context.Context, placeID string) ([]PlaceItemRow, error)
@@ -42,14 +42,14 @@ type Store interface {
 	SignalsByBusiness(ctx context.Context, businessIDs []string) (map[string][]Signal, error)
 	// BusinessSellsAt returns the active places where a business is a vendor
 	// (has a directory.place_vendors row), by name.
-	BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtPlace, error)
+	BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtRow, error)
 	// NearestCity returns the closest active city whose radius covers the
 	// point, with its distance in meters. ErrNotFound when none covers it.
 	NearestCity(ctx context.Context, lat, lon float64) (CityRow, error)
 	// NearbyPlaces returns up to limit active places with a location (never
 	// online stores), nearest first, each with its operator when the
 	// operator has a page.
-	NearbyPlaces(ctx context.Context, lat, lon float64, limit int) ([]PlaceListRow, error)
+	NearbyPlaces(ctx context.Context, lat, lon float64, limit int) ([]NearbyPlaceRow, error)
 	// FeaturedBusinesses returns up to limit active businesses that have at
 	// least one active signal, never Other. With a location (lat and lon both
 	// set) they're ordered by the distance to their nearest place, operated
@@ -58,23 +58,19 @@ type Store interface {
 	FeaturedBusinesses(ctx context.Context, lat, lon *float64, limit int) ([]BusinessListRow, error)
 }
 
-// PlaceListRow is a place in the nearby list.
-type PlaceListRow struct {
-	ID          string
-	Name        string
-	Type        string
-	Kind        *string
-	City        *string
-	State       *string
-	Description *string
-	DistanceM   float64
-	// OperatorID is "" when the operator is hidden (inactive, or Other).
-	OperatorID   string
-	OperatorName string
-	// ImageKey is the place's primary photo; nil without one.
-	ImageKey    *string
-	ImageWidth  int
-	ImageHeight int
+// NearbyPlaceRow is a place in the nearby list, with its distance from the
+// requested point.
+type NearbyPlaceRow struct {
+	entity.PlaceRow
+	DistanceM float64
+}
+
+// SellsAtRow is a place where a business is a vendor, with its "sells at"
+// row's schedule and note.
+type SellsAtRow struct {
+	entity.PlaceRow
+	Schedule *string
+	Note     *string
 }
 
 // BusinessListRow is a business in the featured list.
@@ -122,22 +118,11 @@ type BusinessRow struct {
 	WebsiteURL  *string
 }
 
-// PlaceRow is a row of directory.places joined to its operator.
-type PlaceRow struct {
-	ID          string
-	Name        string
-	Description *string
-	Type        string
-	City        *string
-	State       *string
-	Address     *string
-	WebsiteURL  *string
-	// OperatorID is "" when the operator is hidden (inactive, or Other).
-	OperatorID   string
-	OperatorName string
-	// OperatorTrustScore is the operator's materialized trust score, which is
-	// the place's trust score. 0 when the operator is hidden.
-	OperatorTrustScore float64
+// PlaceDetailRow is a place with what its page adds to the summary.
+type PlaceDetailRow struct {
+	entity.PlaceRow
+	Address    *string
+	WebsiteURL *string
 }
 
 // PlaceItemRow is an item available at a place: its summary columns and its
@@ -231,67 +216,54 @@ ORDER  BY s.weight DESC, s.name`
 }
 
 // BusinessPlaces implements Store.
-func (s *PGStore) BusinessPlaces(ctx context.Context, businessID string) ([]BusinessPlace, error) {
-	const q = `
-SELECT id, name, type, coalesce(slug, '')
-FROM   directory.places
-WHERE  operated_by = $1 AND is_active
-ORDER  BY name`
+func (s *PGStore) BusinessPlaces(ctx context.Context, businessID string) ([]entity.PlaceRow, error) {
+	q := `
+SELECT ` + entity.PlaceColumns + `
+FROM   directory.places pl
+` + entity.PlaceJoins + `
+WHERE  pl.operated_by = $1 AND ` + entity.PlaceListed + `
+ORDER  BY pl.name, pl.id`
+	return queryPlaces(ctx, s.DB, q, businessID)
+}
 
-	rows, err := s.DB.Query(ctx, q, businessID)
+// queryPlaces runs a query that selects entity.PlaceColumns and nothing else.
+func queryPlaces(ctx context.Context, db *pgxpool.Pool, q string, args ...any) ([]entity.PlaceRow, error) {
+	rows, err := db.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var places []BusinessPlace
+	var places []entity.PlaceRow
 	for rows.Next() {
-		var plID pgtype.UUID
-		var p BusinessPlace
-		if err := rows.Scan(&plID, &p.Name, &p.Type, &p.Slug); err != nil {
+		var sc entity.PlaceScan
+		if err := rows.Scan(sc.Dest()...); err != nil {
 			return nil, err
 		}
-		p.ID = formatUUID(plID)
-		places = append(places, p)
+		places = append(places, sc.Row())
 	}
 	return places, rows.Err()
 }
 
 // Place implements Store.
-func (s *PGStore) Place(ctx context.Context, id string) (PlaceRow, error) {
-	const q = `
-SELECT
-    pl.id, pl.name, pl.description, pl.type,
-    pl.city, pl.state, pl.address, pl.website_url,
-    b.id, b.name, b.trust_score
+func (s *PGStore) Place(ctx context.Context, id string) (PlaceDetailRow, error) {
+	q := `
+SELECT ` + entity.PlaceColumns + `,
+    pl.address, pl.website_url
 FROM directory.places pl
-LEFT JOIN directory.businesses b
-       ON b.id = pl.operated_by AND b.is_active AND b.id <> $2
-WHERE pl.id = $1 AND pl.is_active`
+` + entity.PlaceJoins + `
+WHERE pl.id = $1 AND ` + entity.PlaceListed
 
-	var p PlaceRow
-	var plID, opID pgtype.UUID
-	var opName *string
-	var opTrust *float64
-	err := s.DB.QueryRow(ctx, q, id, OtherBusinessID).Scan(
-		&plID, &p.Name, &p.Description, &p.Type,
-		&p.City, &p.State, &p.Address, &p.WebsiteURL,
-		&opID, &opName, &opTrust,
-	)
+	var sc entity.PlaceScan
+	var p PlaceDetailRow
+	err := s.DB.QueryRow(ctx, q, id).Scan(append(sc.Dest(), &p.Address, &p.WebsiteURL)...)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return PlaceRow{}, ErrNotFound
+		return PlaceDetailRow{}, ErrNotFound
 	}
 	if err != nil {
-		return PlaceRow{}, err
+		return PlaceDetailRow{}, err
 	}
-	p.ID = formatUUID(plID)
-	p.OperatorID = formatUUID(opID)
-	if opName != nil {
-		p.OperatorName = *opName
-	}
-	if opTrust != nil {
-		p.OperatorTrustScore = *opTrust
-	}
+	p.PlaceRow = sc.Row()
 	return p, nil
 }
 
@@ -421,12 +393,14 @@ ORDER  BY es.business_id, s.weight DESC, s.name`
 }
 
 // BusinessSellsAt implements Store.
-func (s *PGStore) BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtPlace, error) {
-	const q = `
-SELECT pl.id, pl.name, pl.type, coalesce(pl.slug, ''), pv.schedule, pv.note
+func (s *PGStore) BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtRow, error) {
+	q := `
+SELECT ` + entity.PlaceColumns + `,
+    pv.schedule, pv.note
 FROM   directory.place_vendors pv
 JOIN   directory.places        pl ON pl.id = pv.place_id
-WHERE  pv.business_id = $1 AND pl.is_active
+` + entity.PlaceJoins + `
+WHERE  pv.business_id = $1 AND ` + entity.PlaceListed + `
 ORDER  BY pl.name, pl.id`
 
 	rows, err := s.DB.Query(ctx, q, businessID)
@@ -435,14 +409,14 @@ ORDER  BY pl.name, pl.id`
 	}
 	defer rows.Close()
 
-	var places []SellsAtPlace
+	var places []SellsAtRow
 	for rows.Next() {
-		var plID pgtype.UUID
-		var p SellsAtPlace
-		if err := rows.Scan(&plID, &p.Name, &p.Type, &p.Slug, &p.Schedule, &p.Note); err != nil {
+		var sc entity.PlaceScan
+		var p SellsAtRow
+		if err := rows.Scan(append(sc.Dest(), &p.Schedule, &p.Note)...); err != nil {
 			return nil, err
 		}
-		p.ID = formatUUID(plID)
+		p.PlaceRow = sc.Row()
 		places = append(places, p)
 	}
 	return places, rows.Err()
@@ -490,43 +464,30 @@ func firstMedia(owner, outer, role string) string {
 }
 
 // NearbyPlaces implements Store.
-func (s *PGStore) NearbyPlaces(ctx context.Context, lat, lon float64, limit int) ([]PlaceListRow, error) {
+func (s *PGStore) NearbyPlaces(ctx context.Context, lat, lon float64, limit int) ([]NearbyPlaceRow, error) {
 	q := `
-SELECT pl.id, pl.name, pl.type, pl.kind, pl.city, pl.state, pl.description,
-       ST_Distance(pl.location, ST_Point($2, $1)::geography),
-       b.id, b.name,
-       img.media_key, img.width, img.height
+SELECT ` + entity.PlaceColumns + `,
+       ST_Distance(pl.location, ST_Point($2, $1)::geography)
 FROM   directory.places pl
-LEFT JOIN directory.businesses b
-       ON b.id = pl.operated_by AND b.is_active AND b.id <> $4
-` + firstMedia("place_id", "pl.id", "primary") + `img ON true
-WHERE  pl.is_active AND pl.type <> 'online' AND pl.location IS NOT NULL
+` + entity.PlaceJoins + `
+WHERE  ` + entity.PlaceListed + ` AND pl.type <> 'online' AND pl.location IS NOT NULL
 ORDER  BY pl.location <-> ST_Point($2, $1)::geography, pl.name
 LIMIT  $3`
 
-	rows, err := s.DB.Query(ctx, q, lat, lon, limit, OtherBusinessID)
+	rows, err := s.DB.Query(ctx, q, lat, lon, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	var places []PlaceListRow
+	var places []NearbyPlaceRow
 	for rows.Next() {
-		var p PlaceListRow
-		var plID, opID pgtype.UUID
-		var opName *string
-		var w, h *int32
-		if err := rows.Scan(&plID, &p.Name, &p.Type, &p.Kind, &p.City, &p.State,
-			&p.Description, &p.DistanceM, &opID, &opName,
-			&p.ImageKey, &w, &h); err != nil {
+		var sc entity.PlaceScan
+		var p NearbyPlaceRow
+		if err := rows.Scan(append(sc.Dest(), &p.DistanceM)...); err != nil {
 			return nil, err
 		}
-		p.ID = formatUUID(plID)
-		p.OperatorID = formatUUID(opID)
-		if opName != nil {
-			p.OperatorName = *opName
-		}
-		p.ImageWidth, p.ImageHeight = intOr0(w), intOr0(h)
+		p.PlaceRow = sc.Row()
 		places = append(places, p)
 	}
 	return places, rows.Err()

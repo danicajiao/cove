@@ -18,37 +18,28 @@ const OtherBusinessID = entity.OtherBusinessID
 
 // businessDetail is the GET /businesses/{id} response body.
 type businessDetail struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Slug        *string         `json:"slug,omitempty"`
-	Description *string         `json:"description,omitempty"`
-	Type        string          `json:"type"` // organization or individual: who can start the page
-	Tier        string          `json:"tier"`
-	TrustScore  float64         `json:"trust_score"`
-	City        *string         `json:"city,omitempty"`
-	State       *string         `json:"state,omitempty"`
-	WebsiteURL  *string         `json:"website_url,omitempty"`
-	Signals     []Signal        `json:"signals"`
-	Places      []BusinessPlace `json:"places"`
-	SellsAt     []SellsAtPlace  `json:"sells_at"`
+	ID          string                `json:"id"`
+	Name        string                `json:"name"`
+	Slug        *string               `json:"slug,omitempty"`
+	Description *string               `json:"description,omitempty"`
+	Type        string                `json:"type"` // organization or individual: who can start the page
+	Tier        string                `json:"tier"`
+	TrustScore  float64               `json:"trust_score"`
+	City        *string               `json:"city,omitempty"`
+	State       *string               `json:"state,omitempty"`
+	WebsiteURL  *string               `json:"website_url,omitempty"`
+	Signals     []Signal              `json:"signals"`
+	Places      []entity.PlaceSummary `json:"places"`
+	SellsAt     []vendorPlace         `json:"sells_at"`
 }
 
-// SellsAtPlace is a place where a business is a vendor ("Also available at").
-type SellsAtPlace struct {
-	ID       string  `json:"id"`
-	Name     string  `json:"name"`
-	Type     string  `json:"type"`
-	Slug     string  `json:"slug,omitempty"`
+// vendorPlace is a place where a business is a vendor ("Also available at";
+// the spec's VendorPlace): the shared PlaceSummary plus the "sells at" row's
+// schedule and note.
+type vendorPlace struct {
+	entity.PlaceSummary
 	Schedule *string `json:"schedule,omitempty"`
 	Note     *string `json:"note,omitempty"`
-}
-
-// BusinessPlace is a place a business operates ("Their locations").
-type BusinessPlace struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
-	Slug string `json:"slug,omitempty"`
 }
 
 // BusinessHandler handles GET /businesses/{id} (and the deprecated
@@ -87,11 +78,27 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sellsAt, err := d.Store.BusinessSellsAt(ctx, id)
+	sellsAtRows, err := d.Store.BusinessSellsAt(ctx, id)
 	if err != nil {
 		log.Printf("ERROR business sells at id=%s: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "sells at query failed")
 		return
+	}
+
+	// One summary call for both lists, so the operators' signals load once.
+	rows := append([]entity.PlaceRow{}, places...)
+	for _, p := range sellsAtRows {
+		rows = append(rows, p.PlaceRow)
+	}
+	summaries, err := d.placeSummaries(ctx, rows)
+	if err != nil {
+		log.Printf("ERROR business place signals id=%s: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "signals query failed")
+		return
+	}
+	sellsAt := make([]vendorPlace, len(sellsAtRows))
+	for i, p := range sellsAtRows {
+		sellsAt[i] = vendorPlace{PlaceSummary: summaries[len(places)+i], Schedule: p.Schedule, Note: p.Note}
 	}
 
 	writeJSON(w, http.StatusOK, businessDetail{
@@ -106,7 +113,7 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		State:       b.State,
 		WebsiteURL:  b.WebsiteURL,
 		Signals:     nonNil(signals),
-		Places:      nonNil(places),
+		Places:      nonNil(summaries[:len(places)]),
 		SellsAt:     nonNil(sellsAt),
 	})
 }

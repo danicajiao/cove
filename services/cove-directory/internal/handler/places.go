@@ -13,23 +13,14 @@ import (
 	"github.com/danicajiao/cove/packages/entity"
 )
 
-// placeDetailFull is the GET /places/{id} response body.
-type placeDetailFull struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Description *string `json:"description,omitempty"`
-	Type        string  `json:"type"`
-	// TrustScore is the operator's: a place has no trust of its own.
-	TrustScore float64 `json:"trust_score"`
-	City       *string `json:"city,omitempty"`
-	State      *string `json:"state,omitempty"`
-	Address    *string `json:"address,omitempty"`
-	WebsiteURL *string `json:"website_url,omitempty"`
-	// OperatedBy is null when the operator has no page (inactive, or Other).
-	OperatedBy *placeOperator `json:"operated_by"`
-	Signals    []Signal       `json:"signals"`
-	Items      []placeItem    `json:"items"`
-	Vendors    []placeVendor  `json:"vendors"`
+// placeDetail is the GET /places/{id} response body (the spec's
+// PlaceDetail): the shared PlaceSummary plus what the place's page shows.
+type placeDetail struct {
+	entity.PlaceSummary
+	Address    *string       `json:"address,omitempty"`
+	WebsiteURL *string       `json:"website_url,omitempty"`
+	Items      []placeItem   `json:"items"`
+	Vendors    []placeVendor `json:"vendors"`
 }
 
 // placeVendor is a business that sells at a place without operating it.
@@ -47,12 +38,6 @@ type placeVendor struct {
 	Signals  []Signal `json:"signals"`
 }
 
-// placeOperator is the business that runs a place.
-type placeOperator struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
 // placeItem is an item available at a place (the spec's PlaceItem): the
 // shared ItemSummary plus its listing there.
 type placeItem struct {
@@ -65,7 +50,7 @@ type placeItem struct {
 // its operator's signals, no more and no fewer), the items available there and
 // the businesses that sell there (see placeVendors).
 // An operator without a page (inactive, or the fallback business Other) is
-// hidden: operated_by is null, signals are empty and trust_score is 0.
+// hidden: operated_by is null and signals are empty.
 // That matches BusinessHandler, which returns 404 for both.
 func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 	// A malformed ID can't match a place.
@@ -87,20 +72,13 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The store already hides inactive operators and Other; the ID check
-	// keeps Other hidden whatever the store returns.
-	var operator *placeOperator
-	var signals []Signal
-	trustScore := 0.0
-	if pl.OperatorID != "" && pl.OperatorID != OtherBusinessID {
-		operator = &placeOperator{ID: pl.OperatorID, Name: pl.OperatorName}
-		trustScore = pl.OperatorTrustScore
-		signals, err = d.Store.BusinessSignals(ctx, pl.OperatorID)
-		if err != nil {
-			log.Printf("ERROR place signals id=%s operator=%s: %v", id, pl.OperatorID, err)
-			writeError(w, http.StatusInternalServerError, "signals query failed")
-			return
-		}
+	// The store hides an inactive operator and Other; the summary hides
+	// Other whatever the store returns.
+	summaries, err := d.placeSummaries(ctx, []entity.PlaceRow{pl.PlaceRow})
+	if err != nil {
+		log.Printf("ERROR place signals id=%s operator=%s: %v", id, pl.OperatorID, err)
+		writeError(w, http.StatusInternalServerError, "signals query failed")
+		return
 	}
 
 	rows, err := d.Store.PlaceItems(ctx, id)
@@ -115,27 +93,19 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 		items = append(items, placeItem{ItemSummary: it.Summary(d.Signer), ListingURL: it.ListingURL})
 	}
 
-	vendors, err := d.placeVendors(ctx, id, pl.OperatorID)
+	vendors, err := d.placeVendors(ctx, id, pl.Operator())
 	if err != nil {
 		log.Printf("ERROR place vendors id=%s: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "vendors query failed")
 		return
 	}
 
-	writeJSON(w, http.StatusOK, placeDetailFull{
-		ID:          pl.ID,
-		Name:        pl.Name,
-		Description: pl.Description,
-		Type:        pl.Type,
-		TrustScore:  trustScore,
-		City:        pl.City,
-		State:       pl.State,
-		Address:     pl.Address,
-		WebsiteURL:  pl.WebsiteURL,
-		OperatedBy:  operator,
-		Signals:     nonNil(signals),
-		Items:       nonNil(items),
-		Vendors:     nonNil(vendors),
+	writeJSON(w, http.StatusOK, placeDetail{
+		PlaceSummary: summaries[0],
+		Address:      pl.Address,
+		WebsiteURL:   pl.WebsiteURL,
+		Items:        nonNil(items),
+		Vendors:      nonNil(vendors),
 	})
 }
 

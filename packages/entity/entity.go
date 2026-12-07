@@ -9,6 +9,8 @@
 // matches the spec's allOf.
 package entity
 
+import "time"
+
 // OtherBusinessID is the fixed ID of the fallback business "Other", the maker
 // of items whose maker isn't known (cove-directory 000005_businesses). Other
 // has no page, so it never appears as a BusinessRef.
@@ -23,6 +25,19 @@ type ImageVariants struct {
 	Md     string `json:"md"`
 	// Lg is set only on full-width images, such as a city's header photo.
 	Lg string `json:"lg,omitempty"`
+}
+
+// Signal is a trust signal attached to a business or an item.
+type Signal struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+	// ShortName is the label on signal chips; clients fall back to Name.
+	ShortName   *string    `json:"short_name,omitempty"`
+	Description *string    `json:"description,omitempty"`
+	Weight      float64    `json:"weight"`
+	Status      string     `json:"status"`
+	VerifiedAt  *time.Time `json:"verified_at,omitempty"`
+	CertNumber  *string    `json:"cert_number,omitempty"`
 }
 
 // Signer signs imgproxy variants by name. *imgproxy.Signer implements it.
