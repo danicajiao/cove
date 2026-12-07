@@ -795,7 +795,7 @@ paths:
       summary: List followed businesses and places
       description: |
         Proxied to cove-user. Returns the businesses and places the
-        authenticated user follows, newest first.
+        authenticated user follows, each list newest first.
       responses:
         "200":
           description: Follows list
@@ -1681,20 +1681,17 @@ components:
     # ── Favorites schemas (cove-user) ─────────────────────────────────────────
 
     FavoriteItem:
-      type: object
-      required: [item_id, item_name, favorited_at]
-      properties:
-        item_id:
-          type: string
-          format: uuid
-        item_name:
-          type: string
-        price_cents:
-          type: integer
-          example: 2300
-        favorited_at:
-          type: string
-          format: date-time
+      description: |
+        A favorited item: every ItemSummary field, plus when it was favorited.
+        An item deactivated after it was favorited stays in the list until it
+        is removed.
+      allOf:
+        - $ref: "#/components/schemas/ItemSummary"
+        - required: [favorited_at]
+          properties:
+            favorited_at:
+              type: string
+              format: date-time
 
     FavoritesResponse:
       type: object
@@ -1711,30 +1708,42 @@ components:
 
     # ── Follows schemas (cove-user) ───────────────────────────────────────────
 
-    Follow:
-      type: object
-      required: [entity_type, entity_id, entity_name, followed_at]
-      properties:
-        entity_type:
-          type: string
-          enum: [business, place]
-        entity_id:
-          type: string
-          format: uuid
-        entity_name:
-          type: string
-        followed_at:
-          type: string
-          format: date-time
+    FollowedBusiness:
+      description: A followed business, with when it was followed.
+      allOf:
+        - $ref: "#/components/schemas/BusinessSummary"
+        - required: [followed_at]
+          properties:
+            followed_at:
+              type: string
+              format: date-time
+
+    FollowedPlace:
+      description: A followed place, with when it was followed.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - required: [followed_at]
+          properties:
+            followed_at:
+              type: string
+              format: date-time
 
     FollowsResponse:
       type: object
-      required: [follows]
+      description: |
+        The businesses and the places the user follows, each list newest
+        first. A business or place deactivated after it was followed stays
+        until it is unfollowed.
+      required: [businesses, places]
       properties:
-        follows:
+        businesses:
           type: array
           items:
-            $ref: "#/components/schemas/Follow"
+            $ref: "#/components/schemas/FollowedBusiness"
+        places:
+          type: array
+          items:
+            $ref: "#/components/schemas/FollowedPlace"
 
     AddFollowRequest:
       type: object

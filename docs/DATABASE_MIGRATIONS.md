@@ -242,6 +242,20 @@ migrate -path services/cove-directory/migrations -database "<directory url>" up
 
 Rolling back is cove-directory `down 1`, which restores the seeded values.
 
+### Favorites and follows return Summaries (#531)
+
+Grants only: no schema change. cove-user's favorites and follows now return the shared Summaries, so it reads images and signals. Run it any time; services connect as the `app` user today, so nothing depends on it until role separation is enforced.
+
+| Order | Service | Migrations | What they do |
+|---|---|---|---|
+| 1 | `cove-catalog` | `000014_user_reads_summaries` | Grants `cove_user` `SELECT` on `catalog.media`, `catalog.signals` and `catalog.entity_signals` |
+
+```bash
+migrate -path services/cove-catalog/migrations -database "<catalog url>" up
+```
+
+Rolling back is cove-catalog `down 1`, which revokes the grants.
+
 ---
 
 ## Setting up an empty database

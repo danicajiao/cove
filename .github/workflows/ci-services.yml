@@ -334,11 +334,14 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 
+      # context is the repo root so the shared packages/ modules are in
+      # the build context; the service Dockerfile is selected via file:.
       - name: Build and push image (main / manual)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: docker/build-push-action@v7
         with:
-          context: services/cove-user
+          context: .
+          file: services/cove-user/Dockerfile
           push: true
           tags: us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-${{ github.sha }}
           build-args: COMMIT_SHA=${{ github.sha }}
@@ -349,7 +352,8 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: docker/build-push-action@v7
         with:
-          context: services/cove-user
+          context: .
+          file: services/cove-user/Dockerfile
           push: false
           build-args: COMMIT_SHA=${{ github.sha }}
 
