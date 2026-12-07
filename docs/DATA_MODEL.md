@@ -981,7 +981,7 @@ Until community listings ship, every row is seeded by a migration ([Database Mig
 | Bonfire Burritos | Burritos | Wheat Ridge and Golden, CO | Pasture-Raised Eggs |
 | Jarman and Co | Events | South Pearl Street Market | Colorado-grown |
 | Patagonia | Outdoor Apparel | Patagonia Denver | B Corp, 1% for the Planet |
-| Garage Sale | Vintage & Bar | Garage Sale Vintage (Larimer Square, Denver; Broadway, Nashville) and Garage Sale Bar (Nashville) | Secondhand, Anti Fast Fashion |
+| Garage Sale | Vintage & Bar | Garage Sale Vintage (Larimer Square, Denver; Fifth + Broadway, Nashville) and Garage Sale Bar (East Nashville) | Secondhand, Anti Fast Fashion |
 | Denver Plant Club | Plants | Denver Plant Club | Fair Trade Goods |
 
 - **Items:** cove-catalog `000011_seed_figma_catalog` adds 25 items. Each business's items are available at every place it operates. Garage Sale's secondhand items are listed by the shop at Larimer Square only, under the fallback maker Other or a brand (Levi's, Free People, Tony Lama, Pink Floyd, Fleetwood Mac), which cove-directory `000013_business_types` adds as businesses. Mafafas, Mexico and the Mango Tree Blend are on sale.
@@ -989,6 +989,19 @@ Until community listings ship, every row is seeded by a migration ([Database Mig
 - **Cities:** Denver, Atlanta, Miami, Dallas, San Francisco, New York and Seattle, each centered on its city hall with a 25 to 40 km radius and a header photo (cove-directory `000008_cities` and `000012_city_photos`). The photos and their sources are in `services/cove-directory/media/city-images.csv`; see [Seed images uploaded by hand](MEDIA_ARCHITECTURE.md#seed-images-uploaded-by-hand).
 
 Fixed UUIDs follow a pattern per table (`f1000001-c0ff-…` businesses, `f2000001-cafe-…` places, `f3000001-1234-…` items, `c1700001-…` cities); each seed migration's header lists the ones it adds.
+
+Seeded addresses and map points were checked against Google Maps in cove-directory `000014_seed_addresses_and_slugs` (#524). A place's address is its postal address even where the business uses another name: Bonfire Burritos calls its Clear Creek Drive store "Wheat Ridge", but the address is Lakewood, CO 80401.
+
+#### Place slugs
+
+Every place has a unique slug of the form `<place name>-<city>-<last 4 hex of its UUID>`, such as `garage-sale-bar-nashville-0012` or `onyx-coffee-lab-rogers-0014`.
+
+- **The place's name, not its operator's.** They are usually the same. Where they aren't, the place name is the one people know: Jarman and Co runs `south-pearl-street-market-denver-0005`, and Garage Sale runs both `garage-sale-vintage-nashville-0011` and `garage-sale-bar-nashville-0012`.
+- **The city as people know it**, lowercased with spaces as hyphens (`wheat-ridge`). An online place uses `online`.
+- **The last 4 hex characters of the UUID.** Not the first 4: seeded IDs all start `f2000001`, and time-ordered (v7) UUIDs start with a timestamp. The last 4 are random in both. If the unique constraint is hit, use 6.
+- **A slug is set once.** It doesn't change when the place is renamed or moves. Nothing looks places up by slug today (the services and the app use IDs), so a slug is for readable URLs and file names.
+
+Seed source images use the same slug: a place's photos are `<slug>-<n>`, with `n` from 1 in display order.
 
 ---
 
@@ -1153,3 +1166,4 @@ Items still open:
 - **Version 8.1** (December 2026) — **Home screen (epic #499).** Added `catalog.items.sale_price_cents` (below `price_cents`, `NULL` when not on sale), `catalog.signals.short_name` (chip label, falling back to `name`), `kind` on `directory.businesses` and `directory.places` (card labels), and `directory.cities` with `GET /cities/nearest`. Added `GET /places` and `GET /businesses` for Home's lists. Replaced the demo seed data with the Figma businesses, places and items, and removed Ritual Coffee Roasters, iets franz… and HOMESHAKE. See [Seed data](#seed-data).
 - **Version 8.2** (December 2026) — **Home section limits (#518).** `GET /discovery` takes an optional `limit` (1–100, default 25). Home asks for 4 places (`GET /places`), 4 popular items (`GET /discovery`) and 4 businesses (`GET /businesses`); the directory lists already took `limit` (1–50, default 10).
 - **Version 8.3** (December 2026) — **Every item has a maker (#522).** Added `directory.businesses.type` (`organization` or `individual`: who can start the page). Brands, bands and artists are businesses; a business's roles (maker, operator, vendor) come from its links. The five brands on Garage Sale items became businesses, `catalog.items.business_id` became `NOT NULL` with Other for unknown makers, and `catalog.items.brand` was dropped, along with `brand` in `GET /discovery` and `GET /items/{id}`. `GET /businesses/{id}` returns `type`. Resolved open item 9.
+- **Version 8.4** (December 2026) — **Seeded addresses and place slugs (#524).** Checked every seeded place and business address and map point against Google Maps and corrected them in cove-directory `000014_seed_addresses_and_slugs`. Garage Sale Bar is its East Nashville bar. Added the [place slug format](#place-slugs), `<place name>-<city>-<last 4 hex of the UUID>`, and applied it to every seeded place.

@@ -228,6 +228,20 @@ migrate -path services/cove-catalog/migrations   -database "<catalog url>" up
 
 Rolling back reverses the order: cove-catalog `down 2`, then cove-directory `down 1`. The brands' items go back to brand-only; items moved to Other stay with Other.
 
+### Seeded addresses and place slugs (#524)
+
+Data only: no schema change and no image rollout. Run it any time after `000013_business_types`.
+
+| Order | Service | Migrations | What they do |
+|---|---|---|---|
+| 1 | `cove-directory` | `000014_seed_addresses_and_slugs` | Corrects the seeded places' and businesses' addresses and map points against Google Maps, moves Garage Sale Bar to East Nashville, and gives every seeded place a slug in the [place slug format](DATA_MODEL.md#place-slugs) |
+
+```bash
+migrate -path services/cove-directory/migrations -database "<directory url>" up
+```
+
+Rolling back is cove-directory `down 1`, which restores the seeded values.
+
 ---
 
 ## Setting up an empty database
