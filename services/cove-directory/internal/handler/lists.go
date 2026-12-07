@@ -21,20 +21,13 @@ type nearbyPlace struct {
 	DistanceM float64 `json:"distance_m"`
 }
 
-// businessListItem is one result of GET /businesses.
-type businessListItem struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Kind        *string `json:"kind,omitempty"`
-	City        *string `json:"city,omitempty"`
-	State       *string `json:"state,omitempty"`
-	Description *string `json:"description,omitempty"`
+// featuredBusiness is one result of GET /businesses (the spec's
+// FeaturedBusiness): the shared BusinessSummary plus its distance.
+type featuredBusiness struct {
+	entity.BusinessSummary
 	// DistanceM is to the business's nearest place; absent without a
 	// location or a place.
-	DistanceM *float64       `json:"distance_m,omitempty"`
-	Signals   []Signal       `json:"signals"`
-	Logo      *ImageVariants `json:"logo,omitempty"`
-	Cover     *ImageVariants `json:"cover,omitempty"`
+	DistanceM *float64 `json:"distance_m,omitempty"`
 }
 
 // NearbyPlacesHandler handles GET /places?lat=&lon=&limit=: active places
@@ -108,32 +101,20 @@ func (d *Deps) FeaturedBusinessesHandler(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "businesses query failed")
 		return
 	}
-	ids := make([]string, 0, len(rows))
-	for _, b := range rows {
-		ids = append(ids, b.ID)
+	summaryRows := make([]entity.BusinessRow, len(rows))
+	for i, b := range rows {
+		summaryRows[i] = b.BusinessRow
 	}
-	signals, err := d.Store.SignalsByBusiness(ctx, ids)
+	summaries, err := d.businessSummaries(ctx, summaryRows)
 	if err != nil {
 		log.Printf("ERROR featured businesses signals: %v", err)
 		writeError(w, http.StatusInternalServerError, "signals query failed")
 		return
 	}
 
-	businesses := make([]businessListItem, 0, len(rows))
-	for _, b := range rows {
-		item := businessListItem{
-			ID: b.ID, Name: b.Name, Kind: b.Kind,
-			City: b.City, State: b.State, Description: b.Description,
-			DistanceM: b.DistanceM,
-			Signals:   nonNil(signals[b.ID]),
-		}
-		if b.LogoKey != nil {
-			item.Logo = d.signListVariants(*b.LogoKey, b.LogoW, b.LogoH)
-		}
-		if b.CoverKey != nil {
-			item.Cover = d.signListVariants(*b.CoverKey, b.CoverW, b.CoverH)
-		}
-		businesses = append(businesses, item)
+	businesses := make([]featuredBusiness, len(rows))
+	for i, b := range rows {
+		businesses[i] = featuredBusiness{BusinessSummary: summaries[i], DistanceM: b.DistanceM}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"businesses": businesses})
 }

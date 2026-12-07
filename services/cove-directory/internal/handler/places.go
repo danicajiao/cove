@@ -23,19 +23,13 @@ type placeDetail struct {
 	Vendors    []placeVendor `json:"vendors"`
 }
 
-// placeVendor is a business that sells at a place without operating it.
+// placeVendor is a business that sells at a place without operating it (the
+// spec's PlaceVendor): the shared BusinessSummary plus its "sells at" row's
+// schedule and note, if any.
 type placeVendor struct {
-	ID    string         `json:"id"`
-	Name  string         `json:"name"`
-	Slug  *string        `json:"slug,omitempty"`
-	Tier  string         `json:"tier"`
-	City  *string        `json:"city,omitempty"`
-	State *string        `json:"state,omitempty"`
-	Logo  *ImageVariants `json:"logo,omitempty"`
-	// Schedule and Note come from the vendor's "sells at" row, if any.
-	Schedule *string  `json:"schedule,omitempty"`
-	Note     *string  `json:"note,omitempty"`
-	Signals  []Signal `json:"signals"`
+	entity.BusinessSummary
+	Schedule *string `json:"schedule,omitempty"`
+	Note     *string `json:"note,omitempty"`
 }
 
 // placeItem is an item available at a place (the spec's PlaceItem): the
@@ -123,7 +117,7 @@ func (d *Deps) placeVendors(ctx context.Context, placeID, operatorID string) ([]
 
 	var kept []VendorRow
 	for _, v := range rows {
-		if !v.IsActive || v.IsOperator || v.ID == OtherBusinessID || (operatorID != "" && v.ID == operatorID) {
+		if !v.Listed() || v.IsOperator || (operatorID != "" && v.ID == operatorID) {
 			continue
 		}
 		kept = append(kept, v)
@@ -144,33 +138,18 @@ func (d *Deps) placeVendors(ctx context.Context, placeID, operatorID string) ([]
 		return kept[i].ID < kept[j].ID
 	})
 
-	ids := make([]string, len(kept))
+	rowsKept := make([]entity.BusinessRow, len(kept))
 	for i, v := range kept {
-		ids[i] = v.ID
+		rowsKept[i] = v.BusinessRow
 	}
-	signals, err := d.Store.SignalsByBusiness(ctx, ids)
+	summaries, err := d.businessSummaries(ctx, rowsKept)
 	if err != nil {
 		return nil, err
 	}
 
 	vendors := make([]placeVendor, len(kept))
 	for i, v := range kept {
-		var logo *ImageVariants
-		if v.LogoKey != nil && *v.LogoKey != "" {
-			logo = d.signListVariants(*v.LogoKey, v.LogoWidth, v.LogoHeight)
-		}
-		vendors[i] = placeVendor{
-			ID:       v.ID,
-			Name:     v.Name,
-			Slug:     v.Slug,
-			Tier:     v.Tier,
-			City:     v.City,
-			State:    v.State,
-			Logo:     logo,
-			Schedule: v.Schedule,
-			Note:     v.Note,
-			Signals:  nonNil(signals[v.ID]),
-		}
+		vendors[i] = placeVendor{BusinessSummary: summaries[i], Schedule: v.Schedule, Note: v.Note}
 	}
 	return vendors, nil
 }

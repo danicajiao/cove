@@ -109,10 +109,12 @@ func TestNearbyPlacesHandler_StoreErrorIs500(t *testing.T) {
 func TestFeaturedBusinessesHandler_Results(t *testing.T) {
 	d := 1200.0
 	store := &fakeStore{
-		featured: []BusinessListRow{
-			{ID: "b1", Name: "Jarman and Co", Kind: strPtr("Events"), DistanceM: &d,
-				LogoKey: strPtr("images/businesses/jarman-logo.png"), LogoW: 400, LogoH: 400},
-			{ID: "b2", Name: "Onyx Coffee Lab"},
+		featured: []FeaturedBusinessRow{
+			{BusinessRow: entity.BusinessRow{
+				ID: "b1", Name: "Jarman and Co", Type: "organization", Kind: strPtr("Events"), Tier: "verified_business", Active: true,
+				LogoKey: strPtr("images/businesses/jarman-logo.png"), LogoWidth: 400, LogoHeight: 400,
+			}, DistanceM: &d},
+			{BusinessRow: entity.BusinessRow{ID: "b2", Name: "Onyx Coffee Lab", Type: "organization", Tier: "individual_lister", Active: true}},
 		},
 		signals: map[string][]Signal{
 			"b1": {{Code: "b_corp", Name: "B Corp Certified", ShortName: strPtr("B Corp"), Weight: 3, Status: "verified"}},
@@ -136,7 +138,9 @@ func TestFeaturedBusinessesHandler_Results(t *testing.T) {
 		t.Fatalf("got %d businesses, want 2", len(body.Businesses))
 	}
 	jarman, onyx := body.Businesses[0], body.Businesses[1]
-	if jarman["kind"] != "Events" || jarman["distance_m"] != 1200.0 || jarman["logo"] == nil {
+	// Each is a BusinessSummary plus distance_m.
+	if jarman["kind"] != "Events" || jarman["type"] != "organization" || jarman["tier"] != "verified_business" ||
+		jarman["distance_m"] != 1200.0 || jarman["logo"] == nil {
 		t.Errorf("jarman = %v", jarman)
 	}
 	if _, ok := jarman["cover"]; ok {
