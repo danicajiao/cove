@@ -18,6 +18,7 @@
 - [Database schema](#database-schema)
   - [Seed data](#seed-data)
 - [The discovery query](#the-discovery-query)
+- [Entity shapes](#entity-shapes)
 - [Request flow](#request-flow)
 - [iOS networking layer](#ios-networking-layer)
 - [Deployment](#deployment)
@@ -1049,6 +1050,72 @@ That blended score is Cove's secret sauce. Yelp ranks by ad spend, Google by rev
 
 ---
 
+## Entity shapes
+
+Items, places and businesses each have one shape per size, and every endpoint returns one of them. The schemas are defined once in the gateway spec, `services/cove-api/api/openapi.yaml`, and copied into the spec of each service that returns them. Epic #526 moves every endpoint onto them; until then, today's colliding shapes are named `Legacy*` in the specs.
+
+| Size | Used for | Item | Place | Business |
+|---|---|---|---|---|
+| Ref | An entity named inside another, such as an item's maker | — | `PlaceRef` | `BusinessRef` |
+| Summary | A card or a list row | `ItemSummary` | `PlaceSummary` | `BusinessSummary` |
+| Detail | The entity's own page | `ItemDetail` | `PlaceDetail` | `BusinessDetail` |
+
+| Schema | Fields |
+|---|---|
+| `BusinessRef` | `id`, `name` |
+| `PlaceRef` | `id`, `name`, `type` |
+| `ItemSummary` | `id`, `name`, `category_id`, `business` (`BusinessRef`, absent for Other), `price_cents`, `sale_price_cents`, `image` |
+| `PlaceSummary` | `id`, `name`, `type`, `kind`, `city`, `state`, `description`, `image`, `operated_by` (`BusinessRef`), `signals` (the operator's) |
+| `BusinessSummary` | `id`, `name`, `type`, `kind`, `tier`, `city`, `state`, `description`, `logo`, `cover`, `signals` |
+| `ItemDetail` | `ItemSummary` + `description`, `attributes`, `details`, `signals`, `places` (`ItemPlace`), `media` |
+| `PlaceDetail` | `PlaceSummary` + `address`, `website_url`, `items` (`PlaceItem`), `vendors` (`PlaceVendor`) |
+| `BusinessDetail` | `BusinessSummary` + `website_url`, `places` (`PlaceSummary`), `sells_at` (`VendorPlace`) |
+
+`PlaceType` is a named enum shared by `PlaceRef` and `PlaceSummary`, so the app gets one Swift type for it. An item has no Ref: nothing names an item inside another entity yet.
+
+### The rules
+
+- **One card, one shape.** A card or list row shows a Summary, whichever endpoint it came from. A Summary has every field its card needs, so the app never shows a card with fields missing: this is what left place items without a maker before #526.
+- **Ref inside, Summary in lists.** An entity nested in another is a Ref when the screen only names it and links to it (an item's maker, a place's operator, the places on an item's page). It is a Summary when the screen shows it as a card (a place's vendors, a business's places).
+- **Detail extends Summary.** A Detail has every Summary field plus what the page alone shows. Anything that opens a page can draw the page's header from the Summary it already has.
+- **Context fields extend a shape.** An endpoint may add fields that describe the entity in that list rather than the entity itself: `distance_m` (from the requested point), `listing_url` (the item's page on a place's site), `schedule` and `note` (from a "sells at" link), `favorited_at` and `followed_at`. It never adds a field of the entity itself; that field goes in the Summary or Detail instead.
+- **Fields earn their place.** A field is in a shape because a screen shows it or the client needs it to act. Internal values stay out: `slug` (nothing looks entities up by slug), `trust_score`, and discovery's `base_trust` and `score` (ranking inputs that no screen shows).
+
+### Composition with `allOf`
+
+A Detail, and a shape with context fields, is an `allOf` of the base shape and an inline object with the extra fields. The JSON stays flat, so a place's page is a single object with every `PlaceSummary` field at the top level.
+
+```yaml
+PlaceItem:
+  allOf:
+    - $ref: "#/components/schemas/ItemSummary"
+    - properties:
+        listing_url: { type: string, format: uri }
+```
+
+Nesting was the alternative (`{ "item": ItemSummary, "listing_url": … }`). Both generate usable Swift; `allOf` was chosen because:
+
+- **The Swift is just as easy to use.** swift-openapi-generator turns an `allOf` into a struct whose `value1` is the base shape and whose `value2` holds the extra fields. `place.value1` is a real `Components.Schemas.PlaceSummary`, so the app maps every endpoint's places through one Summary initializer, as it would with a nested `place`. The generated decoders accept unknown keys, so `value1` decodes from the flat object.
+- **The JSON stays flat.** Lists and pages have the same layout, and a client that doesn't use generated code reads `name` from any of them.
+- **It matches Go.** A Go struct that embeds the Summary struct encodes flat, exactly like the `allOf`.
+
+A named schema for each context extension, rather than an inline `allOf` inside an array, keeps the Swift type names readable. Context schemas are named owner first, then the entity they list:
+
+| Schema | Base | Context fields | Returned by |
+|---|---|---|---|
+| `ItemPlace` | `PlaceRef` | `listing_url` | `ItemDetail.places` |
+| `PlaceItem` | `ItemSummary` | `listing_url` | `PlaceDetail.items` |
+| `PlaceVendor` | `BusinessSummary` | `schedule`, `note` | `PlaceDetail.vendors` |
+| `VendorPlace` | `PlaceSummary` | `schedule`, `note` | `BusinessDetail.sells_at` |
+
+The list endpoints add their own context schemas the same way as they move over: discovery results (#528), `GET /places` with `distance_m` (#529), `GET /businesses` with `distance_m` (#530), and favorites and follows with `favorited_at` and `followed_at` (#531).
+
+### Shared Go code
+
+The Ref and Summary structs, the columns each Summary selects and the function that scans a row into one live in one Go module, `packages/entity`, beside `packages/imgproxy`. `cove-catalog`, `cove-directory` and `cove-user` all return Summaries (catalog for discovery, directory for its lists and pages, user for favorites and follows), so a copy per service would drift the way the 15 shapes before #526 did. Each service keeps its own queries and handlers and adds its context fields by embedding the shared struct, for example `struct { entity.PlaceSummary; DistanceM float64 }`. The module is created in #528, with its first two consumers.
+
+---
+
 ## Request flow
 
 ```mermaid
@@ -1167,3 +1234,4 @@ Items still open:
 - **Version 8.2** (December 2026) — **Home section limits (#518).** `GET /discovery` takes an optional `limit` (1–100, default 25). Home asks for 4 places (`GET /places`), 4 popular items (`GET /discovery`) and 4 businesses (`GET /businesses`); the directory lists already took `limit` (1–50, default 10).
 - **Version 8.3** (December 2026) — **Every item has a maker (#522).** Added `directory.businesses.type` (`organization` or `individual`: who can start the page). Brands, bands and artists are businesses; a business's roles (maker, operator, vendor) come from its links. The five brands on Garage Sale items became businesses, `catalog.items.business_id` became `NOT NULL` with Other for unknown makers, and `catalog.items.brand` was dropped, along with `brand` in `GET /discovery` and `GET /items/{id}`. `GET /businesses/{id}` returns `type`. Resolved open item 9.
 - **Version 8.4** (December 2026) — **Seeded addresses and place slugs (#524).** Checked every seeded place and business address and map point against Google Maps and corrected them in cove-directory `000014_seed_addresses_and_slugs`. Garage Sale Bar is its East Nashville bar. Added the [place slug format](#place-slugs), `<place name>-<city>-<last 4 hex of the UUID>`, and applied it to every seeded place.
+- **Version 8.5** (December 2026) — **Entity shapes (#527, epic #526).** Defined one Ref, Summary and Detail shape each for items, places and businesses (`BusinessRef`, `PlaceRef`, `ItemSummary`, `PlaceSummary`, `BusinessSummary`, `ItemDetail`, `PlaceDetail`, `BusinessDetail`), a shared `PlaceType` enum, and the context schemas `ItemPlace`, `PlaceItem`, `PlaceVendor` and `VendorPlace`. Details and context fields compose with `allOf`. Shared Go code goes in `packages/entity`. `slug`, `trust_score`, `base_trust` and `score` leave the responses as endpoints move over. See [Entity shapes](#entity-shapes).

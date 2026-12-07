@@ -187,7 +187,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ItemDetail"
+                $ref: "#/components/schemas/LegacyItemDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -329,7 +329,9 @@ components:
         cert_number:
           type: string
 
-    BusinessSummary:
+    # Today's response shape. Replaced by BusinessSummary in the shared entity shapes
+    # and removed when its endpoints switch over (#528).
+    LegacyBusinessSummary:
       description: The business that makes an item.
       required: [id, name, trust_score]
       properties:
@@ -343,7 +345,9 @@ components:
           type: number
           example: 3
 
-    PlaceSummary:
+    # Today's response shape. Replaced by PlaceSummary in the shared entity shapes
+    # and removed when its endpoints switch over (#528).
+    LegacyPlaceSummary:
       required: [id, name, type]
       properties:
         id:
@@ -365,6 +369,114 @@ components:
         listing_url:
           type: string
           format: uri
+
+    # ── Shared entity shapes ─────────────────────────────────────────────────
+    # Ref, Summary and Detail for items, places and businesses, plus their
+    # context extensions. See "Entity shapes" in docs/DATA_MODEL.md.
+
+    PlaceType:
+      type: string
+      description: What kind of place it is. The online value is temporary, used only by the placeholder seed places.
+      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
+      example: cafe
+
+    BusinessRef:
+      description: |
+        A business named inside another entity, such as an item's maker or a
+        place's operator: enough to show its name and open its page.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Onyx Coffee Lab
+
+    PlaceRef:
+      description: A place named inside another entity, such as a place that sells an item.
+      required: [id, name, type]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: South Pearl Street Market
+        type:
+          $ref: "#/components/schemas/PlaceType"
+
+    ItemSummary:
+      description: |
+        An item in a list or on a card (the Item Card). Every list of items
+        returns this shape, extended with context fields where the list needs
+        them.
+      required: [id, name, category_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Southern Weather Blend
+        category_id:
+          type: string
+          format: uuid
+        business:
+          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
+          $ref: "#/components/schemas/BusinessRef"
+        price_cents:
+          type: integer
+          example: 2300
+        sale_price_cents:
+          type: integer
+          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
+          example: 1800
+        image:
+          description: The item's primary photo. Absent without one.
+          $ref: "#/components/schemas/ImageVariants"
+
+    ItemDetail:
+      description: An item's page. Every ItemSummary field, plus what the page shows.
+      allOf:
+        - $ref: "#/components/schemas/ItemSummary"
+        - required: [signals, places, media]
+          properties:
+            description:
+              type: string
+            attributes:
+              type: object
+              description: Category-specific key-value attributes (flexible jsonb).
+              additionalProperties: true
+            details:
+              type: object
+              description: Rich display content (about text, origin info, tracklist, etc.).
+              additionalProperties: true
+            signals:
+              type: array
+              description: Trust signals of the item, its maker, and the operators of the places that carry it. A business that both makes the item and operates one of its places contributes its signals once.
+              items:
+                $ref: "#/components/schemas/Signal"
+            places:
+              type: array
+              description: The places that sell the item ("Sold at").
+              items:
+                $ref: "#/components/schemas/ItemPlace"
+            media:
+              type: array
+              description: Full gallery with all five signed variant URLs per image.
+              items:
+                $ref: "#/components/schemas/ItemMedia"
+
+    ItemPlace:
+      description: A place that sells an item, on the item's page.
+      allOf:
+        - $ref: "#/components/schemas/PlaceRef"
+        - properties:
+            listing_url:
+              type: string
+              format: uri
+              description: The item's page on the place's own site. Absent without one.
 
     # ── Discovery ────────────────────────────────────────────────────────────
 
@@ -388,14 +500,14 @@ components:
           example: 1800
         business:
           description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
-          $ref: "#/components/schemas/BusinessSummary"
+          $ref: "#/components/schemas/LegacyBusinessSummary"
         nearest_place:
-          $ref: "#/components/schemas/PlaceSummary"
+          $ref: "#/components/schemas/LegacyPlaceSummary"
         places:
           type: array
           description: All places that sell this item ("Sold at").
           items:
-            $ref: "#/components/schemas/PlaceSummary"
+            $ref: "#/components/schemas/LegacyPlaceSummary"
         primary_image:
           $ref: "#/components/schemas/ImageVariants"
         base_trust:
@@ -477,7 +589,9 @@ components:
           type: string
           format: uri
 
-    ItemDetail:
+    # Today's response shape. Replaced by ItemDetail in the shared entity shapes
+    # and removed when its endpoints switch over (#528).
+    LegacyItemDetail:
       required: [id, name, category_id, signals, places, media]
       properties:
         id:
@@ -505,7 +619,7 @@ components:
           format: uuid
         business:
           description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
-          $ref: "#/components/schemas/BusinessSummary"
+          $ref: "#/components/schemas/LegacyBusinessSummary"
         signals:
           type: array
           description: Trust signals of the item, its maker, and the operators of the places that carry it. A business that both makes the item and operates one of its places contributes its signals once.

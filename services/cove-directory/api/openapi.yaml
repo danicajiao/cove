@@ -133,7 +133,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BusinessDetail"
+                $ref: "#/components/schemas/LegacyBusinessDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -174,7 +174,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BusinessDetail"
+                $ref: "#/components/schemas/LegacyBusinessDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -272,7 +272,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PlaceDetail"
+                $ref: "#/components/schemas/LegacyPlaceDetail"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -454,6 +454,237 @@ components:
         cert_number:
           type: string
 
+    # ── Shared entity shapes ─────────────────────────────────────────────────
+    # Ref, Summary and Detail for items, places and businesses, plus their
+    # context extensions. See "Entity shapes" in docs/DATA_MODEL.md.
+
+    PlaceType:
+      type: string
+      description: What kind of place it is. The online value is temporary, used only by the placeholder seed places.
+      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
+      example: cafe
+
+    BusinessRef:
+      description: |
+        A business named inside another entity, such as an item's maker or a
+        place's operator: enough to show its name and open its page.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Onyx Coffee Lab
+
+    ItemSummary:
+      description: |
+        An item in a list or on a card (the Item Card). Every list of items
+        returns this shape, extended with context fields where the list needs
+        them.
+      required: [id, name, category_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Southern Weather Blend
+        category_id:
+          type: string
+          format: uuid
+        business:
+          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
+          $ref: "#/components/schemas/BusinessRef"
+        price_cents:
+          type: integer
+          example: 2300
+        sale_price_cents:
+          type: integer
+          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
+          example: 1800
+        image:
+          description: The item's primary photo. Absent without one.
+          $ref: "#/components/schemas/ImageVariants"
+
+    PlaceSummary:
+      description: |
+        A place in a list or on a card (the Place Card). Every list of places
+        returns this shape, extended with context fields where the list needs
+        them.
+      required: [id, name, type, signals]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: South Pearl Street Market
+        type:
+          $ref: "#/components/schemas/PlaceType"
+        kind:
+          type: string
+          description: A label that overrides the type's label, such as "Vintage & Bar". Absent when the type's label is used.
+        city:
+          type: string
+          example: Denver
+        state:
+          type: string
+          example: CO
+        description:
+          type: string
+        image:
+          description: The place's primary photo. Absent without one.
+          $ref: "#/components/schemas/ImageVariants"
+        operated_by:
+          description: |
+            The business that operates this place. Null when the operator has
+            no page (it is inactive, or it is the fallback business "Other").
+            Always sent. It is left out of `required` and written as a plain
+            `$ref` because swift-openapi-generator drops a `oneOf` with a
+            `null` branch; an optional property decodes `null` as absent.
+          $ref: "#/components/schemas/BusinessRef"
+        signals:
+          type: array
+          description: The operator's signals. A place has no signals of its own. Empty when `operated_by` is null.
+          items:
+            $ref: "#/components/schemas/Signal"
+
+    BusinessSummary:
+      description: |
+        A business in a list or on a card (the Business Card). Every list of
+        businesses returns this shape, extended with context fields where the
+        list needs them.
+      required: [id, name, type, tier, signals]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Jarman and Co
+        type:
+          type: string
+          enum: [organization, individual]
+          description: Who can start the page. The community can start an organization's page (a shop, a brand, a band); an individual creates or claims their own.
+        kind:
+          type: string
+          description: The label on the card, such as "Roaster" or "Events".
+          example: Roaster
+        tier:
+          type: string
+          enum: [verified_business, individual_lister]
+        city:
+          type: string
+          example: Denver
+        state:
+          type: string
+          example: CO
+        description:
+          type: string
+        logo:
+          description: Absent without a logo.
+          $ref: "#/components/schemas/ImageVariants"
+        cover:
+          description: The card's cover image. Absent without one.
+          $ref: "#/components/schemas/ImageVariants"
+        signals:
+          type: array
+          items:
+            $ref: "#/components/schemas/Signal"
+
+    PlaceDetail:
+      description: A place's page. Every PlaceSummary field, plus what the page shows.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - required: [items, vendors]
+          properties:
+            address:
+              type: string
+              description: Street address, without the city and state.
+              example: 1445 Larimer St, Ste A
+            website_url:
+              type: string
+              format: uri
+            items:
+              type: array
+              description: The items available here ("Available here").
+              items:
+                $ref: "#/components/schemas/PlaceItem"
+            vendors:
+              type: array
+              description: |
+                Businesses that sell here. Vendors with a "sells at" link come
+                first, including those with no items listed yet; then businesses
+                whose items are available here without one. Each group is ordered
+                by name. Never includes the operator, the fallback business
+                "Other" or an inactive business.
+              items:
+                $ref: "#/components/schemas/PlaceVendor"
+
+    PlaceItem:
+      description: An item available at a place, on the place's page.
+      allOf:
+        - $ref: "#/components/schemas/ItemSummary"
+        - properties:
+            listing_url:
+              type: string
+              format: uri
+              description: The item's page on the place's own site. Absent without one.
+
+    PlaceVendor:
+      description: |
+        A business that sells at a place without operating it, such as a
+        farmers market vendor, on the place's page.
+      allOf:
+        - $ref: "#/components/schemas/BusinessSummary"
+        - properties:
+            schedule:
+              type: string
+              description: When the vendor sells here, from its "sells at" link.
+              example: Sundays, May–Nov
+            note:
+              type: string
+              description: A note from its "sells at" link, such as a booth number.
+              example: Booth 12
+
+    BusinessDetail:
+      description: A business's page. Every BusinessSummary field, plus what the page shows.
+      allOf:
+        - $ref: "#/components/schemas/BusinessSummary"
+        - required: [places, sells_at]
+          properties:
+            website_url:
+              type: string
+              format: uri
+            places:
+              type: array
+              description: The places this business operates.
+              items:
+                $ref: "#/components/schemas/PlaceSummary"
+            sells_at:
+              type: array
+              description: |
+                The active places where this business is a vendor without
+                operating them ("Also available at"). Only places with a "sells
+                at" link; places that carry its items without one aren't listed.
+              items:
+                $ref: "#/components/schemas/VendorPlace"
+
+    VendorPlace:
+      description: A place where a business is a vendor, on the business's page.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - properties:
+            schedule:
+              type: string
+              description: When the business sells there, from its "sells at" link.
+              example: Sundays, May–Nov
+            note:
+              type: string
+              description: A note from its "sells at" link, such as a booth number.
+              example: Booth 12
+
     # ── Home lists ──────────────────────────────────────────────────────────
 
     NearbyPlace:
@@ -590,7 +821,9 @@ components:
           description: A note about the vendor there, such as a booth number.
           example: Booth 12
 
-    BusinessDetail:
+    # Today's response shape. Replaced by BusinessDetail in the shared entity shapes
+    # and removed when its endpoints switch over (#530).
+    LegacyBusinessDetail:
       required: [id, name, type, tier, trust_score, signals, places, sells_at]
       properties:
         id:
@@ -641,7 +874,9 @@ components:
 
     # ── Place detail ────────────────────────────────────────────────────
 
-    PlaceItem:
+    # Today's response shape. Replaced by PlaceItem in the shared entity shapes
+    # and removed when its endpoints switch over (#529).
+    LegacyPlaceItem:
       required: [id, name]
       properties:
         id:
@@ -668,7 +903,9 @@ components:
           type: string
           example: Onyx Coffee Lab
 
-    PlaceVendor:
+    # Today's response shape. Replaced by PlaceVendor in the shared entity shapes
+    # and removed when its endpoints switch over (#529).
+    LegacyPlaceVendor:
       description: |
         A business that sells at a place without operating it, such as a
         farmers market vendor.
@@ -709,7 +946,9 @@ components:
           items:
             $ref: "#/components/schemas/Signal"
 
-    PlaceDetail:
+    # Today's response shape. Replaced by PlaceDetail in the shared entity shapes
+    # and removed when its endpoints switch over (#529).
+    LegacyPlaceDetail:
       required: [id, name, type, trust_score, signals, items, vendors]
       properties:
         id:
@@ -752,7 +991,7 @@ components:
         items:
           type: array
           items:
-            $ref: "#/components/schemas/PlaceItem"
+            $ref: "#/components/schemas/LegacyPlaceItem"
         vendors:
           type: array
           description: |
@@ -762,4 +1001,4 @@ components:
             by name. Never includes the operator, the fallback business
             "Other" or an inactive business.
           items:
-            $ref: "#/components/schemas/PlaceVendor"
+            $ref: "#/components/schemas/LegacyPlaceVendor"
