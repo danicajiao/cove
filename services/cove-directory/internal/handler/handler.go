@@ -4,14 +4,15 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/danicajiao/cove/packages/entity"
 	"github.com/danicajiao/cove/packages/imgproxy"
 )
 
@@ -23,28 +24,11 @@ type Deps struct {
 }
 
 // Signal is a trust signal attached to a business or item.
-type Signal struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
-	// ShortName is the label on signal chips; clients fall back to Name.
-	ShortName   *string    `json:"short_name,omitempty"`
-	Description *string    `json:"description,omitempty"`
-	Weight      float64    `json:"weight"`
-	Status      string     `json:"status"`
-	VerifiedAt  *time.Time `json:"verified_at,omitempty"`
-	CertNumber  *string    `json:"cert_number,omitempty"`
-}
+type Signal = entity.Signal
 
-// ImageVariants holds signed imgproxy URLs for list-view sizes (thumb, sm, md).
-type ImageVariants struct {
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-	Thumb  string `json:"thumb"`
-	Sm     string `json:"sm"`
-	Md     string `json:"md"`
-	// Lg is set only on full-width images, such as a city's header photo.
-	Lg string `json:"lg,omitempty"`
-}
+// ImageVariants holds signed imgproxy URLs for list-view sizes (thumb, sm,
+// md), plus lg on full-width images such as a city's header photo.
+type ImageVariants = entity.ImageVariants
 
 // writeJSON writes a JSON-encoded body with the given HTTP status code.
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -112,15 +96,52 @@ func (d *Deps) signHeaderVariants(key string, width, height int) *ImageVariants 
 // signListVariants signs thumb, sm, and md for a media_key.
 // Returns nil if mediaKey is empty (no primary image on record).
 func (d *Deps) signListVariants(mediaKey string, width, height int) *ImageVariants {
-	if mediaKey == "" {
-		return nil
+	return entity.SignListVariants(d.Signer, &mediaKey, width, height)
+}
+
+// placeSummaries builds the PlaceSummary of each row, with its operator's
+// signals, fetched in one query. Every endpoint that returns places uses it.
+func (d *Deps) placeSummaries(ctx context.Context, rows []entity.PlaceRow) ([]entity.PlaceSummary, error) {
+	var operators []string
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if op := r.Operator(); op != "" && !seen[op] {
+			seen[op] = true
+			operators = append(operators, op)
+		}
 	}
-	urls := d.Signer.SignVariants(mediaKey, "thumb", "sm", "md")
-	return &ImageVariants{
-		Width:  width,
-		Height: height,
-		Thumb:  urls["thumb"],
-		Sm:     urls["sm"],
-		Md:     urls["md"],
+	var signals map[string][]Signal
+	if len(operators) > 0 {
+		var err error
+		if signals, err = d.Store.SignalsByBusiness(ctx, operators); err != nil {
+			return nil, err
+		}
 	}
+	out := make([]entity.PlaceSummary, len(rows))
+	for i, r := range rows {
+		out[i] = r.Summary(d.Signer, signals)
+	}
+	return out, nil
+}
+
+// businessSummaries builds the BusinessSummary of each row, with its signals,
+// fetched in one query. Every endpoint that returns businesses uses it. The
+// rows must be listed (entity.BusinessRow.Listed): callers drop the others.
+func (d *Deps) businessSummaries(ctx context.Context, rows []entity.BusinessRow) ([]entity.BusinessSummary, error) {
+	if len(rows) == 0 {
+		return []entity.BusinessSummary{}, nil
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	signals, err := d.Store.SignalsByBusiness(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]entity.BusinessSummary, len(rows))
+	for i, r := range rows {
+		out[i] = r.Summary(d.Signer, signals)
+	}
+	return out, nil
 }

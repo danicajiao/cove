@@ -1,6 +1,6 @@
 package handler
 
-// Database test for PGStore.BusinessSignals. It needs a Postgres with the
+// Database test for PGStore.SignalsByBusiness. It needs a Postgres with the
 // cove-directory and cove-catalog migrations applied, and skips unless
 // COVE_DIRECTORY_TEST_DATABASE_URL is set. It adds its own rows under fresh IDs
 // and removes them afterwards.
@@ -27,7 +27,7 @@ func newTestUUID(t *testing.T) string {
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
 }
 
-func TestPGStore_BusinessSignalsReadsBusinessID(t *testing.T) {
+func TestPGStore_SignalsByBusinessReadsBusinessID(t *testing.T) {
 	dsn := os.Getenv("COVE_DIRECTORY_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("COVE_DIRECTORY_TEST_DATABASE_URL not set")
@@ -59,11 +59,12 @@ func TestPGStore_BusinessSignalsReadsBusinessID(t *testing.T) {
 		}
 	}
 
-	signals, err := NewPGStore(db).BusinessSignals(ctx, businessID)
+	byBusiness, err := NewPGStore(db).SignalsByBusiness(ctx, []string{businessID})
 	if err != nil {
-		t.Fatalf("BusinessSignals: %v", err)
+		t.Fatalf("SignalsByBusiness: %v", err)
 	}
-	if len(signals) != 1 || signals[0].Name != "Test signal" || signals[0].Status != "verified" {
+	signals := byBusiness[businessID]
+	if len(byBusiness) != 1 || len(signals) != 1 || signals[0].Name != "Test signal" || signals[0].Status != "verified" {
 		t.Errorf("signals = %+v, want the one verified Test signal", signals)
 	}
 }

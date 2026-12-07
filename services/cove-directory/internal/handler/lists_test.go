@@ -5,19 +5,24 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 func TestNearbyPlacesHandler_ResultsAndOperatorSignals(t *testing.T) {
 	store := &fakeStore{
-		nearby: []PlaceListRow{
-			{ID: "p1", Name: "South Pearl Street Market", Type: "market", DistanceM: 1200,
+		nearby: []NearbyPlaceRow{
+			{PlaceRow: entity.PlaceRow{ID: "p1", Name: "South Pearl Street Market", Type: "market",
 				OperatorID: "b1", OperatorName: "Jarman and Co",
-				ImageKey: strPtr("images/places/spsm.jpg"), ImageWidth: 1200, ImageHeight: 800},
-			// Operator hidden (inactive or Other): no operated_by, no signals.
-			{ID: "p2", Name: "Corner Shop", Type: "shop", Kind: strPtr("Vintage & Bar"), DistanceM: 5000},
+				ImageKey: strPtr("images/places/spsm.jpg"), ImageWidth: 1200, ImageHeight: 800}, DistanceM: 1200},
+			// Operator hidden by the store (inactive): no operated_by, no signals.
+			{PlaceRow: entity.PlaceRow{ID: "p2", Name: "Corner Shop", Type: "shop", Kind: strPtr("Vintage & Bar")}, DistanceM: 5000},
+			// Other as operator is hidden even if the store returns it.
+			{PlaceRow: entity.PlaceRow{ID: "p3", Name: "Unknown Stall", Type: "shop", OperatorID: otherID, OperatorName: "Other"}, DistanceM: 7000},
 		},
 		signals: map[string][]Signal{
-			"b1": {{Code: "b_corp", Name: "B Corp Certified", ShortName: strPtr("B Corp"), Weight: 3, Status: "verified"}},
+			"b1":    {{Code: "b_corp", Name: "B Corp Certified", ShortName: strPtr("B Corp"), Weight: 3, Status: "verified"}},
+			otherID: {{Code: "should_not_show", Name: "Hidden", Weight: 1, Status: "verified"}},
 		},
 	}
 	rec := serve(t, store, "/places?lat=39.68&lon=-104.98&limit=5")
@@ -37,10 +42,16 @@ func TestNearbyPlacesHandler_ResultsAndOperatorSignals(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Places) != 2 {
-		t.Fatalf("got %d places, want 2", len(body.Places))
+	if len(body.Places) != 3 {
+		t.Fatalf("got %d places, want 3", len(body.Places))
 	}
 	first, second := body.Places[0], body.Places[1]
+	if first["distance_m"] != float64(1200) || first["type"] != "market" {
+		t.Errorf("first = %v, want the market at 1200 m", first)
+	}
+	if third := body.Places[2]; third["operated_by"] != nil || len(third["signals"].([]any)) != 0 {
+		t.Errorf("Other operator: operated_by = %v, signals = %v", third["operated_by"], third["signals"])
+	}
 	if op, _ := first["operated_by"].(map[string]any); op["name"] != "Jarman and Co" {
 		t.Errorf("operated_by = %v", first["operated_by"])
 	}
@@ -98,10 +109,12 @@ func TestNearbyPlacesHandler_StoreErrorIs500(t *testing.T) {
 func TestFeaturedBusinessesHandler_Results(t *testing.T) {
 	d := 1200.0
 	store := &fakeStore{
-		featured: []BusinessListRow{
-			{ID: "b1", Name: "Jarman and Co", Kind: strPtr("Events"), DistanceM: &d,
-				LogoKey: strPtr("images/businesses/jarman-logo.png"), LogoW: 400, LogoH: 400},
-			{ID: "b2", Name: "Onyx Coffee Lab"},
+		featured: []FeaturedBusinessRow{
+			{BusinessRow: entity.BusinessRow{
+				ID: "b1", Name: "Jarman and Co", Type: "organization", Kind: strPtr("Events"), Tier: "verified_business", Active: true,
+				LogoKey: strPtr("images/businesses/jarman-logo.png"), LogoWidth: 400, LogoHeight: 400,
+			}, DistanceM: &d},
+			{BusinessRow: entity.BusinessRow{ID: "b2", Name: "Onyx Coffee Lab", Type: "organization", Tier: "individual_lister", Active: true}},
 		},
 		signals: map[string][]Signal{
 			"b1": {{Code: "b_corp", Name: "B Corp Certified", ShortName: strPtr("B Corp"), Weight: 3, Status: "verified"}},
@@ -125,7 +138,9 @@ func TestFeaturedBusinessesHandler_Results(t *testing.T) {
 		t.Fatalf("got %d businesses, want 2", len(body.Businesses))
 	}
 	jarman, onyx := body.Businesses[0], body.Businesses[1]
-	if jarman["kind"] != "Events" || jarman["distance_m"] != 1200.0 || jarman["logo"] == nil {
+	// Each is a BusinessSummary plus distance_m.
+	if jarman["kind"] != "Events" || jarman["type"] != "organization" || jarman["tier"] != "verified_business" ||
+		jarman["distance_m"] != 1200.0 || jarman["logo"] == nil {
 		t.Errorf("jarman = %v", jarman)
 	}
 	if _, ok := jarman["cover"]; ok {

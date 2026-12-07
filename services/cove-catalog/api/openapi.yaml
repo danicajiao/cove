@@ -329,9 +329,21 @@ components:
         cert_number:
           type: string
 
-    BusinessSummary:
-      description: The business that makes an item.
-      required: [id, name, trust_score]
+    # ── Shared entity shapes ─────────────────────────────────────────────────
+    # Ref, Summary and Detail for items, places and businesses, plus their
+    # context extensions. See "Entity shapes" in docs/DATA_MODEL.md.
+
+    PlaceType:
+      type: string
+      description: What kind of place it is. The online value is temporary, used only by the placeholder seed places.
+      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
+      example: cafe
+
+    BusinessRef:
+      description: |
+        A business named inside another entity, such as an item's maker or a
+        place's operator: enough to show its name and open its page.
+      required: [id, name]
       properties:
         id:
           type: string
@@ -339,11 +351,9 @@ components:
         name:
           type: string
           example: Onyx Coffee Lab
-        trust_score:
-          type: number
-          example: 3
 
-    PlaceSummary:
+    PlaceRef:
+      description: A place named inside another entity, such as a place that sells an item.
       required: [id, name, type]
       properties:
         id:
@@ -351,25 +361,16 @@ components:
           format: uuid
         name:
           type: string
+          example: South Pearl Street Market
         type:
-          type: string
-          enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
-          description: The online value is temporary, used only by the placeholder seed places.
-          example: cafe
-        distance_m:
-          type: number
-          description: |
-            Distance in metres from the requested location.
-            Absent when no geo params were provided.
-          example: 1234.5
-        listing_url:
-          type: string
-          format: uri
+          $ref: "#/components/schemas/PlaceType"
 
-    # ── Discovery ────────────────────────────────────────────────────────────
-
-    DiscoveryResult:
-      required: [id, name, nearest_place, places, base_trust, score]
+    ItemSummary:
+      description: |
+        An item in a list or on a card (the Item Card). Every list of items
+        returns this shape, extended with context fields where the list needs
+        them.
+      required: [id, name, category_id]
       properties:
         id:
           type: string
@@ -377,8 +378,12 @@ components:
         name:
           type: string
           example: Southern Weather Blend
-        description:
+        category_id:
           type: string
+          format: uuid
+        business:
+          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
+          $ref: "#/components/schemas/BusinessRef"
         price_cents:
           type: integer
           example: 2300
@@ -386,30 +391,74 @@ components:
           type: integer
           description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
           example: 1800
-        business:
-          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
-          $ref: "#/components/schemas/BusinessSummary"
-        nearest_place:
-          $ref: "#/components/schemas/PlaceSummary"
-        places:
-          type: array
-          description: All places that sell this item ("Sold at").
-          items:
-            $ref: "#/components/schemas/PlaceSummary"
-        primary_image:
+        image:
+          description: The item's primary photo. Absent without one.
           $ref: "#/components/schemas/ImageVariants"
-        base_trust:
-          type: number
-          description: |
-            The maker's trust score plus the trust score of the business that
-            operates nearest_place. A business that both makes the item and
-            operates the place counts once. No maker, an inactive operator and
-            the fallback business Other each add 0.
-          example: 3
-        score:
-          type: number
-          description: Blended ranking score (trust + relevance + proximity).
-          example: 1.2
+
+    ItemDetail:
+      description: An item's page. Every ItemSummary field, plus what the page shows.
+      allOf:
+        - $ref: "#/components/schemas/ItemSummary"
+        - required: [signals, places, media]
+          properties:
+            description:
+              type: string
+            attributes:
+              type: object
+              description: Category-specific key-value attributes (flexible jsonb).
+              additionalProperties: true
+            details:
+              type: object
+              description: Rich display content (about text, origin info, tracklist, etc.).
+              additionalProperties: true
+            signals:
+              type: array
+              description: Trust signals of the item, its maker, and the operators of the places that carry it. A business that both makes the item and operates one of its places contributes its signals once.
+              items:
+                $ref: "#/components/schemas/Signal"
+            places:
+              type: array
+              description: The places that sell the item ("Sold at").
+              items:
+                $ref: "#/components/schemas/ItemPlace"
+            media:
+              type: array
+              description: Full gallery with all five signed variant URLs per image.
+              items:
+                $ref: "#/components/schemas/ItemMedia"
+
+    ItemPlace:
+      description: A place that sells an item, on the item's page.
+      allOf:
+        - $ref: "#/components/schemas/PlaceRef"
+        - properties:
+            listing_url:
+              type: string
+              format: uri
+              description: The item's page on the place's own site. Absent without one.
+            distance_m:
+              type: number
+              description: Distance in metres from the requested point. Only in discovery results with a location.
+              example: 1234.5
+
+    # ── Discovery ────────────────────────────────────────────────────────────
+
+    DiscoveryItem:
+      description: |
+        A discovery result: the item's ItemSummary plus where to find it. The
+        ranking score and its parts aren't returned.
+      allOf:
+        - $ref: "#/components/schemas/ItemSummary"
+        - required: [nearest_place, places]
+          properties:
+            nearest_place:
+              description: The place the item ranked best at, which weighs the place operator's trust and, with a location, the distance.
+              $ref: "#/components/schemas/ItemPlace"
+            places:
+              type: array
+              description: Every active place that sells the item ("Sold at"), nearest first when a location is given.
+              items:
+                $ref: "#/components/schemas/ItemPlace"
 
     DiscoveryResponse:
       required: [results]
@@ -417,7 +466,7 @@ components:
         results:
           type: array
           items:
-            $ref: "#/components/schemas/DiscoveryResult"
+            $ref: "#/components/schemas/DiscoveryItem"
 
     # ── Categories ───────────────────────────────────────────────────────────
 
@@ -461,62 +510,3 @@ components:
           items:
             $ref: "#/components/schemas/CategoryNode"
 
-    # ── Item detail ──────────────────────────────────────────────────────────
-
-    PlaceDetailSummary:
-      required: [id, name, type]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        type:
-          type: string
-        listing_url:
-          type: string
-          format: uri
-
-    ItemDetail:
-      required: [id, name, category_id, signals, places, media]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        description:
-          type: string
-        price_cents:
-          type: integer
-        sale_price_cents:
-          type: integer
-          description: The price while the item is on sale, below `price_cents`. Absent when it isn't on sale.
-        attributes:
-          type: object
-          description: Category-specific key-value attributes (flexible jsonb).
-          additionalProperties: true
-        details:
-          type: object
-          description: Rich display content (about text, origin info, tracklist, etc.).
-          additionalProperties: true
-        category_id:
-          type: string
-          format: uuid
-        business:
-          description: The maker. Absent when the maker is unknown (the fallback business Other, which has no page); the app shows "Other".
-          $ref: "#/components/schemas/BusinessSummary"
-        signals:
-          type: array
-          description: Trust signals of the item, its maker, and the operators of the places that carry it. A business that both makes the item and operates one of its places contributes its signals once.
-          items:
-            $ref: "#/components/schemas/Signal"
-        places:
-          type: array
-          items:
-            $ref: "#/components/schemas/PlaceDetailSummary"
-        media:
-          type: array
-          description: Full gallery with all five signed variant URLs per image.
-          items:
-            $ref: "#/components/schemas/ItemMedia"

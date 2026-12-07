@@ -21,9 +21,9 @@ class PlaceViewModel: ObservableObject {
         self.placeRepository = placeRepository
     }
 
-    /// Items sold at the place, as `DiscoveryItem`s for `ItemCard`.
+    /// Items available at the place, as `DiscoveryItem`s for `ItemCard`.
     var items: [DiscoveryItem] {
-        place?.items.map { DiscoveryItem(placeItem: $0) } ?? []
+        place?.value2.items.map { DiscoveryItem(summary: $0.value1) } ?? []
     }
 
     func fetchPlace(forceRefresh: Bool = false) async {

@@ -52,7 +52,7 @@ jobs:
             echo "ios=$(matches '^apps/ios/|^\.github/workflows/ci-ios\.yml$' '^apps/ios/.*\.md$')"
             # Narrower than ios: SwiftFormat and SwiftLint only run for .swift changes.
             echo "swift=$(matches '^apps/ios/.*\.swift$|^\.github/workflows/ci-ios\.yml$')"
-            echo "services=$(matches '^services/cove-(api|media|catalog|directory|user)/|^packages/imgproxy/|^\.github/workflows/ci-services\.yml$')"
+            echo "services=$(matches '^services/cove-(api|media|catalog|directory|user)/|^packages/(entity|imgproxy)/|^\.github/workflows/ci-services\.yml$')"
             echo "openapi=$(matches '^services/cove-(api|media|catalog|directory|user)/api/|^\.github/workflows/ci-openapi\.yml$')"
           } | tee -a "$GITHUB_OUTPUT"
 

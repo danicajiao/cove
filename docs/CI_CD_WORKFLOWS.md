@@ -156,13 +156,13 @@ To release to App Store, manually trigger the workflow from GitHub Actions UI.
 ### 5. CI - Services (`ci-services.yml`)
 
 **Triggers:**
-- Pull requests touching `services/cove-api/**`, `services/cove-media/**`, `services/cove-catalog/**`, `services/cove-directory/**`, `services/cove-user/**`, or `packages/imgproxy/**`
+- Pull requests touching `services/cove-api/**`, `services/cove-media/**`, `services/cove-catalog/**`, `services/cove-directory/**`, `services/cove-user/**`, `packages/entity/**` or `packages/imgproxy/**`
 - Pushes to `main` touching those paths
 - Manual `workflow_dispatch`: builds and bumps staging from any branch (useful for bootstrapping GAR before an integration branch merges), or, with `promote_to_prod` checked, promotes staging to prod
 
 **Concurrency:** Cancels in-progress runs for the same workflow + ref on new pushes.
 
-**Jobs:** Six jobs run in parallel — one per service (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`) plus one for the shared `packages/imgproxy` module.
+**Jobs:** Seven jobs run in parallel — one per service (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`) plus one each for the shared `packages/entity` and `packages/imgproxy` modules.
 
 **What each service job does (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`):**
 
@@ -171,9 +171,9 @@ To release to App Store, manually trigger the workflow from GitHub Actions UI.
 3. **On main / `workflow_dispatch` only:** Authenticate to GCP via Workload Identity Federation, configure Docker, build and push image to Google Artifact Registry (GAR) as `sha-<full-commit-sha>`
 4. **On PRs:** Build only (no push) — verifies the Dockerfile and that the service compiles
 
-**`packages/imgproxy` job:** Runs `go test ./...` and `go vet ./...` on the shared imgproxy signing library. No Docker build or GAR push — `packages/imgproxy` is a Go module included in the build context of `cove-media`, `cove-catalog` and `cove-directory`, not a deployed service.
+**`packages/entity` and `packages/imgproxy` jobs:** Run `go test ./...` and `go vet ./...` on the shared modules: `entity` holds the shared item, place and business shapes, and `imgproxy` signs image URLs. No Docker build or GAR push. They are Go modules copied into the images of the services that use them (`entity`: `cove-catalog` and `cove-directory`; `imgproxy`: `cove-media`, `cove-catalog` and `cove-directory`), not deployed services.
 
-After all six jobs succeed on main or `workflow_dispatch`, a seventh job (`bump-overlay-tags`) opens a PR against `danicajiao/homelab` that bumps the **staging** overlay image tags to the new SHA. It never touches prod, from main or any other branch. Argo CD syncs both environments automatically, so merging a bump deploys it within minutes.
+After all seven jobs succeed on main or `workflow_dispatch`, an eighth job (`bump-overlay-tags`) opens a PR against `danicajiao/homelab` that bumps the **staging** overlay image tags to the new SHA. It never touches prod, from main or any other branch. Argo CD syncs both environments automatically, so merging a bump deploys it within minutes.
 
 **Promoting to prod:** run the workflow by hand from `main` (Actions → CI - Services (Go) → Run workflow) with **`promote_to_prod`** checked. That run builds nothing: the `promote-prod` job reads the tag each service runs on staging and opens a homelab PR that sets the prod overlay to the same tags, so prod only ever gets images that ran on staging. If a release needs migrations, apply them to prod before merging that PR (see [Deploys that pair migrations with images](DATABASE_MIGRATIONS.md#deploys-that-pair-migrations-with-images)). It does nothing when prod already matches staging, and fails if run from a branch other than `main`.
 

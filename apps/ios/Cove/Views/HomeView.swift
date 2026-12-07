@@ -254,7 +254,7 @@ private struct PlacesSection: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: Spacing.md) {
-                        ForEach(viewModel.places, id: \.id) { place in
+                        ForEach(viewModel.places, id: \.value1.id) { place in
                             PlaceCard(nearby: place)
                                 .frame(width: 280)
                         }
@@ -316,7 +316,7 @@ private struct BusinessesSection: View {
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: Spacing.md) {
-                        ForEach(viewModel.businesses, id: \.id) { business in
+                        ForEach(viewModel.businesses, id: \.value1.id) { business in
                             BusinessCard(featured: business)
                                 .frame(width: 330)
                         }

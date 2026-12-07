@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/danicajiao/cove/packages/entity"
 	"github.com/danicajiao/cove/packages/imgproxy"
 )
 
@@ -27,28 +27,10 @@ type Deps struct {
 // OtherBusinessID is the fixed ID of the fallback business "Other", the maker
 // of items whose maker isn't known (cove-directory 000005_businesses). Other
 // contributes no trust or signals.
-const OtherBusinessID = "f1000001-c0ff-0000-0000-000000000000"
+const OtherBusinessID = entity.OtherBusinessID
 
 // Signal is a trust signal attached to a business or an item.
-type Signal struct {
-	Code        string     `json:"code"`
-	Name        string     `json:"name"`
-	ShortName   *string    `json:"short_name,omitempty"` // the chip label; clients fall back to Name
-	Description *string    `json:"description,omitempty"`
-	Weight      float64    `json:"weight"`
-	Status      string     `json:"status"`
-	VerifiedAt  *time.Time `json:"verified_at,omitempty"`
-	CertNumber  *string    `json:"cert_number,omitempty"`
-}
-
-// ImageVariants holds signed imgproxy URLs for list-view sizes (thumb, sm, md).
-type ImageVariants struct {
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-	Thumb  string `json:"thumb"`
-	Sm     string `json:"sm"`
-	Md     string `json:"md"`
-}
+type Signal = entity.Signal
 
 // ItemMedia holds signed imgproxy URLs for all five variant sizes.
 // Used in detail responses that expose the full gallery.
@@ -76,15 +58,6 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-// intPtr converts a nullable int4 column to the *int the JSON bodies use.
-func intPtr(v *int32) *int {
-	if v == nil {
-		return nil
-	}
-	i := int(*v)
-	return &i
-}
-
 // nonNil returns s, or an empty slice when s is nil, so required arrays
 // serialize as [] instead of null.
 func nonNil[T any](s []T) []T {
@@ -101,22 +74,6 @@ func formatUUID(u pgtype.UUID) string {
 	}
 	b := u.Bytes
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
-}
-
-// signListVariants signs thumb, sm, and md for a media_key.
-// Returns nil if mediaKey is empty (no primary image on record).
-func (d *Deps) signListVariants(mediaKey string, width, height int) *ImageVariants {
-	if mediaKey == "" {
-		return nil
-	}
-	urls := d.Signer.SignVariants(mediaKey, "thumb", "sm", "md")
-	return &ImageVariants{
-		Width:  width,
-		Height: height,
-		Thumb:  urls["thumb"],
-		Sm:     urls["sm"],
-		Md:     urls["md"],
-	}
 }
 
 // signAllVariants signs all five variants for a media_key and returns an ItemMedia.

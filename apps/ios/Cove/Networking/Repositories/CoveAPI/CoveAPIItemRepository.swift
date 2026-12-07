@@ -9,9 +9,8 @@ import Foundation
 /// `ItemRepository` implementation backed by the cove-api gateway.
 ///
 /// Calls `GET /discovery` for list feeds and `GET /items/{id}` for detail.
-/// Every method returns `DiscoveryItem` instances — views and ViewModels receive
-/// pre-signed image URLs in the same payload and never need to call the image
-/// repository separately for item images.
+/// Image URLs arrive pre-signed in the same payload, so views never need to
+/// call the image repository separately for item images.
 final class CoveAPIItemRepository: ItemRepository {
     // MARK: - Properties
 
@@ -25,40 +24,15 @@ final class CoveAPIItemRepository: ItemRepository {
 
     // MARK: - ItemRepository
 
-    func fetchHome(limit: Int) async throws -> [any Item] {
+    func fetchHome(limit: Int) async throws -> [DiscoveryItem] {
         let results = try await api.discovery(limit: limit)
         // Also capped here, for a cove-catalog that predates `limit` and returns 25.
-        return results.prefix(limit).map { DiscoveryItem(discovery: $0) }
+        return results.prefix(limit).map { DiscoveryItem(summary: $0.value1) }
     }
 
-    func fetchItem(id: String) async throws -> any Item {
+    func fetchItem(id: String) async throws -> Components.Schemas.ItemDetail {
         do {
-            let detail = try await api.item(id: id)
-            return DiscoveryItem(detail: detail)
-        } catch CoveAPIError.unexpectedStatus(404) {
-            throw RepositoryError.notFound
-        }
-    }
-
-    /// Returns a `DiscoveryItemDetails` built from the same `GET /items/{id}` call.
-    ///
-    /// Re-fetches the item to extract the `details` blob. The API round-trip is
-    /// cheap (the gateway caches at Cloudflare); a local cache can be added if
-    /// the extra request becomes measurable.
-    func fetchDetails(for item: any Item) async throws -> any ItemDetails {
-        guard let id = item.id else {
-            throw RepositoryError.notFound
-        }
-
-        do {
-            let detail = try await api.item(id: id)
-            return DiscoveryItemDetails(
-                id: detail.id,
-                categoryId: detail.category_id,
-                itemId: detail.id,
-                description: detail.description,
-                about: nil
-            )
+            return try await api.item(id: id)
         } catch CoveAPIError.unexpectedStatus(404) {
             throw RepositoryError.notFound
         }
@@ -70,34 +44,8 @@ final class CoveAPIItemRepository: ItemRepository {
     /// filtering (it accepts ltree path strings, not UUIDs). Until category
     /// path lookup is added, this returns top-scored items from the full feed —
     /// a reasonable fallback for the "similar items" shelf.
-    func fetchSimilarItems(categoryId: String, limit: Int) async throws -> [any Item] {
+    func fetchSimilarItems(categoryId _: String, limit: Int) async throws -> [DiscoveryItem] {
         let results = try await api.discovery(limit: limit)
-        return results.prefix(limit).map { DiscoveryItem(discovery: $0) }
-    }
-
-    /// Fetches items by ID in parallel, one `GET /items/{id}` call per ID.
-    ///
-    /// Used by `FavoritesViewModel` to hydrate the favorites list. Errors for
-    /// individual items are swallowed so one missing item does not abort the
-    /// entire batch.
-    func fetchItems(withIds ids: [String]) async throws -> [any Item] {
-        guard !ids.isEmpty else { return [] }
-        return try await withThrowingTaskGroup(of: (any Item)?.self) { group in
-            for id in ids {
-                group.addTask {
-                    do {
-                        let detail = try await self.api.item(id: id)
-                        return DiscoveryItem(detail: detail)
-                    } catch {
-                        return nil
-                    }
-                }
-            }
-            var items: [any Item] = []
-            for try await item in group {
-                if let item { items.append(item) }
-            }
-            return items
-        }
+        return results.prefix(limit).map { DiscoveryItem(summary: $0.value1) }
     }
 }

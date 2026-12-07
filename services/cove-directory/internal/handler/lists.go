@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
 const (
@@ -12,37 +14,20 @@ const (
 	maxListLimit     = 50
 )
 
-// placeListItem is one result of GET /places.
-type placeListItem struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Type        string  `json:"type"`
-	Kind        *string `json:"kind,omitempty"`
-	City        *string `json:"city,omitempty"`
-	State       *string `json:"state,omitempty"`
-	Description *string `json:"description,omitempty"`
-	DistanceM   float64 `json:"distance_m"`
-	// OperatedBy is null when the operator has no page (inactive, or Other).
-	OperatedBy *placeOperator `json:"operated_by"`
-	// Signals are the operator's, as on the place view.
-	Signals []Signal       `json:"signals"`
-	Image   *ImageVariants `json:"image,omitempty"`
+// nearbyPlace is one result of GET /places (the spec's NearbyPlace): the
+// shared PlaceSummary plus its distance from the requested point.
+type nearbyPlace struct {
+	entity.PlaceSummary
+	DistanceM float64 `json:"distance_m"`
 }
 
-// businessListItem is one result of GET /businesses.
-type businessListItem struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Kind        *string `json:"kind,omitempty"`
-	City        *string `json:"city,omitempty"`
-	State       *string `json:"state,omitempty"`
-	Description *string `json:"description,omitempty"`
+// featuredBusiness is one result of GET /businesses (the spec's
+// FeaturedBusiness): the shared BusinessSummary plus its distance.
+type featuredBusiness struct {
+	entity.BusinessSummary
 	// DistanceM is to the business's nearest place; absent without a
 	// location or a place.
-	DistanceM *float64       `json:"distance_m,omitempty"`
-	Signals   []Signal       `json:"signals"`
-	Logo      *ImageVariants `json:"logo,omitempty"`
-	Cover     *ImageVariants `json:"cover,omitempty"`
+	DistanceM *float64 `json:"distance_m,omitempty"`
 }
 
 // NearbyPlacesHandler handles GET /places?lat=&lon=&limit=: active places
@@ -69,35 +54,20 @@ func (d *Deps) NearbyPlacesHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "places query failed")
 		return
 	}
-	var operators []string
-	for _, p := range rows {
-		if p.OperatorID != "" {
-			operators = append(operators, p.OperatorID)
-		}
+	summaryRows := make([]entity.PlaceRow, len(rows))
+	for i, p := range rows {
+		summaryRows[i] = p.PlaceRow
 	}
-	signals, err := d.Store.SignalsByBusiness(ctx, operators)
+	summaries, err := d.placeSummaries(ctx, summaryRows)
 	if err != nil {
 		log.Printf("ERROR nearby places signals: %v", err)
 		writeError(w, http.StatusInternalServerError, "signals query failed")
 		return
 	}
 
-	places := make([]placeListItem, 0, len(rows))
-	for _, p := range rows {
-		item := placeListItem{
-			ID: p.ID, Name: p.Name, Type: p.Type, Kind: p.Kind,
-			City: p.City, State: p.State, Description: p.Description,
-			DistanceM: p.DistanceM,
-			Signals:   []Signal{},
-		}
-		if p.OperatorID != "" {
-			item.OperatedBy = &placeOperator{ID: p.OperatorID, Name: p.OperatorName}
-			item.Signals = nonNil(signals[p.OperatorID])
-		}
-		if p.ImageKey != nil {
-			item.Image = d.signListVariants(*p.ImageKey, p.ImageWidth, p.ImageHeight)
-		}
-		places = append(places, item)
+	places := make([]nearbyPlace, len(rows))
+	for i, p := range rows {
+		places[i] = nearbyPlace{PlaceSummary: summaries[i], DistanceM: p.DistanceM}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"places": places})
 }
@@ -131,32 +101,20 @@ func (d *Deps) FeaturedBusinessesHandler(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "businesses query failed")
 		return
 	}
-	ids := make([]string, 0, len(rows))
-	for _, b := range rows {
-		ids = append(ids, b.ID)
+	summaryRows := make([]entity.BusinessRow, len(rows))
+	for i, b := range rows {
+		summaryRows[i] = b.BusinessRow
 	}
-	signals, err := d.Store.SignalsByBusiness(ctx, ids)
+	summaries, err := d.businessSummaries(ctx, summaryRows)
 	if err != nil {
 		log.Printf("ERROR featured businesses signals: %v", err)
 		writeError(w, http.StatusInternalServerError, "signals query failed")
 		return
 	}
 
-	businesses := make([]businessListItem, 0, len(rows))
-	for _, b := range rows {
-		item := businessListItem{
-			ID: b.ID, Name: b.Name, Kind: b.Kind,
-			City: b.City, State: b.State, Description: b.Description,
-			DistanceM: b.DistanceM,
-			Signals:   nonNil(signals[b.ID]),
-		}
-		if b.LogoKey != nil {
-			item.Logo = d.signListVariants(*b.LogoKey, b.LogoW, b.LogoH)
-		}
-		if b.CoverKey != nil {
-			item.Cover = d.signListVariants(*b.CoverKey, b.CoverW, b.CoverH)
-		}
-		businesses = append(businesses, item)
+	businesses := make([]featuredBusiness, len(rows))
+	for i, b := range rows {
+		businesses[i] = featuredBusiness{BusinessSummary: summaries[i], DistanceM: b.DistanceM}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"businesses": businesses})
 }

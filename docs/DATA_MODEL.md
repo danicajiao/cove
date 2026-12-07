@@ -18,6 +18,7 @@
 - [Database schema](#database-schema)
   - [Seed data](#seed-data)
 - [The discovery query](#the-discovery-query)
+- [Entity shapes](#entity-shapes)
 - [Request flow](#request-flow)
 - [iOS networking layer](#ios-networking-layer)
 - [Deployment](#deployment)
@@ -124,7 +125,7 @@ Place: South Pearl Street Market (type: market, Sundays May–Nov)
 
 Mango Tree Coffee and Bonfire Burritos also run cafés and restaurants of their own: Mango Tree's in Englewood and Littleton and Bonfire's in Wheat Ridge and Golden, seeded with the rest of the Figma data (see [Seed data](#seed-data)). `000011_seed_figma_catalog` renamed the beans from "Mafafas beans" to "Mafafas, Mexico".
 
-- **The market lists its vendors from the "sells at" link,** so a vendor appears as soon as it joins, before any of its items are listed. Makers whose items are available at the place but who have no "sells at" link are listed after them. The operator, the fallback business Other and inactive businesses are never listed as vendors. Each vendor carries its `tier` (businesses have no type column), its logo, its signals, and the schedule and note from its "sells at" row.
+- **The market lists its vendors from the "sells at" link,** so a vendor appears as soon as it joins, before any of its items are listed. Makers whose items are available at the place but who have no "sells at" link are listed after them. The operator, the fallback business Other and inactive businesses are never listed as vendors. Each vendor is a `BusinessSummary` (its type, tier, label, city, logo, cover and signals) plus the schedule and note from its "sells at" row.
 - **A vendor picks what it brings.** A market booth carries a reduced selection, so joining a market selects nothing. The vendor ticks the items it brings, and each one gets an `availability` row at the market. Seasonal items can carry a date range, or are unticked when the season ends, and the Availability Line's Stale state ("Seen here · 5w ago") covers items that stop being confirmed. Today the rows are written by seed migrations; vendor self-service comes with [Listings and ownership](#listings-and-ownership).
 - **Items sold only at the market** are ordinary items whose only availability is the market.
 - **Before a vendor claims its page,** the market's operator or the community can add the vendor and its items, and the vendor takes them over when it claims ([Listings and ownership](#listings-and-ownership)).
@@ -473,8 +474,8 @@ result_trust_score(item, place) =
 
 - **A business is counted once.** When the item's maker also operates the place, its `trust_score` is added once, not twice.
 - **Other counts 0,** as a maker or an operator. An inactive operator also counts 0.
-- **A place's trust is its operator's.** `places.trust_score` was dropped in epic #459, and `GET /places/{id}` returns the operator's `trust_score` (0 when the operator has no page).
-- **Item signals are not in the score yet.** The item's own signals are returned by `GET /items/{id}`, but discovery's `base_trust` is the maker and operator terms only.
+- **A place's trust is its operator's.** `places.trust_score` was dropped in epic #459, and since #529 no endpoint returns a place's trust score: a place shows its operator's signals.
+- **Item signals are not in the score yet.** The item's own signals are returned by `GET /items/{id}`, but discovery's trust term is the maker's and operator's scores only.
 
 **Materialize** `businesses.trust_score` (recompute when its signals change — rare; for v1, computed once at seed time) and B-tree index it (`businesses_trust_score_idx`) so the discovery `ORDER BY` is cheap.
 
@@ -1049,6 +1050,86 @@ That blended score is Cove's secret sauce. Yelp ranks by ad spend, Google by rev
 
 ---
 
+## Entity shapes
+
+Items, places and businesses each have one shape per size, and every endpoint returns one of them. The schemas are defined once in the gateway spec, `services/cove-api/api/openapi.yaml`, and copied into the spec of each service that returns them. Epic #526 moves every endpoint onto them; until then, today's colliding shapes are named `Legacy*` in the specs.
+
+| Size | Used for | Item | Place | Business |
+|---|---|---|---|---|
+| Ref | An entity named inside another, such as an item's maker | — | `PlaceRef` | `BusinessRef` |
+| Summary | A card or a list row | `ItemSummary` | `PlaceSummary` | `BusinessSummary` |
+| Detail | The entity's own page | `ItemDetail` | `PlaceDetail` | `BusinessDetail` |
+
+| Schema | Fields |
+|---|---|
+| `BusinessRef` | `id`, `name` |
+| `PlaceRef` | `id`, `name`, `type` |
+| `ItemSummary` | `id`, `name`, `category_id`, `business` (`BusinessRef`, absent for Other), `price_cents`, `sale_price_cents`, `image` |
+| `PlaceSummary` | `id`, `name`, `type`, `kind`, `city`, `state`, `description`, `image`, `operated_by` (`BusinessRef`), `signals` (the operator's) |
+| `BusinessSummary` | `id`, `name`, `type`, `kind`, `tier`, `city`, `state`, `description`, `logo`, `cover`, `signals` |
+| `ItemDetail` | `ItemSummary` + `description`, `attributes`, `details`, `signals`, `places` (`ItemPlace`), `media` |
+| `PlaceDetail` | `PlaceSummary` + `address`, `website_url`, `items` (`PlaceItem`), `vendors` (`PlaceVendor`) |
+| `BusinessDetail` | `BusinessSummary` + `website_url`, `places` (`PlaceSummary`), `sells_at` (`VendorPlace`) |
+
+`PlaceType` is a named enum shared by `PlaceRef` and `PlaceSummary`, so the app gets one Swift type for it. An item has no Ref: nothing names an item inside another entity yet.
+
+### The rules
+
+- **One card, one shape.** A card or list row shows a Summary, whichever endpoint it came from. A Summary has every field its card needs, so the app never shows a card with fields missing: this is what left place items without a maker before #526.
+- **Ref inside, Summary in lists.** An entity nested in another is a Ref when the screen only names it and links to it (an item's maker, a place's operator, the places on an item's page). It is a Summary when the screen shows it as a card (a place's vendors, a business's places).
+- **Detail extends Summary.** A Detail has every Summary field plus what the page alone shows. Anything that opens a page can draw the page's header from the Summary it already has.
+- **Context fields extend a shape.** An endpoint may add fields that describe the entity in that list rather than the entity itself: `distance_m` (from the requested point), `listing_url` (the item's page on a place's site), `schedule` and `note` (from a "sells at" link), `favorited_at` and `followed_at`. It never adds a field of the entity itself; that field goes in the Summary or Detail instead.
+- **Fields earn their place.** A field is in a shape because a screen shows it or the client needs it to act. Internal values stay out: `slug` (nothing looks entities up by slug), `trust_score`, and discovery's `base_trust` and `score` (ranking inputs that no screen shows).
+
+### Composition with `allOf`
+
+A Detail, and a shape with context fields, is an `allOf` of the base shape and an inline object with the extra fields. The JSON stays flat, so a place's page is a single object with every `PlaceSummary` field at the top level.
+
+```yaml
+PlaceItem:
+  allOf:
+    - $ref: "#/components/schemas/ItemSummary"
+    - properties:
+        listing_url: { type: string, format: uri }
+```
+
+Nesting was the alternative (`{ "item": ItemSummary, "listing_url": … }`). Both generate usable Swift; `allOf` was chosen because:
+
+- **The Swift is just as easy to use.** swift-openapi-generator turns an `allOf` into a struct whose `value1` is the base shape and whose `value2` holds the extra fields. `place.value1` is a real `Components.Schemas.PlaceSummary`, so the app maps every endpoint's places through one Summary initializer, as it would with a nested `place`. The generated decoders accept unknown keys, so `value1` decodes from the flat object.
+- **The JSON stays flat.** Lists and pages have the same layout, and a client that doesn't use generated code reads `name` from any of them.
+- **It matches Go.** A Go struct that embeds the Summary struct encodes flat, exactly like the `allOf`.
+
+A named schema for each context extension, rather than an inline `allOf` inside an array, keeps the Swift type names readable. Context schemas are named owner first, then the entity they list:
+
+| Schema | Base | Context fields | Returned by |
+|---|---|---|---|
+| `ItemPlace` | `PlaceRef` | `listing_url`, `distance_m` (discovery only) | `ItemDetail.places`, `DiscoveryItem.nearest_place` and `.places` |
+| `DiscoveryItem` | `ItemSummary` | `nearest_place`, `places` | `GET /discovery` |
+| `NearbyPlace` | `PlaceSummary` | `distance_m` | `GET /places` |
+| `FeaturedBusiness` | `BusinessSummary` | `distance_m` (with a location and a place) | `GET /businesses` |
+| `FavoriteItem` | `ItemSummary` | `favorited_at` | `GET /users/me/favorites` |
+| `FollowedBusiness` | `BusinessSummary` | `followed_at` | `GET /users/me/follows` → `businesses` |
+| `FollowedPlace` | `PlaceSummary` | `followed_at` | `GET /users/me/follows` → `places` |
+| `PlaceItem` | `ItemSummary` | `listing_url` | `PlaceDetail.items` |
+| `PlaceVendor` | `BusinessSummary` | `schedule`, `note` | `PlaceDetail.vendors` |
+| `VendorPlace` | `PlaceSummary` | `schedule`, `note` | `BusinessDetail.sells_at` |
+
+`GET /discovery` returns `DiscoveryItem`: an `ItemSummary` plus `nearest_place` and `places`, each an `ItemPlace` with `distance_m` when the request has a location. `GET /places` returns `NearbyPlace`, a `PlaceSummary` with `distance_m`, and `GET /businesses` returns `FeaturedBusiness`, a `BusinessSummary` with `distance_m`. `GET /users/me/favorites` returns `FavoriteItem`s, and `GET /users/me/follows` returns two lists, `businesses` (`FollowedBusiness`) and `places` (`FollowedPlace`), each newest first. Two typed lists keep every context schema a flat `allOf`; a single mixed list would need a nested Summary and an `entity_type` switch. Favorites and follows still list an item, business or place deactivated after it was saved, as they always have, until the user removes it; the Summary's own rules still hide an inactive maker or operator inside it.
+
+### Shared Go code
+
+The Ref and Summary structs, the columns each Summary selects and the function that scans a row into one live in one Go module, `packages/entity`, beside `packages/imgproxy`. `cove-catalog`, `cove-directory` and `cove-user` all return Summaries (catalog for discovery, directory for its lists and pages, user for favorites and follows), so a copy per service would drift the way the 15 shapes before #526 did. Each service keeps its own queries and handlers and adds its context fields by embedding the shared struct, for example `struct { entity.PlaceSummary; DistanceM float64 }`. It was added in #528 with `ItemSummary` and its first two consumers. `PlaceSummary` and `Signal` followed in #529, the business shapes in #530, and `cove-user` joined in #531.
+
+For an item, `entity.ItemColumns` and `entity.ItemJoins` select an `ItemSummary` with the item aliased `i`, `entity.ItemScan` reads the row, and `ItemRow.Summary` signs the photo. The summary leaves out a maker without a page (Other, or an inactive business). `entity.ItemListed` keeps a list to active items with active makers, as discovery always did.
+
+A place works the same way: `entity.PlaceColumns` and `entity.PlaceJoins` select a `PlaceSummary` with the place aliased `pl`, joining its operator only when the operator has a page, and `PlaceRow.Summary` signs the photo and takes the operator's signals. In cove-directory, `Deps.placeSummaries` builds every place it returns, loading the operators' signals in one query: the nearby list, a place's page, and a business's `places` and `sells_at`.
+
+A business follows the same pattern: `entity.BusinessColumns` and `entity.BusinessJoins` select a `BusinessSummary` with the business aliased `b`, joining its logo and cover, and `BusinessRow.Summary` signs both and takes the business's signals. `entity.BusinessListed` keeps out inactive businesses and Other, and `BusinessRow.Listed` checks a row the same way. In cove-directory, `Deps.businessSummaries` builds every business it returns, loading their signals in one query: the featured list, a business's page and a place's vendors.
+
+Signals load with `entity.SignalsByBusinessQuery`, read by `entity.SignalScan`, so a business's signals and a place's operator's are the same rows in every service. cove-user's `GetFollowsHandler` loads them once for the followed businesses and the followed places' operators.
+
+---
+
 ## Request flow
 
 ```mermaid
@@ -1167,3 +1248,8 @@ Items still open:
 - **Version 8.2** (December 2026) — **Home section limits (#518).** `GET /discovery` takes an optional `limit` (1–100, default 25). Home asks for 4 places (`GET /places`), 4 popular items (`GET /discovery`) and 4 businesses (`GET /businesses`); the directory lists already took `limit` (1–50, default 10).
 - **Version 8.3** (December 2026) — **Every item has a maker (#522).** Added `directory.businesses.type` (`organization` or `individual`: who can start the page). Brands, bands and artists are businesses; a business's roles (maker, operator, vendor) come from its links. The five brands on Garage Sale items became businesses, `catalog.items.business_id` became `NOT NULL` with Other for unknown makers, and `catalog.items.brand` was dropped, along with `brand` in `GET /discovery` and `GET /items/{id}`. `GET /businesses/{id}` returns `type`. Resolved open item 9.
 - **Version 8.4** (December 2026) — **Seeded addresses and place slugs (#524).** Checked every seeded place and business address and map point against Google Maps and corrected them in cove-directory `000014_seed_addresses_and_slugs`. Garage Sale Bar is its East Nashville bar. Added the [place slug format](#place-slugs), `<place name>-<city>-<last 4 hex of the UUID>`, and applied it to every seeded place.
+- **Version 8.5** (December 2026) — **Entity shapes (#527, epic #526).** Defined one Ref, Summary and Detail shape each for items, places and businesses (`BusinessRef`, `PlaceRef`, `ItemSummary`, `PlaceSummary`, `BusinessSummary`, `ItemDetail`, `PlaceDetail`, `BusinessDetail`), a shared `PlaceType` enum, and the context schemas `ItemPlace`, `PlaceItem`, `PlaceVendor` and `VendorPlace`. Details and context fields compose with `allOf`. Shared Go code goes in `packages/entity`. `slug`, `trust_score`, `base_trust` and `score` leave the responses as endpoints move over. See [Entity shapes](#entity-shapes).
+- **Version 8.6** (December 2026) — **Shared item shapes (#528, epic #526).** `GET /discovery` returns `DiscoveryItem` (replacing `DiscoveryResult`, without `description`, `base_trust` and `score`), `GET /items/{id}` returns the shared `ItemDetail`, and place pages list `PlaceItem`s, so place items now carry their maker, category and sale price. The item's photo is `image` everywhere (it was `primary_image` in discovery). The maker is a `BusinessRef` without `trust_score`, and an inactive maker is left out like Other. Added the `packages/entity` Go module.
+- **Version 8.7** (December 2026) — **Shared place shapes (#529, epic #526).** `GET /places` returns `NearbyPlace` (a `PlaceSummary` with `distance_m`), `GET /places/{id}` returns the shared `PlaceDetail`, and a business page's `places` and `sells_at` are `PlaceSummary` and `VendorPlace`, so they now carry the place's photo, label, city and operator. The place page no longer returns `trust_score`, `slug` is gone from a business's places, and its photo is now included. A place page's `vendors` keep today's shape until #530.
+- **Version 8.8** (December 2026) — **Shared business shapes (#530, epic #526).** `GET /businesses` returns `FeaturedBusiness` (a `BusinessSummary` with `distance_m`), `GET /businesses/{id}` (and the `/producers/{id}` alias) returns the shared `BusinessDetail`, and a place page's `vendors` are `PlaceVendor`s (a `BusinessSummary` with `schedule` and `note`). The business page no longer returns `slug` or `trust_score` and now includes its logo, cover, label and description. Featured businesses gain `type` and `tier`, and vendors gain `type`, label, description and cover and lose `slug`. Inactive businesses and Other stay hidden everywhere.
+- **Version 8.9** (December 2026) — **Favorites and follows return Summaries (#531, epic #526).** `GET /users/me/favorites` returns `FavoriteItem` (an `ItemSummary` with `favorited_at`, replacing `item_id`, `item_name` and `price_cents`). `GET /users/me/follows` returns `businesses` and `places` lists of `FollowedBusiness` and `FollowedPlace` (a `BusinessSummary` or `PlaceSummary` with `followed_at`), replacing the mixed `follows` list of `entity_type`, `entity_id` and `entity_name`. cove-user now uses `packages/entity` and signs image URLs, so it needs the imgproxy keys. cove-catalog `000014_user_reads_summaries` grants it `catalog.media`, `catalog.signals` and `catalog.entity_signals`.

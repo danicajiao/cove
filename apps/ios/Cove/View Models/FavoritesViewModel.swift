@@ -9,21 +9,18 @@ import FirebaseAuth
 
 @MainActor
 class FavoritesViewModel: ObservableObject {
-    @Published var favorites: [any Item] = []
+    @Published var favorites: [DiscoveryItem] = []
     @Published var isLoading: Bool = false
     @Published var favoriteCount: Int = 0
 
     private let favoritesRepository: FavoritesRepository
-    private let itemRepository: ItemRepository
 
-    init(
-        favoritesRepository: FavoritesRepository = CoveAPIFavoritesRepository(),
-        itemRepository: ItemRepository = CoveAPIItemRepository()
-    ) {
+    init(favoritesRepository: FavoritesRepository = CoveAPIFavoritesRepository()) {
         self.favoritesRepository = favoritesRepository
-        self.itemRepository = itemRepository
     }
 
+    /// Loads the favorites from `GET /users/me/favorites`, which returns each
+    /// item's `ItemSummary`, most recently favorited first.
     func fetchFavorites() async throws {
         guard let uid = Auth.auth().currentUser?.uid else {
             print("No user signed in")
@@ -33,17 +30,7 @@ class FavoritesViewModel: ObservableObject {
         isLoading = true
         defer { isLoading = false }
 
-        let favoriteRefs = try await favoritesRepository.listFavorites(uid: uid)
-        let itemIds = favoriteRefs.map(\.itemId)
-
-        guard !itemIds.isEmpty else {
-            favorites = []
-            favoriteCount = 0
-            return
-        }
-
-        let fetchedItems = try await itemRepository.fetchItems(withIds: itemIds)
-        favorites = fetchedItems
-        favoriteCount = fetchedItems.count
+        favorites = try await favoritesRepository.listFavorites(uid: uid)
+        favoriteCount = favorites.count
     }
 }

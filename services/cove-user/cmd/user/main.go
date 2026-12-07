@@ -5,9 +5,13 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/danicajiao/cove/packages/imgproxy"
 
 	"github.com/danicajiao/cove/services/cove-user/internal/cleanup"
 	"github.com/danicajiao/cove/services/cove-user/internal/handler"
@@ -57,9 +61,32 @@ func main() {
 		return
 	}
 
+	// ── imgproxy signer ───────────────────────────────────────────────────────
+	// Favorites and follows return Summaries with signed image URLs. Only the
+	// server needs the keys: cleanup-guests has returned above.
+	imgproxyKey := mustEnv("IMGPROXY_KEY")
+	imgproxySalt := mustEnv("IMGPROXY_SALT")
+	imgproxyBaseURL := mustEnv("IMGPROXY_BASE_URL")
+	imgproxyBucket := envOr("IMGPROXY_BUCKET", "cove-media")
+
+	imgproxyTTL := time.Hour
+	if v := os.Getenv("IMGPROXY_URL_TTL"); v != "" {
+		secs, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || secs <= 0 {
+			log.Fatalf("invalid IMGPROXY_URL_TTL %q: must be a positive integer (seconds)", v)
+		}
+		imgproxyTTL = time.Duration(secs) * time.Second
+	}
+
+	signer, err := imgproxy.NewSigner(imgproxyKey, imgproxySalt, imgproxyBaseURL, imgproxyBucket, imgproxyTTL)
+	if err != nil {
+		log.Fatalf("failed to initialise imgproxy signer: %v", err)
+	}
+
 	// ── Deps ─────────────────────────────────────────────────────────────────
 	deps := &handler.Deps{
 		DB:        handler.NewStore(pool),
+		Signer:    signer,
 		CommitSHA: commitSHA,
 	}
 
