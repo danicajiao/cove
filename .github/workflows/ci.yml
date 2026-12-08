@@ -71,7 +71,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.services == 'true'
     uses: ./.github/workflows/ci-services.yml
-    # The service jobs ask for id-token: write for deploys from main; a
+    # The service jobs ask for id-token: write to push images; a
     # called workflow can't have more permissions than its caller grants.
     permissions:
       contents: read
