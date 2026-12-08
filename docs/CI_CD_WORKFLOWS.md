@@ -164,14 +164,16 @@ This workflow only tests and builds. Deploying the images is `cd-services.yml`'s
 
 **Jobs:** two matrix jobs.
 
-**`services`** runs once per service (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`), with `fail-fast: false` so one broken service doesn't hide the others. Each entry sets the Docker context and Dockerfile (`cove-api` builds from its own folder, the others from the repo root so the shared `packages/` modules are in the context) and whether to install libvips (`cove-media`). Each run:
+**`services`** runs once per image (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`, `cove-migrate`), with `fail-fast: false` so one broken service doesn't hide the others. Each entry sets the Docker context and Dockerfile (`cove-api` builds from its own folder, the others from the repo root so the shared `packages/` modules are in the context) and whether to install libvips (`cove-media`). Each run:
 
 1. Sets up Go (version from `go.mod`)
 2. Runs `go test ./...` and `go vet ./...`
 3. **On pushes and manual runs:** authenticates to GCP via Workload Identity Federation, then builds and pushes the image to Google Artifact Registry (GAR) as `sha-<full-commit-sha>`. If that tag already exists (a re-run of the same commit), it skips the build and push. Pushes set `provenance: false`, so each build is one image manifest rather than an index plus an untagged image and attestation
 4. **On PRs:** builds only (no push), to check the Dockerfile and that the service compiles
 
-Every service rebuilds on every run, so all five always share one `sha-` tag.
+The matrix also builds **`cove-migrate`** (`deploy/cove-migrate/Dockerfile`): golang-migrate plus every service's migrations, `scripts/migration-order` and `scripts/migrate-fresh.sh`. It has no Go tests. Instead, a smoke test (`deploy/cove-migrate/smoke-test.sh`) runs the image twice against an empty PostGIS database: the first run must take every service to its newest migration, the second must change nothing. A change to migrations, `scripts/migration-order`, `scripts/migrate-fresh.sh` or `deploy/cove-migrate/` runs this workflow.
+
+Every image rebuilds on every run, so the five services and `cove-migrate` always share one `sha-` tag.
 
 **`packages`** runs `go test ./...` and `go vet ./...` on the shared `packages/entity` and `packages/imgproxy` modules: `entity` holds the shared item, place and business shapes, and `imgproxy` signs image URLs. No Docker build or GAR push. They are Go modules copied into the images of the services that use them (`entity`: `cove-catalog` and `cove-directory`; `imgproxy`: `cove-media`, `cove-catalog` and `cove-directory`), not deployed services.
 

@@ -268,6 +268,15 @@ scripts/migrate-fresh.sh "postgres://app:<password>@localhost:5432/cove?sslmode=
 
 Use it for a new environment, a local setup, or the throwaway databases the `*_db_test.go` tests use. It adds each service's `x-migrations-table` to the URL itself.
 
+The same script is packaged as the **`cove-migrate` image** (`deploy/cove-migrate/Dockerfile`), which CI builds with the services and tags `sha-<commit>`. It holds golang-migrate, every service's migrations and `scripts/migration-order`, and runs the script against `$DATABASE_URL`:
+
+```bash
+docker run --rm -e DATABASE_URL="postgres://app:<password>@<host>:5432/cove?sslmode=disable" \
+  us-central1-docker.pkg.dev/cove-6a685/services/cove-migrate:sha-<commit>
+```
+
+It works on existing databases too: steps a service is already past are skipped, so it does the same as each service's `up`. It exits non-zero when a step fails or a version is dirty. CI runs `deploy/cove-migrate/smoke-test.sh` on every build: the image migrates an empty PostGIS database and a second run must change nothing.
+
 **Before running it,** the database needs the `postgis` and `ltree` extensions and the `cove_catalog`, `cove_directory` and `cove_user` roles. Creating them needs a superuser; on the cluster, the CNPG bootstrap does it (see [Role management](#role-management)).
 
 **Why a script:** running each service all the way `up` in turn fails on an empty database. cove-directory `000005_businesses` renames `directory.producers` to `directory.businesses`, but the older cove-catalog `000002_catalog` and cove-user `000001_profile_schema` create foreign keys to `directory.producers`. Existing databases are unaffected: they ran those migrations before the rename, which carried the foreign keys along.

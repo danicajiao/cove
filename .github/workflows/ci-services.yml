@@ -22,6 +22,9 @@ on:
       - 'services/cove-user/**'
       - 'packages/entity/**'
       - 'packages/imgproxy/**'
+      - 'scripts/migration-order'
+      - 'scripts/migrate-fresh.sh'
+      - 'deploy/cove-migrate/**'
       - '.github/workflows/ci-services.yml'
   # Pull requests run this through ci.yml, which calls it only when the PR
   # touches a service or a shared package. CI Gate in ci.yml is the
@@ -62,6 +65,12 @@ jobs:
           - service: cove-user
             context: .
             file: services/cove-user/Dockerfile
+          # Not a Go service: no tests, but a smoke test runs the image
+          # against an empty PostGIS database.
+          - service: cove-migrate
+            context: .
+            file: deploy/cove-migrate/Dockerfile
+            migrate: true
 
     permissions:
       contents: read
@@ -76,6 +85,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up Go
+        if: ${{ !matrix.migrate }}
         uses: actions/setup-go@v6
         with:
           go-version-file: services/${{ matrix.service }}/go.mod
@@ -86,12 +96,23 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips-dev
 
       - name: Run tests
+        if: ${{ !matrix.migrate }}
         working-directory: services/${{ matrix.service }}
         run: go test ./...
 
       - name: Run vet
+        if: ${{ !matrix.migrate }}
         working-directory: services/${{ matrix.service }}
         run: go vet ./...
+
+      # Builds cove-migrate into the local Docker daemon and runs it twice
+      # against an empty database: once to migrate every service up, once to
+      # check that a second run changes nothing.
+      - name: Smoke test the migrate image
+        if: matrix.migrate
+        run: |
+          docker buildx build --load --provenance=false -f "${{ matrix.file }}" -t cove-migrate:smoke "${{ matrix.context }}"
+          deploy/cove-migrate/smoke-test.sh cove-migrate:smoke
 
       - name: Authenticate to Google Cloud
         if: env.PUSH == 'true'
