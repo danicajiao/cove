@@ -9,7 +9,7 @@ flowchart TD
     subgraph repo["GitHub Repository"]
         direction LR
         PR([PR Created])
-        PUSH([Push to main])
+        PUSH([Push to main / integration])
         MANUAL([Manual dispatch])
     end
 
@@ -27,9 +27,7 @@ flowchart TD
 
     IOS_PR & SVCS_PR & OPENAPI --> STATUS(["PR status checks"])
 
-    SVCS_MAIN --> HOMELAB(["GAR image push<br/>+ staging homelab PR"])
-    MANUAL --> PROMOTE["CI · Services<br/>promote_to_prod"]
-    PROMOTE --> HOMELAB_PROD(["prod homelab PR"])
+    SVCS_MAIN --> GAR(["GAR images<br/>sha-commit tags"])
 
     MAP_MAIN --> PAGES(["GitHub Pages"])
 
@@ -45,7 +43,7 @@ The Cove project uses GitHub Actions for continuous integration and deployment:
 - **Manual App Store submissions** via workflow dispatch
 - **Automated iOS quality checks** on pull requests (linting only)
 - **Automated iOS build and test** on main branch pushes
-- **Automated backend service builds** on path-filtered PRs and main pushes
+- **Automated backend service builds** on path-filtered PRs, with images pushed to GAR from `main` and `integration/**`
 - **Auto-incrementing build numbers** for each iOS deployment
 - **Manual marketing version bumps** only when releasing to App Store
 - **Architecture map** rebuilt on path-filtered PRs and published to GitHub Pages from main
@@ -156,32 +154,28 @@ To release to App Store, manually trigger the workflow from GitHub Actions UI.
 ### 5. CI - Services (`ci-services.yml`)
 
 **Triggers:**
-- Pull requests touching `services/cove-api/**`, `services/cove-media/**`, `services/cove-catalog/**`, `services/cove-directory/**`, `services/cove-user/**`, `packages/entity/**` or `packages/imgproxy/**`
-- Pushes to `main` touching those paths
-- Manual `workflow_dispatch`: builds and bumps staging from any branch (useful for bootstrapping GAR before an integration branch merges), or, with `promote_to_prod` checked, promotes staging to prod
+- Pull requests touching `services/cove-api/**`, `services/cove-media/**`, `services/cove-catalog/**`, `services/cove-directory/**`, `services/cove-user/**`, `packages/entity/**` or `packages/imgproxy/**` (called from `ci.yml`)
+- Pushes to `main` and `integration/**` touching those paths
+- Manual `workflow_dispatch`: builds and pushes images from the chosen branch
 
 **Concurrency:** Cancels in-progress runs for the same workflow + ref on new pushes.
 
-**Jobs:** Seven jobs run in parallel — one per service (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`) plus one each for the shared `packages/entity` and `packages/imgproxy` modules.
+This workflow only tests and builds. Deploying the images is `cd-services.yml`'s job, which triggers on this workflow by name, so keep the name `CI - Services (Go)`. Until `cd-services.yml` lands ([#544](https://github.com/danicajiao/cove/issues/544)), nothing bumps the homelab overlays.
 
-**What each service job does (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`):**
+**Jobs:** two matrix jobs.
 
-1. Set up Go (version from `go.mod`)
-2. Run `go test ./...` and `go vet ./...`
-3. **On main / `workflow_dispatch` only:** Authenticate to GCP via Workload Identity Federation, configure Docker, build and push image to Google Artifact Registry (GAR) as `sha-<full-commit-sha>`
-4. **On PRs:** Build only (no push) — verifies the Dockerfile and that the service compiles
+**`services`** runs once per service (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`), with `fail-fast: false` so one broken service doesn't hide the others. Each entry sets the Docker context and Dockerfile (`cove-api` builds from its own folder, the others from the repo root so the shared `packages/` modules are in the context) and whether to install libvips (`cove-media`). Each run:
 
-**`packages/entity` and `packages/imgproxy` jobs:** Run `go test ./...` and `go vet ./...` on the shared modules: `entity` holds the shared item, place and business shapes, and `imgproxy` signs image URLs. No Docker build or GAR push. They are Go modules copied into the images of the services that use them (`entity`: `cove-catalog` and `cove-directory`; `imgproxy`: `cove-media`, `cove-catalog` and `cove-directory`), not deployed services.
+1. Sets up Go (version from `go.mod`)
+2. Runs `go test ./...` and `go vet ./...`
+3. **On pushes and manual runs:** authenticates to GCP via Workload Identity Federation, then builds and pushes the image to Google Artifact Registry (GAR) as `sha-<full-commit-sha>`. If that tag already exists (a re-run of the same commit), it skips the build and push. Pushes set `provenance: false`, so each build is one image manifest rather than an index plus an untagged image and attestation
+4. **On PRs:** builds only (no push), to check the Dockerfile and that the service compiles
 
-After all seven jobs succeed on main or `workflow_dispatch`, an eighth job (`bump-overlay-tags`) opens a PR against `danicajiao/homelab` that bumps the **staging** overlay image tags to the new SHA. It never touches prod, from main or any other branch. Argo CD syncs both environments automatically, so merging a bump deploys it within minutes.
+Every service rebuilds on every run, so all five always share one `sha-` tag.
 
-**Promoting to prod:** run the workflow by hand from `main` (Actions → CI - Services (Go) → Run workflow) with **`promote_to_prod`** checked. That run builds nothing: the `promote-prod` job reads the tag each service runs on staging and opens a homelab PR that sets the prod overlay to the same tags, so prod only ever gets images that ran on staging. If a release needs migrations, apply them to prod before merging that PR (see [Deploys that pair migrations with images](DATABASE_MIGRATIONS.md#deploys-that-pair-migrations-with-images)). It does nothing when prod already matches staging, and fails if run from a branch other than `main`.
-
-The job's `SERVICES` list names the five deployed services. Before bumping, it checks that every overlay has an `images:` entry for each of them and fails if one is missing. The tag rewrite only touches existing entries, so without this check a new service would quietly deploy its base tag. When you add a service, add it to `SERVICES` and to both homelab overlays in the same change.
+**`packages`** runs `go test ./...` and `go vet ./...` on the shared `packages/entity` and `packages/imgproxy` modules: `entity` holds the shared item, place and business shapes, and `imgproxy` signs image URLs. No Docker build or GAR push. They are Go modules copied into the images of the services that use them (`entity`: `cove-catalog` and `cove-directory`; `imgproxy`: `cove-media`, `cove-catalog` and `cove-directory`), not deployed services.
 
 **Required variables (not secrets):** `WIF_PROVIDER`, `WIF_SERVICE_ACCOUNT` — see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md) for the one-time GCP setup.
-
-**Required secrets:** `HOMELAB_PAT` — GitHub PAT with write access to `danicajiao/homelab` (used by `bump-overlay-tags` and `promote-prod` to push and open the homelab PRs).
 
 ---
 
@@ -251,7 +245,7 @@ The following secrets must be configured in your GitHub repository settings:
 
 ### GitHub
 - `GH_PAT`: GitHub Personal Access Token with repo permissions (used by iOS CD workflows for pushing version bump commits)
-- `HOMELAB_PAT`: GitHub Personal Access Token with write access to `danicajiao/homelab` (used by the `ci-services.yml` `bump-overlay-tags` and `promote-prod` jobs to push branches and open PRs in the homelab repo)
+- `HOMELAB_PAT`: GitHub Personal Access Token with write access to `danicajiao/homelab`. No workflow uses it until `cd-services.yml` ([#544](https://github.com/danicajiao/cove/issues/544)) takes over staging bumps and prod promotion
 
 ### Claude Code
 - `CLAUDE_CODE_OAUTH_TOKEN`: OAuth token for the `@claude` GitHub action (`claude.yml`)

@@ -1,9 +1,19 @@
 name: CI - Services (Go)
 
+# Tests every Go service and shared package, and builds each service's image.
+#
+# - Pull requests (through ci.yml): build without pushing.
+# - Pushes to main and integration/**: push sha-<commit> images to GAR.
+# - Manual runs: push sha-<commit> images from the chosen branch.
+#
+# This workflow only builds. cd-services.yml deploys the images; it triggers
+# on this workflow by name, so keep the name "CI - Services (Go)".
+
 on:
   push:
     branches:
       - main
+      - 'integration/**'
     paths:
       - 'services/cove-api/**'
       - 'services/cove-media/**'
@@ -17,31 +27,49 @@ on:
   # touches a service or a shared package. CI Gate in ci.yml is the
   # required check.
   workflow_call:
-  # Manual runs. By default: build, push and open a staging bump PR from any
-  # branch (bootstrapping GAR from an integration branch, emergency
-  # re-deploys). With promote_to_prod, nothing is built: the run opens a PR
-  # that sets the prod overlay to the tags staging runs now.
+  # Builds and pushes images from any branch, e.g. to have an image ready for
+  # a manual redeploy.
   workflow_dispatch:
-    inputs:
-      promote_to_prod:
-        description: Promote the images staging runs now to prod (no build). Run from main.
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # ── cove-api ──────────────────────────────────────────────────────────────
-  cove-api:
-    name: cove-api
-    if: ${{ !inputs.promote_to_prod }}
+  services:
+    name: ${{ matrix.service }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # cove-api's Dockerfile builds from its own folder. The others build
+          # from the repo root so the shared packages/ modules are in the
+          # build context.
+          - service: cove-api
+            context: services/cove-api
+            file: services/cove-api/Dockerfile
+          - service: cove-media
+            context: .
+            file: services/cove-media/Dockerfile
+            libvips: true
+          - service: cove-catalog
+            context: .
+            file: services/cove-catalog/Dockerfile
+          - service: cove-directory
+            context: .
+            file: services/cove-directory/Dockerfile
+          - service: cove-user
+            context: .
+            file: services/cove-user/Dockerfile
 
     permissions:
       contents: read
-      id-token: write   # Required for Workload Identity Federation
+      id-token: write   # Workload Identity Federation, for pushes
+
+    env:
+      PUSH: ${{ github.event_name == 'push' || github.event_name == 'workflow_dispatch' }}
+      IMAGE: us-central1-docker.pkg.dev/cove-6a685/services/${{ matrix.service }}:sha-${{ github.sha }}
 
     steps:
       - name: Checkout code
@@ -50,581 +78,99 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version-file: services/cove-api/go.mod
-          cache-dependency-path: services/cove-api/go.sum
-
-      - name: Run tests
-        working-directory: services/cove-api
-        run: go test ./...
-
-      - name: Run vet
-        working-directory: services/cove-api
-        run: go vet ./...
-
-      # Authenticate to GCP using Workload Identity Federation.
-      # Runs on pushes to main and on manual workflow_dispatch triggers.
-      # Does not run on PRs — PRs only build the image to verify it compiles.
-      - name: Authenticate to Google Cloud
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-
-      - name: Configure Docker for Artifact Registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
-
-      - name: Build and push image (main / manual)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: docker/build-push-action@v7
-        with:
-          context: services/cove-api
-          push: true
-          tags: us-central1-docker.pkg.dev/cove-6a685/services/cove-api:sha-${{ github.sha }}
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-      # On PRs: build only (no push) to verify the Dockerfile and that the
-      # service still compiles. The image is not tagged or stored.
-      - name: Build image (PR)
-        if: github.event_name == 'pull_request'
-        uses: docker/build-push-action@v7
-        with:
-          context: services/cove-api
-          push: false
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-  # ── cove-media ────────────────────────────────────────────────────────────
-  cove-media:
-    name: cove-media
-    if: ${{ !inputs.promote_to_prod }}
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write   # Required for Workload Identity Federation
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: services/cove-media/go.mod
-          cache-dependency-path: services/cove-media/go.sum
+          go-version-file: services/${{ matrix.service }}/go.mod
+          cache-dependency-path: services/${{ matrix.service }}/go.sum
 
       - name: Install libvips
+        if: matrix.libvips
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips-dev
 
       - name: Run tests
-        working-directory: services/cove-media
+        working-directory: services/${{ matrix.service }}
         run: go test ./...
 
       - name: Run vet
-        working-directory: services/cove-media
+        working-directory: services/${{ matrix.service }}
         run: go vet ./...
 
-      # Authenticate to GCP using Workload Identity Federation.
-      # Runs on pushes to main and on manual workflow_dispatch triggers.
-      # Does not run on PRs — PRs only build the image to verify it compiles.
       - name: Authenticate to Google Cloud
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        if: env.PUSH == 'true'
         uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
           service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
 
       - name: Configure Docker for Artifact Registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        if: env.PUSH == 'true'
         run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 
-      # context is the repo root so the shared packages/ modules are in
-      # the build context; the service Dockerfile is selected via file:.
-      - name: Build and push image (main / manual)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: services/cove-media/Dockerfile
-          push: true
-          tags: us-central1-docker.pkg.dev/cove-6a685/services/cove-media:sha-${{ github.sha }}
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-      # On PRs: build only (no push) to verify the Dockerfile and that the
-      # service still compiles. The image is not tagged or stored.
-      - name: Build image (PR)
-        if: github.event_name == 'pull_request'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: services/cove-media/Dockerfile
-          push: false
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-  # ── cove-catalog ──────────────────────────────────────────────────────────
-  cove-catalog:
-    name: cove-catalog
-    if: ${{ !inputs.promote_to_prod }}
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write   # Required for Workload Identity Federation
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: services/cove-catalog/go.mod
-          cache-dependency-path: services/cove-catalog/go.sum
-
-      - name: Run tests
-        working-directory: services/cove-catalog
-        run: go test ./...
-
-      - name: Run vet
-        working-directory: services/cove-catalog
-        run: go vet ./...
-
-      # Authenticate to GCP using Workload Identity Federation.
-      # Runs on pushes to main and on manual workflow_dispatch triggers.
-      # Does not run on PRs — PRs only build the image to verify it compiles.
-      - name: Authenticate to Google Cloud
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-
-      - name: Configure Docker for Artifact Registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
-
-      # context is the repo root so the shared packages/ modules are in
-      # the build context; the service Dockerfile is selected via file:.
-      - name: Build and push image (main / manual)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: services/cove-catalog/Dockerfile
-          push: true
-          tags: us-central1-docker.pkg.dev/cove-6a685/services/cove-catalog:sha-${{ github.sha }}
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-      # On PRs: build only (no push) to verify the Dockerfile and that the
-      # service still compiles. The image is not tagged or stored.
-      - name: Build image (PR)
-        if: github.event_name == 'pull_request'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: services/cove-catalog/Dockerfile
-          push: false
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-  # ── cove-directory ────────────────────────────────────────────────────────
-  cove-directory:
-    name: cove-directory
-    if: ${{ !inputs.promote_to_prod }}
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write   # Required for Workload Identity Federation
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: services/cove-directory/go.mod
-          cache-dependency-path: services/cove-directory/go.sum
-
-      - name: Run tests
-        working-directory: services/cove-directory
-        run: go test ./...
-
-      - name: Run vet
-        working-directory: services/cove-directory
-        run: go vet ./...
-
-      # Authenticate to GCP using Workload Identity Federation.
-      # Runs on pushes to main and on manual workflow_dispatch triggers.
-      # Does not run on PRs — PRs only build the image to verify it compiles.
-      - name: Authenticate to Google Cloud
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-
-      - name: Configure Docker for Artifact Registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
-
-      # context is the repo root so the shared packages/ modules are in
-      # the build context; the service Dockerfile is selected via file:.
-      - name: Build and push image (main / manual)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: services/cove-directory/Dockerfile
-          push: true
-          tags: us-central1-docker.pkg.dev/cove-6a685/services/cove-directory:sha-${{ github.sha }}
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-      # On PRs: build only (no push) to verify the Dockerfile and that the
-      # service still compiles. The image is not tagged or stored.
-      - name: Build image (PR)
-        if: github.event_name == 'pull_request'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: services/cove-directory/Dockerfile
-          push: false
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-  # ── cove-user ─────────────────────────────────────────────────────────────
-  cove-user:
-    name: cove-user
-    if: ${{ !inputs.promote_to_prod }}
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write   # Required for Workload Identity Federation
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: services/cove-user/go.mod
-          cache-dependency-path: services/cove-user/go.sum
-
-      - name: Run tests
-        working-directory: services/cove-user
-        run: go test ./...
-
-      - name: Run vet
-        working-directory: services/cove-user
-        run: go vet ./...
-
-      # Authenticate to GCP using Workload Identity Federation.
-      # Runs on pushes to main and on manual workflow_dispatch triggers.
-      # Does not run on PRs — PRs only build the image to verify it compiles.
-      - name: Authenticate to Google Cloud
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
-          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
-
-      - name: Configure Docker for Artifact Registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
-
-      # context is the repo root so the shared packages/ modules are in
-      # the build context; the service Dockerfile is selected via file:.
-      - name: Build and push image (main / manual)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: services/cove-user/Dockerfile
-          push: true
-          tags: us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-${{ github.sha }}
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-      # On PRs: build only (no push) to verify the Dockerfile and that the
-      # service still compiles. The image is not tagged or stored.
-      - name: Build image (PR)
-        if: github.event_name == 'pull_request'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: services/cove-user/Dockerfile
-          push: false
-          build-args: COMMIT_SHA=${{ github.sha }}
-
-  # ── packages/imgproxy ─────────────────────────────────────────────────────
-  packages-imgproxy:
-    name: packages/imgproxy
-    if: ${{ !inputs.promote_to_prod }}
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: packages/imgproxy/go.mod
-          # No external deps → no go.sum, so dependency caching has nothing to key on.
-          cache: false
-
-      - name: Run tests
-        working-directory: packages/imgproxy
-        run: go test ./...
-
-      - name: Run vet
-        working-directory: packages/imgproxy
-        run: go vet ./...
-
-  # ── packages/entity ───────────────────────────────────────────────────────
-  packages-entity:
-    name: packages/entity
-    if: ${{ !inputs.promote_to_prod }}
-    runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
-
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: packages/entity/go.mod
-          # No external deps → no go.sum, so dependency caching has nothing to key on.
-          cache: false
-
-      - name: Run tests
-        working-directory: packages/entity
-        run: go test ./...
-
-      - name: Run vet
-        working-directory: packages/entity
-        run: go vet ./...
-
-  # ── bump-overlay-tags ─────────────────────────────────────────────────────
-  bump-overlay-tags:
-    name: Open homelab PR — bump overlay tags
-    runs-on: ubuntu-latest
-    needs: [cove-api, cove-media, cove-catalog, cove-directory, cove-user, packages-entity, packages-imgproxy]
-    # Only runs after a successful image push — same gate as the push steps
-    # above. Always staging only: prod is promoted by promote-prod.
-    if: ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch') && !inputs.promote_to_prod
-
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout homelab
-        uses: actions/checkout@v6
-        with:
-          repository: danicajiao/homelab
-          token: ${{ secrets.HOMELAB_PAT }}
-
-      - name: Bump overlay image tags and open PR
-        env:
-          GH_TOKEN: ${{ secrets.HOMELAB_PAT }}
-          COMMIT_SHA: ${{ github.sha }}
-          RUN_ID: ${{ github.run_id }}
-          GIT_REF: ${{ github.ref }}
+      # A re-run of the same commit finds its image already pushed. Skip it:
+      # once GAR tags are immutable, pushing the tag again would fail.
+      - name: Check for an existing image
+        id: existing
+        if: env.PUSH == 'true'
         run: |
-          SHORT_SHA="${COMMIT_SHA:0:8}"
-          NEW_TAG="sha-${COMMIT_SHA}"
-          # Every deployed service built above. Each needs an `images:` entry
-          # in every overlay, or its Deployment keeps the base tag.
-          SERVICES="cove-api cove-media cove-catalog cove-directory cove-user"
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          # Staging only, from main or any other branch. Prod is promoted
-          # separately (promote-prod), once staging has been checked, so a
-          # deploy that needs migrations never reaches prod with the images.
-          OVERLAYS="apps/cove/overlays/staging/kustomization.yaml"
-          BRANCH="deploy/cove-staging-sha-${SHORT_SHA}"
-          ENV_LABEL="staging"
-
-          # Checkout the branch before running sed so the working tree is clean.
-          # If the remote branch already exists (e.g. a CI re-run for the same
-          # commit), fetch it and base our local branch on top so the push isn't
-          # rejected. If it doesn't exist yet, create a fresh branch as normal.
-          if git ls-remote --exit-code origin "refs/heads/${BRANCH}" > /dev/null 2>&1; then
-            git fetch origin "${BRANCH}"
-            git checkout -b "${BRANCH}" "origin/${BRANCH}"
+          if out=$(gcloud artifacts docker images describe "$IMAGE" 2>&1); then
+            echo "$IMAGE already exists. Skipping the build."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif echo "$out" | grep -q "Image not found"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
           else
-            git checkout -b "${BRANCH}"
-          fi
-
-          # Fail before touching anything if an overlay doesn't pin one of the
-          # services — the sed below only rewrites tags that already exist, so
-          # a missing entry would silently deploy the base tag instead.
-          MISSING=""
-          for f in $OVERLAYS; do
-            for svc in $SERVICES; do
-              grep -q "name: us-central1-docker.pkg.dev/cove-6a685/services/${svc}$" "$f" \
-                || MISSING="${MISSING} ${f}:${svc}"
-            done
-          done
-          if [ -n "$MISSING" ]; then
-            echo "::error::Overlay images entries missing for:${MISSING}"
+            echo "$out" >&2
             exit 1
           fi
 
-          # Rewrite the tag on every `newTag: sha-...` line. Match any run of
-          # non-whitespace after `sha-` (not just hex) so first-deploy
-          # placeholders like `sha-placeholder` are replaced cleanly — a hex-only
-          # class would match zero chars before `placeholder` and corrupt it.
-          for f in $OVERLAYS; do
-            sed -i "s|newTag: sha-[^[:space:]]*|newTag: ${NEW_TAG}|g" "$f"
-          done
+      # provenance: false makes each build one image manifest. With it on,
+      # buildx pushes an index plus an untagged image and attestation.
+      - name: Build and push image
+        if: env.PUSH == 'true' && steps.existing.outputs.exists == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE }}
+          build-args: COMMIT_SHA=${{ github.sha }}
 
-          git add $OVERLAYS
-          # Skip the commit if the re-run produced no diff (tags already at this SHA).
-          git diff --cached --quiet || git commit -m "Bump cove services to sha-${SHORT_SHA} (${ENV_LABEL})"
-          git push origin "${BRANCH}"
+      # Pull requests: build only, to check the Dockerfile and that the
+      # service compiles. Nothing is tagged or stored.
+      - name: Build image (PR)
+        if: env.PUSH != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          provenance: false
+          build-args: COMMIT_SHA=${{ github.sha }}
 
-          {
-            echo "## Deploy — ${ENV_LABEL}"
-            echo ""
-            echo "Bumps all cove services to \`${NEW_TAG}\`."
-            echo ""
-            echo "| Overlay | Service | New tag |"
-            echo "|---|---|---|"
-            for f in $OVERLAYS; do
-              ENV=$(echo "$f" | grep -o 'staging\|prod')
-              for svc in $SERVICES; do
-                echo "| \`${ENV}\` | \`${svc}\` | \`${NEW_TAG}\` |"
-              done
-            done
-            echo ""
-            echo "**Source:** [danicajiao/cove@${SHORT_SHA}](https://github.com/danicajiao/cove/commit/${COMMIT_SHA})"
-            echo "**CI run:** https://github.com/danicajiao/cove/actions/runs/${RUN_ID}"
-            echo ""
-            echo "## Checklist"
-            echo "- [ ] CI green on source commit"
-            echo "- [ ] No unexpected manifest changes in diff"
-          } > /tmp/pr-body.md
-
-          # Only open a new PR if one doesn't already exist for this branch.
-          # On re-runs the branch is updated above, but we don't need a second
-          # PR — the existing one already tracks the updated branch.
-          EXISTING_PR=$(gh pr list \
-            --repo danicajiao/homelab \
-            --head "${BRANCH}" \
-            --json url \
-            --jq '.[0].url // ""')
-          if [ -n "$EXISTING_PR" ]; then
-            echo "Branch updated. PR already open: ${EXISTING_PR}"
-          else
-            gh pr create \
-              --repo danicajiao/homelab \
-              --title "Bump cove services to SHA \`${SHORT_SHA}\`" \
-              --body-file /tmp/pr-body.md \
-              --base main \
-              --head "${BRANCH}"
-          fi
-
-  promote-prod:
-    name: Open homelab PR — promote staging to prod
+  packages:
+    name: packages/${{ matrix.package }}
     runs-on: ubuntu-latest
-    # Manual only: workflow_dispatch with promote_to_prod, from main.
-    if: github.event_name == 'workflow_dispatch' && inputs.promote_to_prod
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [entity, imgproxy]
 
     permissions:
       contents: read
 
     steps:
-      - name: Require main
-        if: github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::Promote to prod from main (this run is on ${{ github.ref_name }})."
-          exit 1
-
-      - name: Checkout homelab
+      - name: Checkout code
         uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
         with:
-          repository: danicajiao/homelab
-          token: ${{ secrets.HOMELAB_PAT }}
+          go-version-file: packages/${{ matrix.package }}/go.mod
+          # No external deps, so no go.sum for the cache to key on.
+          cache: false
 
-      - name: Copy staging tags to prod and open PR
-        env:
-          GH_TOKEN: ${{ secrets.HOMELAB_PAT }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          STAGING=apps/cove/overlays/staging/kustomization.yaml
-          PROD=apps/cove/overlays/prod/kustomization.yaml
-          SERVICES="cove-api cove-media cove-catalog cove-directory cove-user"
-          REG=us-central1-docker.pkg.dev/cove-6a685/services
+      - name: Run tests
+        working-directory: packages/${{ matrix.package }}
+        run: go test ./...
 
-          # The tag each service runs on staging: the newTag line after its name.
-          tag_in() { awk -v n="name: ${REG}/$2" '$0 ~ n"$" {f=1; next} f && /newTag:/ {print $2; exit}' "$1"; }
-
-          SUMMARY=""
-          for svc in $SERVICES; do
-            NEW=$(tag_in "$STAGING" "$svc"); OLD=$(tag_in "$PROD" "$svc")
-            if [ -z "$NEW" ] || [ -z "$OLD" ]; then
-              echo "::error::No images entry for ${svc} in staging or prod"
-              exit 1
-            fi
-            awk -v n="name: ${REG}/${svc}" -v t="$NEW" '
-              $0 ~ n"$" {f=1; print; next}
-              f && /newTag:/ {sub(/newTag: .*/, "newTag: " t); f=0}
-              {print}' "$PROD" > "$PROD.tmp" && mv "$PROD.tmp" "$PROD"
-            SUMMARY="${SUMMARY}| \`${svc}\` | \`${OLD}\` | \`${NEW}\` |"$'\n'
-          done
-
-          if git diff --quiet "$PROD"; then
-            echo "Prod already runs the staging tags. Nothing to promote."
-            exit 0
-          fi
-
-          # Name the branch after the cove-api tag (all services share one SHA
-          # after a normal staging deploy).
-          SHA=$(tag_in "$STAGING" cove-api); SHA=${SHA#sha-}; SHORT_SHA=${SHA:0:8}
-          BRANCH="deploy/cove-prod-sha-${SHORT_SHA}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -b "${BRANCH}"
-          git add "$PROD"
-          git commit -m "Promote cove services to prod at sha-${SHORT_SHA}"
-          git push --force-with-lease origin "${BRANCH}"
-
-          {
-            echo "## Deploy — prod"
-            echo ""
-            echo "Sets the prod overlay to the tags staging runs now."
-            echo ""
-            echo "| Service | Prod now | Promoted from staging |"
-            echo "|---|---|---|"
-            printf '%s' "$SUMMARY"
-            echo ""
-            echo "**Source:** [danicajiao/cove@${SHORT_SHA}](https://github.com/danicajiao/cove/commit/${SHA})"
-            echo "**CI run:** https://github.com/danicajiao/cove/actions/runs/${RUN_ID}"
-            echo ""
-            echo "## Checklist"
-            echo "- [ ] Staging verified on these tags"
-            echo "- [ ] Prod migrations for this release applied (see docs/DATABASE_MIGRATIONS.md)"
-          } > /tmp/pr-body.md
-
-          EXISTING_PR=$(gh pr list --repo danicajiao/homelab --head "${BRANCH}" --json url --jq '.[0].url // ""')
-          if [ -n "$EXISTING_PR" ]; then
-            echo "Branch updated. PR already open: ${EXISTING_PR}"
-          else
-            gh pr create \
-              --repo danicajiao/homelab \
-              --title "Promote cove services to prod at \`${SHORT_SHA}\`" \
-              --body-file /tmp/pr-body.md \
-              --base main \
-              --head "${BRANCH}"
-          fi
+      - name: Run vet
+        working-directory: packages/${{ matrix.package }}
+        run: go vet ./...
