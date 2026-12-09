@@ -1,0 +1,31 @@
+name: CD - Services
+
+# Placeholder so GitHub registers this workflow on the default branch, which
+# it requires before the workflow can be dispatched by hand. The real
+# cd-services.yml lives on integration/COVE-540-automate-deploys
+# (danicajiao/cove#544) and replaces this file when that branch merges.
+#
+# Dispatch with --ref integration/COVE-540-automate-deploys to run the real
+# workflow. This file has no workflow_run trigger, so nothing deploys
+# automatically from main.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "redeploy or promote (run with --ref on the integration branch)"
+        type: choice
+        options: [redeploy, promote]
+        required: true
+      sha:
+        description: "redeploy only: the full 40-character cove commit SHA."
+        type: string
+        required: false
+
+permissions: {}
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Placeholder. Dispatch with --ref integration/COVE-540-automate-deploys to run the real cd-services workflow."
