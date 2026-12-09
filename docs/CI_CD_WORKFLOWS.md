@@ -202,9 +202,9 @@ Deploys the images `ci-services.yml` builds. Staging deploys are automatic and g
 **Staging deploy** (`staging` job, `concurrency: cd-services-staging`, one at a time in order):
 
 1. Checks that every package has a `sha-<commit>` image in GAR
-2. Checks out homelab `main` with `HOMELAB_PAT`, and fails if `apps/cove/overlays/staging/kustomization.yaml` has no entry for a package
+2. Gets a homelab token from the `cove-cd` GitHub App, checks out homelab `main`, and fails if `apps/cove/overlays/staging/kustomization.yaml` has no entry for a package
 3. Sets every package to `newTag: sha-<commit>` with `.github/scripts/overlay-image.sh`, which also turns a `digest:` pin into a tag. If nothing changed, it stops there
-4. Refuses to commit if the change touches any file but the staging overlay, since this token can push past the homelab ruleset
+4. Refuses to commit if the change touches any file but the staging overlay, since the App can push past the homelab ruleset
 5. Commits "Deploy cove `<short-sha>` to staging", with the source commit, branch, build and run links in the body, and pushes to homelab `main`. A rejected push is rebased onto `main` and retried, up to five times
 6. Tags each package's `sha-<commit>` version `staging-<YYYYMMDD-HHMMSS>` (UTC) in GAR, so the cleanup policy keeps it
 
@@ -221,7 +221,7 @@ Both jobs write a run summary: the environment, commit, tags, and the homelab co
 
 **Integration branches and the database:** an integration-branch deploy can put staging's database ahead of `main` with a migration that exists only on that branch. A later `main` deploy then fails in the PreSync Job, because golang-migrate can't find the file for the current version. Merge or revert that branch's migration, then redeploy.
 
-**Required:** the `HOMELAB_PAT` secret (see [GitHub](#github)), and the `WIF_PROVIDER` and `WIF_SERVICE_ACCOUNT` variables. Adding GAR tags is covered by the CI service account's `roles/artifactregistry.writer`.
+**Required:** the `cove-cd` GitHub App (`CD_APP_ID` variable, `CD_APP_PRIVATE_KEY` secret; see [GitHub](#github)), and the `WIF_PROVIDER` and `WIF_SERVICE_ACCOUNT` variables. Adding GAR tags is covered by the CI service account's `roles/artifactregistry.writer`.
 
 ---
 
@@ -274,7 +274,7 @@ Not part of CI Gate, so a map that fails to build never blocks a merge. Needs Gi
 
 ## Required Secrets
 
-**Total: 10 secrets (9 required, 1 unused)**
+**Total: 11 secrets (9 required, 2 unused)**
 
 The following secrets must be configured in your GitHub repository settings:
 
@@ -291,7 +291,8 @@ The following secrets must be configured in your GitHub repository settings:
 
 ### GitHub
 - `GH_PAT`: GitHub Personal Access Token with repo permissions (used by iOS CD workflows for pushing version bump commits)
-- `HOMELAB_PAT`: token with `contents: write` and `pull_requests: write` on `danicajiao/homelab`, used by `cd-services.yml`. It must be able to push to homelab `main` past the default-branch ruleset for staging deploys ([#543](https://github.com/danicajiao/cove/issues/543))
+- `CD_APP_PRIVATE_KEY`: private key (`.pem`) of the `cove-cd` GitHub App, which `cd-services.yml` acts as on `danicajiao/homelab`. The App's ID is the `CD_APP_ID` **variable**. The App is owned by danicajiao, installed only on homelab, and has Contents and Pull requests read & write (Metadata read is automatic). It's the only bypass actor besides the Admin role on homelab's "Default branch protection" ruleset, so staging deploys push straight to `main`; the workflow refuses to write anything but the staging overlay there ([#543](https://github.com/danicajiao/cove/issues/543)). Each job mints a token that expires within an hour
+- `HOMELAB_PAT`: no longer used by any workflow; delete it once `cd-services.yml` has deployed with the App
 
 ### Claude Code
 - `CLAUDE_CODE_OAUTH_TOKEN`: OAuth token for the `@claude` GitHub action (`claude.yml`)

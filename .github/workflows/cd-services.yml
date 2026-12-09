@@ -22,8 +22,11 @@ name: CD - Services
 # - It triggers on ci-services.yml by its name, "CI - Services (Go)". PR runs
 #   of ci-services.yml belong to the CI workflow (workflow_call), so they
 #   don't trigger this; the `event == 'push'` check is a second guard.
-# - HOMELAB_PAT must be able to push to homelab main past its ruleset
-#   (danicajiao/cove#543). The deploy only ever writes
+# - It acts on homelab as the cove-cd GitHub App (danicajiao/cove#543),
+#   installed only on homelab with Contents and Pull requests write. Each job
+#   mints a short-lived token from vars.CD_APP_ID and secrets.CD_APP_PRIVATE_KEY.
+#   The App is a bypass actor on homelab's default-branch ruleset so staging
+#   deploys can push to main; the deploy only ever writes
 #   apps/cove/overlays/staging/kustomization.yaml and fails if its commit
 #   touches anything else.
 # - An integration-branch deploy can put staging's database ahead of main (a
@@ -136,12 +139,31 @@ jobs:
           path: cove
           sparse-checkout: .github/scripts
 
+      - name: Get a homelab token (cove-cd App)
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CD_APP_ID }}
+          private-key: ${{ secrets.CD_APP_PRIVATE_KEY }}
+          owner: danicajiao
+          repositories: homelab
+
+      # Commits are authored as the App's bot user.
+      - name: Use the App's bot identity
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)
+          echo "BOT_NAME=${SLUG}[bot]" >> "$GITHUB_ENV"
+          echo "BOT_EMAIL=${id}+${SLUG}[bot]@users.noreply.github.com" >> "$GITHUB_ENV"
+
       - name: Check out homelab
         uses: actions/checkout@v6
         with:
           repository: danicajiao/homelab
           ref: main
-          token: ${{ secrets.HOMELAB_PAT }}
+          token: ${{ steps.app.outputs.token }}
           path: homelab
 
       - name: Set the staging tags and push to homelab main
@@ -185,8 +207,8 @@ jobs:
             exit 1
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "$BOT_NAME"
+          git config user.email "$BOT_EMAIL"
           {
             echo "Deploy cove $SHORT to staging"
             echo
@@ -277,12 +299,31 @@ jobs:
           path: cove
           sparse-checkout: .github/scripts
 
+      - name: Get a homelab token (cove-cd App)
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CD_APP_ID }}
+          private-key: ${{ secrets.CD_APP_PRIVATE_KEY }}
+          owner: danicajiao
+          repositories: homelab
+
+      # Commits are authored as the App's bot user.
+      - name: Use the App's bot identity
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)
+          echo "BOT_NAME=${SLUG}[bot]" >> "$GITHUB_ENV"
+          echo "BOT_EMAIL=${id}+${SLUG}[bot]@users.noreply.github.com" >> "$GITHUB_ENV"
+
       - name: Check out homelab
         uses: actions/checkout@v6
         with:
           repository: danicajiao/homelab
           ref: main
-          token: ${{ secrets.HOMELAB_PAT }}
+          token: ${{ steps.app.outputs.token }}
           path: homelab
 
       - name: Copy staging's tags to the prod overlay
@@ -326,14 +367,14 @@ jobs:
         if: steps.copy.outputs.changed == 'true'
         working-directory: homelab
         env:
-          GH_TOKEN: ${{ secrets.HOMELAB_PAT }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           SHA: ${{ steps.copy.outputs.sha }}
           SHORT: ${{ steps.copy.outputs.short }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           branch="deploy/cove-prod-sha-$SHORT"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "$BOT_NAME"
+          git config user.email "$BOT_EMAIL"
           git checkout -q -b "$branch"
           git add "$PROD_OVERLAY"
           git commit -q -m "Promote cove $SHORT to prod" -m "Source: danicajiao/cove@$SHA" -m "Promote run: $RUN_URL"
