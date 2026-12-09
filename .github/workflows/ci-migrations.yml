@@ -1,0 +1,76 @@
+name: CI - Migrations
+
+# Called by ci.yml when a PR touches migrations. Two checks:
+# - Migration versions: scripts/check-migration-versions.sh on every
+#   service's migrations (names, duplicate versions, up/down pairs).
+# - Squawk: lints only the migration files the PR adds or changes. Existing
+#   migrations are history and aren't edited, so they aren't linted.
+#   Rules that are off, and why, are in .squawk.toml.
+#
+# Migrations run unattended in an Argo CD PreSync Job on staging, so these
+# catch a duplicate version or a lock-heavy statement before anyone merges it.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  SQUAWK_VERSION: 2.74.0
+  # From the release asset's digest (gh api repos/sbdchd/squawk/releases/tags/v<version>).
+  SQUAWK_SHA256: 62e2df12169cfdc77bb5f151261cdce419db9b72c49816d6fbcc421314bf1083
+
+jobs:
+  versions:
+    name: Migration versions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check migration names and versions
+        run: scripts/check-migration-versions.sh
+
+  squawk:
+    name: Squawk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: List changed migrations
+        id: files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          FILES=$(git diff --name-only --diff-filter=AM "origin/$BASE_REF...HEAD" -- 'services/*/migrations/*.sql' \
+            | grep -v '/_archive/' || true)
+          if [ -z "$FILES" ]; then
+            echo "No added or changed migrations to lint."
+          else
+            echo "Linting:"; echo "$FILES"
+          fi
+          {
+            echo "files<<EOF"
+            echo "$FILES"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install squawk
+        if: steps.files.outputs.files != ''
+        run: |
+          curl -fsSL -o squawk "https://github.com/sbdchd/squawk/releases/download/v${SQUAWK_VERSION}/squawk-linux-x64"
+          echo "${SQUAWK_SHA256}  squawk" | sha256sum -c -
+          chmod +x squawk
+          sudo mv squawk /usr/local/bin/squawk
+          squawk --version
+
+      - name: Lint with squawk
+        if: steps.files.outputs.files != ''
+        env:
+          FILES: ${{ steps.files.outputs.files }}
+        run: |
+          # One path per line; none contain spaces (check-migration-versions.sh
+          # enforces the naming).
+          # shellcheck disable=SC2086
+          squawk $FILES

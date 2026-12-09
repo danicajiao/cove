@@ -7,6 +7,7 @@ Operational runbook for running, debugging, and managing schema migrations again
 - [Overview](#overview)
 - [Prerequisites](#prerequisites)
 - [Connecting to the cluster](#connecting-to-the-cluster)
+- [Writing a migration](#writing-a-migration)
 - [Running migrations](#running-migrations)
 - [Deploys that pair migrations with images](#deploys-that-pair-migrations-with-images)
 - [Setting up an empty database](#setting-up-an-empty-database)
@@ -89,6 +90,35 @@ Prod:
 kubectl get secret -n cove-prod cove-db-app \
   -o jsonpath='{.data.password}' | base64 -d
 ```
+
+---
+
+## Writing a migration
+
+Add a pair to the owning service's `migrations/` directory with the next version: `NNNNNN_<snake_case>.up.sql` and the matching `.down.sql`. CI checks both files with [CI - Migrations](CI_CD_WORKFLOWS.md#8-ci---migrations-ci-migrationsyml): names, a unique version, and the pair. Run the same check locally:
+
+```bash
+scripts/check-migration-versions.sh
+```
+
+CI also lints the new up migration with [squawk](https://squawkhq.com/docs/rules). Migrations run unattended in an Argo CD PreSync Job, so squawk asks for timeouts on any DDL. A statement waiting on a lock then fails the deploy instead of hanging it:
+
+```sql
+SET lock_timeout = '5s';
+SET statement_timeout = '60s';
+
+ALTER TABLE catalog.items ADD COLUMN subtitle text;
+```
+
+When a migration breaks a rule on purpose, ignore that rule for that statement and say why:
+
+```sql
+-- Old pods stopped reading brand_id in the previous release.
+-- squawk-ignore ban-drop-column
+ALTER TABLE catalog.items DROP COLUMN brand_id;
+```
+
+[`.squawk.toml`](../.squawk.toml) lists the rules that are off for every migration, with reasons. Seed migrations that only insert rows pass as they are.
 
 ---
 

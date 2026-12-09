@@ -27,6 +27,7 @@ jobs:
       swift: ${{ steps.filter.outputs.swift }}
       services: ${{ steps.filter.outputs.services }}
       openapi: ${{ steps.filter.outputs.openapi }}
+      migrations: ${{ steps.filter.outputs.migrations }}
     steps:
       - name: Check changed files
         id: filter
@@ -54,6 +55,7 @@ jobs:
             echo "swift=$(matches '^apps/ios/.*\.swift$|^\.github/workflows/ci-ios\.yml$')"
             echo "services=$(matches '^services/cove-(api|media|catalog|directory|user)/|^packages/(entity|imgproxy)/|^scripts/(migration-order|migrate-fresh\.sh|seed\.sh)$|^seeds/|^deploy/cove-migrate/|^\.github/workflows/ci-services\.yml$')"
             echo "openapi=$(matches '^services/cove-(api|media|catalog|directory|user)/api/|^\.github/workflows/ci-openapi\.yml$')"
+            echo "migrations=$(matches '^services/[^/]+/migrations/|^scripts/(migration-order|check-migration-versions\.sh)$|^\.squawk\.toml$|^\.github/workflows/ci-migrations\.yml$')"
           } | tee -a "$GITHUB_OUTPUT"
 
   ios:
@@ -86,9 +88,17 @@ jobs:
     permissions:
       contents: read
 
+  migrations:
+    name: Migrations
+    needs: changes
+    if: needs.changes.outputs.migrations == 'true'
+    uses: ./.github/workflows/ci-migrations.yml
+    permissions:
+      contents: read
+
   gate:
     name: CI Gate
-    needs: [changes, ios, services, openapi]
+    needs: [changes, ios, services, openapi, migrations]
     if: always()
     runs-on: ubuntu-latest
     steps:
