@@ -2,6 +2,8 @@
 
 This document describes the CI/CD workflows configured for the Cove project. **CI** checks and builds: iOS lint, build and test; backend service tests and image builds pushed to Google Artifact Registry (GAR); OpenAPI spec linting; and migration checks. **CD** ships: iOS builds to TestFlight and the App Store, and service images to staging (automatic) and prod (a homelab PR). The architecture map published to GitHub Pages and an on-demand Claude Code assistant round it out.
 
+[CI_CD_WORKFLOWS.html](CI_CD_WORKFLOWS.html) is an interactive version: step through each scenario on a diagram (a PR, a merge, a promotion, a failed migration, the iOS releases) and paste changed paths to see which checks run. Open it in a browser, since GitHub shows HTML files as source.
+
 ## Architecture
 
 ```mermaid
@@ -57,6 +59,16 @@ The Cove project uses GitHub Actions for continuous integration and deployment:
 - **Architecture map** rebuilt on path-filtered PRs and published to GitHub Pages from main
 
 ## Workflows
+
+### Pull requests: CI (`ci.yml`) and CI Gate
+
+**Trigger:** every pull request. It's the only workflow that runs on `pull_request`, apart from the [architecture map](#9-architecture-map-architecture-mapyml).
+
+**Detect changes** lists the PR's files with the GitHub API and sets one output per area (`ios`, `swift`, `services`, `openapi`, `migrations`), using the same path rules as each workflow's push filter. A change to `ci.yml` itself sets them all. Each matching workflow then runs as a called workflow: [iOS](#1-ci---ios-ci-iosyml), [Services](#4-ci---services-ci-servicesyml), [OpenAPI](#6-ci---openapi-lint-ci-openapiyml) and [Migrations](#7-ci---migrations-ci-migrationsyml).
+
+**CI Gate** is the single required check on `main`. It waits for all of them and fails only if one failed or was cancelled; a skipped workflow passes. The path filtering lives here, not in the called workflows, because a required check that never reports leaves the PR waiting forever.
+
+**Concurrency:** a new push to the PR cancels its older run.
 
 ### 1. CI - iOS (`ci-ios.yml`)
 

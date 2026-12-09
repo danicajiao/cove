@@ -19,7 +19,7 @@ Welcome to the documentation for the Cove iOS app.
   - Firebase data model (historical; Firestore retired in Phase 3)
 
 ### CI/CD
-- **[CI/CD Workflows](CI_CD_WORKFLOWS.md)** - All workflows, versioning, and deployment
+- **[CI/CD Workflows](CI_CD_WORKFLOWS.md)** - All workflows, versioning, and deployment. [Interactive version](CI_CD_WORKFLOWS.html) (open in a browser)
   - Workflow overview and architecture
   - TestFlight and App Store deployment
   - Backend service CI (test, build, push to GAR) and CD (staging deploys, prod promotion through a homelab PR)
@@ -68,7 +68,7 @@ Welcome to the documentation for the Cove iOS app.
 → Follow [Secrets Setup Guide](SECRETS_SETUP.md)
 
 ### I want to understand the CI/CD workflows
-→ Read [CI/CD Workflows](CI_CD_WORKFLOWS.md)
+→ Read [CI/CD Workflows](CI_CD_WORKFLOWS.md), or step through [the interactive version](CI_CD_WORKFLOWS.html)
 
 ### Something in CI/CD isn't working
 → See Troubleshooting section in [CI/CD Workflows](CI_CD_WORKFLOWS.md)
