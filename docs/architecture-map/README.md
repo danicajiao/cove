@@ -19,7 +19,7 @@ From the repo root:
 docs/architecture-map/generate.sh
 ```
 
-This writes `docs/ARCHITECTURE_MAP.html` (gitignored); open it in a browser. You need `ruby` and `psql`. By default the throwaway database is built on the staging Postgres pod through `kubectl`; it's migrated with seed data only and dropped afterwards, and staging data is never read. To use a local Postgres with PostGIS and ltree instead, set `PSQL=psql` and the usual `PGHOST`, `PGPORT` and `PGUSER` variables.
+This writes `docs/ARCHITECTURE_MAP.html` (gitignored); open it in a browser. You need `ruby` and `psql`. By default the throwaway database is built on the staging Postgres pod through `kubectl`; it's migrated and given the demo data in [`seeds/`](../../seeds/README.md) (no real data), then dropped afterwards, and staging data is never read. To use a local Postgres with PostGIS and ltree instead, set `PSQL=psql` and the usual `PGHOST`, `PGPORT` and `PGUSER` variables.
 
 ## Where each part comes from
 

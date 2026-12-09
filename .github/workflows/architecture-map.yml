@@ -18,6 +18,7 @@ on:
       - 'apps/ios/Cove/Networking/CoveAPIClient.swift'
       - 'docs/architecture-map/**'
       - 'scripts/migration-order'
+      - 'seeds/**'
       - '.github/workflows/architecture-map.yml'
   pull_request:
     paths:
@@ -28,6 +29,7 @@ on:
       - 'apps/ios/Cove/Networking/CoveAPIClient.swift'
       - 'docs/architecture-map/**'
       - 'scripts/migration-order'
+      - 'seeds/**'
       - '.github/workflows/architecture-map.yml'
   workflow_dispatch:
 

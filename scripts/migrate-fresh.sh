@@ -4,7 +4,8 @@
 #   scripts/migrate-fresh.sh 'postgres://app:<password>@localhost:5432/cove?sslmode=disable'
 #
 # Meant for an empty database: a new environment, a local setup or a test
-# database. It never migrates down: a step a service is already past is
+# database. For demo data on a local or test database, run scripts/seed.sh
+# after it. It never migrates down: a step a service is already past is
 # skipped, so on an existing database it does the same as each service's `up`.
 #
 # Needs the golang-migrate CLI (`migrate`). The database needs the postgis and

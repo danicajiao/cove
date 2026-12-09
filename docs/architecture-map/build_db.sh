@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds a throwaway database from every service's migrations (seed data only),
-# dumps its schema, foreign keys, row counts and sample rows as JSON, then
+# Builds a throwaway database from every service's migrations and the demo data
+# in seeds/ (no real data), dumps its schema, foreign keys, row counts and sample rows as JSON, then
 # drops it. Never reads staging or production data.
 #
 #   ./build_db.sh <repo-root> <out.json>
@@ -48,6 +48,14 @@ while read -r service target; do
   if [ "$target" = up ]; then to=999999; else to=$target; fi
   reached="$service=$to $reached"
 done < <(grep -v -E '^[[:space:]]*(#|$)' "$root/scripts/migration-order")
+
+# The demo data in seeds/, after the migrations, like scripts/seed.sh.
+shopt -s nullglob
+seeds=("$root"/seeds/[0-9][0-9][0-9]_*.sql)
+shopt -u nullglob
+for f in ${seeds[@]+"${seeds[@]}"}; do
+  { echo "SET ROLE app;"; cat "$f"; } | q -q -1 -d "$DB" >/dev/null 2>&1 || { echo "seed failed: $f" >&2; exit 1; }
+done
 
 q -qAt -d "$DB" < "$here/schema.sql" > "$out"
 echo "dumped $(grep -o '"schema"' "$out" | wc -l | tr -d ' ') tables" >&2
