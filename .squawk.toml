@@ -1,0 +1,6 @@
+# Squawk config for ci-migrations.yml. See https://squawkhq.com/docs/rules.
+pg_version = "17"
+# golang-migrate sends each file as one multi-statement query, which Postgres
+# runs as a single implicit transaction.
+assume_in_transaction = true
+excluded_rules = []
