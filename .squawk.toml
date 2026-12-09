@@ -1,6 +1,40 @@
-# Squawk config for ci-migrations.yml. See https://squawkhq.com/docs/rules.
+# Squawk config for .github/workflows/ci-migrations.yml, which lints the
+# migrations a PR adds or changes. Rules: https://squawkhq.com/docs/rules
+#
+# A warning fails CI. When a migration breaks a rule on purpose (a rename or
+# drop that's part of an expand/contract change, a constraint on a small
+# table), ignore it for that statement with a reason next to it:
+#
+#   -- Old pods don't read brand_id since <PR>; safe to drop.
+#   -- squawk-ignore ban-drop-column
+#   ALTER TABLE catalog.items DROP COLUMN brand_id;
+#
+# Lock and statement timeouts stay on: migrations run unattended in an Argo CD
+# PreSync Job, so a migration that would wait on a lock should give up rather
+# than hang the deploy. Start a DDL migration with, for example:
+#
+#   SET LOCAL lock_timeout = '5s';
+#   SET LOCAL statement_timeout = '60s';
+
 pg_version = "17"
+
 # golang-migrate sends each file as one multi-statement query, which Postgres
 # runs as a single implicit transaction.
 assume_in_transaction = true
-excluded_rules = []
+
+excluded_rules = [
+    # CREATE/DROP INDEX CONCURRENTLY can't run inside a transaction, and every
+    # migration file runs in one. Cove's tables are small enough for a normal
+    # index build.
+    "require-concurrent-index-creation",
+    "require-concurrent-index-deletion",
+    # IDs are uuid. The int columns are small values (sort orders, prices in
+    # cents, counts) that won't reach 2^31.
+    "prefer-bigint-over-int",
+]
+
+# Down migrations undo an up migration, so they drop and rename by design.
+# They never run in a deploy, only by hand.
+excluded_paths = [
+    "*.down.sql",
+]
