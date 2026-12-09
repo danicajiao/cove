@@ -21,8 +21,8 @@
 #   adds, so directory is up before catalog goes past 000011
 #   (danicajiao/cove#522).
 
-cove-catalog 7
 cove-directory 4
+cove-catalog 7
 cove-user 3
 
 cove-directory 10
