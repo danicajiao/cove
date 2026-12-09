@@ -342,9 +342,10 @@ A "version" is one manifest. Builds from before #541 are three versions each (in
    ```bash
    REG=us-central1-docker.pkg.dev/cove-6a685/services
    TS=$(date -u +%Y%m%d-%H%M%S)
-   # For every package and tag the overlay pins (read them from homelab's
-   # apps/cove/overlays/<env>/kustomization.yaml):
-   gcloud artifacts docker tags add "$REG/<package>:<sha-tag>" "$REG/<package>:prod-$TS"
+   # For every PACKAGE and the SHA_TAG the overlay pins (read them from
+   # homelab's apps/cove/overlays/<env>/kustomization.yaml):
+   # Braces matter in zsh: "$p:sha-..." would be read as a :s modifier.
+   gcloud artifacts docker tags add "${REG}/${PACKAGE}:${SHA_TAG}" "${REG}/${PACKAGE}:prod-${TS}"
    ```
 
 2. **Dry-run the policy:**
