@@ -304,16 +304,82 @@ At that point, replacing the `X-Cove-Uid` header with an internal JWT signed by 
 
 ## Container images
 
-Images are stored in Google Artifact Registry under the `cove-6a685` project:
+Images are stored in Google Artifact Registry, in the Docker repository `services` (project `cove-6a685`, location `us-central1`):
 
 ```
-us-central1-docker.pkg.dev/cove-6a685/services/cove-api:sha-abc1234
-us-central1-docker.pkg.dev/cove-6a685/services/cove-media:sha-abc1234
-us-central1-docker.pkg.dev/cove-6a685/services/cove-catalog:sha-abc1234
-us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-abc1234
+us-central1-docker.pkg.dev/cove-6a685/services/cove-api:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-media:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-catalog:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-directory:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-migrate:sha-<commit>
 ```
 
-Tags use the Git commit SHA (not `latest`) so every deployed version is traceable. The staging overlay pins the `sha-*` tag from the most recent build on `main`; the prod overlay gets the same tags only when staging is promoted by hand. Images are built by `ci-services.yml` on `main` and `integration/**`; staging bumps and prod promotion are moving to `cd-services.yml` ([#544](https://github.com/danicajiao/cove/issues/544)).
+`ci-services.yml` builds every package on pushes to `main` and `integration/**` and tags it `sha-<full commit>` (never `latest`), so every deployed version is traceable. Each build is one Docker image manifest (`provenance: false`). Builds from before #541 are an OCI index plus an untagged image and an untagged attestation, so they show as three versions. `cd-services.yml` deploys the images and tags them for the cleanup policy. A staging deploy moves `staging-current` to the deployed version, so exactly one version per package has it; the homelab "Deploy cove … to staging" commits are the staging history. A promotion adds a dated `prod-<YYYYMMDD-HHMMSS>` (UTC) tag when its PR opens, and those stay as the release record. See [CD - Services](CI_CD_WORKFLOWS.md#6-cd---services-cd-servicesyml).
+
+### Repository settings: cleanup policy
+
+**The repository isn't managed by IaC.** Neither this repo nor `danicajiao/homelab` has Terraform or similar for it; its settings are applied with `gcloud` by someone with `roles/artifactregistry.repoAdmin` (or Owner) on `cove-6a685`. The CI service account only has `writer`, which can push and add tags but can't change these settings.
+
+**Cleanup policy:** [`deploy/gar/cleanup-policy.json`](../deploy/gar/cleanup-policy.json).
+
+| Policy | Action | Keeps or deletes |
+|---|---|---|
+| `keep-recent` | Keep | The 5 newest versions of each package |
+| `keep-deployed` | Keep | Versions tagged `staging-current` (what staging runs now) or `prod-*` (everything prod has run) |
+| `delete-rest` | Delete | Every other version older than 7 days, tagged or not |
+
+A keep policy wins over a delete policy. The 7-day grace leaves time to deploy or promote a fresh build before cleanup can reach it. GAR runs cleanup in a background job about once a day.
+
+A "version" is one manifest. Builds from before #541 are three versions each (index, image, attestation), so for those the 5 newest versions cover one or two builds. Since #541 each build is one version.
+
+**Tags are not immutable, on purpose.** GAR won't delete a tagged version while immutable tags are on, and every build carries a `sha-` tag, so with immutability the cleanup policy could only remove untagged leftovers. Mutable tags are also what lets CD move `staging-current`. Nothing moves a `sha-` or `prod-` tag: `ci-services.yml` skips the build and push when `sha-<commit>` already exists, and promotions add a new dated `prod-` tag each time.
+
+**Applying them, in this order:**
+
+1. **Tag what's deployed now.** Before any policy can delete, the version staging runs must carry `staging-current` and every version prod runs a `prod-` tag. CD tags versions as it deploys them; anything deployed before CD (or by hand) needs one added:
+
+   ```bash
+   REG=us-central1-docker.pkg.dev/cove-6a685/services
+   TS=$(date -u +%Y%m%d-%H%M%S)
+   # For every PACKAGE and the SHA_TAG the overlay pins (read them from
+   # homelab's apps/cove/overlays/<env>/kustomization.yaml):
+   # Braces matter in zsh: "$p:sha-..." would be read as a :s modifier.
+   gcloud artifacts docker tags add "${REG}/${PACKAGE}:${SHA_TAG}" "${REG}/${PACKAGE}:prod-${TS}"
+   ```
+
+2. **Dry-run the policy:**
+
+   ```bash
+   gcloud artifacts repositories set-cleanup-policies services \
+     --project=cove-6a685 --location=us-central1 \
+     --policy=deploy/gar/cleanup-policy.json --dry-run
+   ```
+
+3. **Check the dry run.** Dry-run results are only logged when Data Write audit logs are on for Artifact Registry (IAM & Admin → Audit logs → Artifact Registry API → Data write). Turn that on first. Then, after the next background run (up to a day), list what it would delete:
+
+   ```bash
+   gcloud logging read 'protoPayload.serviceName="artifactregistry.googleapis.com" AND protoPayload.request.parent="projects/cove-6a685/locations/us-central1/repositories/services/packages/-" AND protoPayload.request.validateOnly=true' \
+     --resource-names="projects/cove-6a685" --project=cove-6a685
+   ```
+
+   None of these may be in the list: a version tagged `staging-current` or `prod-*`, or any of a package's 5 newest versions. GAR never deletes an image a parent manifest still references, so the untagged image inside a kept pre-#541 index is safe; it goes once its index is deleted. If the dry run would delete something it shouldn't, fix the policy before going on.
+
+4. **Enforce it:**
+
+   ```bash
+   gcloud artifacts repositories set-cleanup-policies services \
+     --project=cove-6a685 --location=us-central1 \
+     --policy=deploy/gar/cleanup-policy.json --no-dry-run
+   ```
+
+To read the current settings:
+
+```bash
+gcloud artifacts repositories describe services --project=cove-6a685 --location=us-central1
+gcloud artifacts repositories list-cleanup-policies services --project=cove-6a685 --location=us-central1
+gcloud artifacts docker images list us-central1-docker.pkg.dev/cove-6a685/services --include-tags
+```
 
 ---
 

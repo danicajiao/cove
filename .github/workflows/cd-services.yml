@@ -33,10 +33,12 @@ name: CD - Services
 #   migration that exists only on that branch). A later main deploy then fails
 #   in the PreSync Job: golang-migrate can't find the file for the current
 #   version. Merge or revert that branch's migration, then redeploy.
-# - Every deployed version also gets a dated GAR tag (staging-<UTC time>,
-#   prod-<UTC time> on promote) so the registry cleanup policy keeps it
-#   (danicajiao/cove#545). A promotion PR that is never merged still leaves
-#   its prod- tags.
+# - GAR tags that the registry cleanup policy keeps (danicajiao/cove#545):
+#   a staging deploy moves staging-current to the deployed version (the
+#   previous one loses it and becomes eligible for cleanup; homelab's git log
+#   is the staging history). A promote adds a dated prod-<UTC time> tag,
+#   which stays as the release record. A promotion PR that is never merged
+#   still leaves its prod- tags.
 
 on:
   workflow_run:
@@ -246,7 +248,9 @@ jobs:
         env:
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          tag=staging-$(date -u +%Y%m%d-%H%M%S)
+          # Tags are mutable, so this moves staging-current off the version
+          # staging ran before.
+          tag=staging-current
           for pkg in $PACKAGES; do
             gcloud artifacts docker tags add "$REGISTRY/$pkg:sha-$SHA" "$REGISTRY/$pkg:$tag" --quiet
           done
