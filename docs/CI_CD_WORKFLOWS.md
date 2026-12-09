@@ -206,7 +206,7 @@ Deploys the images `ci-services.yml` builds. Staging deploys are automatic and g
 3. Sets every package to `newTag: sha-<commit>` with `.github/scripts/overlay-image.sh`, which also turns a `digest:` pin into a tag. If nothing changed, it stops there
 4. Refuses to commit if the change touches any file but the staging overlay, since the App can push past the homelab ruleset
 5. Commits "Deploy cove `<short-sha>` to staging", with the source commit, branch, build and run links in the body, and pushes to homelab `main`. A rejected push is rebased onto `main` and retried, up to five times
-6. Tags each package's `sha-<commit>` version `staging-<YYYYMMDD-HHMMSS>` (UTC) in GAR, so the cleanup policy keeps it
+6. Moves the GAR tag `staging-current` to each package's `sha-<commit>` version, so the cleanup policy keeps what staging runs. The version staging ran before loses the tag; the homelab commits are the deploy history
 
 Argo CD then syncs staging: migrate (PreSync), the rollout, then seed (PostSync).
 

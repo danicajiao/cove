@@ -315,7 +315,7 @@ us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-<commit>
 us-central1-docker.pkg.dev/cove-6a685/services/cove-migrate:sha-<commit>
 ```
 
-`ci-services.yml` builds every package on pushes to `main` and `integration/**` and tags it `sha-<full commit>` (never `latest`), so every deployed version is traceable. Each build is one Docker image manifest (`provenance: false`). Builds from before #541 are an OCI index plus an untagged image and an untagged attestation, so they show as three versions. `cd-services.yml` deploys the images and adds dated tags: `staging-<YYYYMMDD-HHMMSS>` (UTC) when a version goes to staging, and `prod-<YYYYMMDD-HHMMSS>` when a promotion PR opens. See [CD - Services](CI_CD_WORKFLOWS.md#6-cd---services-cd-servicesyml).
+`ci-services.yml` builds every package on pushes to `main` and `integration/**` and tags it `sha-<full commit>` (never `latest`), so every deployed version is traceable. Each build is one Docker image manifest (`provenance: false`). Builds from before #541 are an OCI index plus an untagged image and an untagged attestation, so they show as three versions. `cd-services.yml` deploys the images and tags them for the cleanup policy. A staging deploy moves `staging-current` to the deployed version, so exactly one version per package has it; the homelab "Deploy cove … to staging" commits are the staging history. A promotion adds a dated `prod-<YYYYMMDD-HHMMSS>` (UTC) tag when its PR opens, and those stay as the release record. See [CD - Services](CI_CD_WORKFLOWS.md#6-cd---services-cd-servicesyml).
 
 ### Repository settings: cleanup policy
 
@@ -326,18 +326,18 @@ us-central1-docker.pkg.dev/cove-6a685/services/cove-migrate:sha-<commit>
 | Policy | Action | Keeps or deletes |
 |---|---|---|
 | `keep-recent` | Keep | The 5 newest versions of each package |
-| `keep-deployed` | Keep | Versions tagged `prod-*` or `staging-*`: everything staging or prod has run |
+| `keep-deployed` | Keep | Versions tagged `staging-current` (what staging runs now) or `prod-*` (everything prod has run) |
 | `delete-rest` | Delete | Every other version older than 7 days, tagged or not |
 
 A keep policy wins over a delete policy. The 7-day grace leaves time to deploy or promote a fresh build before cleanup can reach it. GAR runs cleanup in a background job about once a day.
 
 A "version" is one manifest. Builds from before #541 are three versions each (index, image, attestation), so for those the 5 newest versions cover one or two builds. Since #541 each build is one version.
 
-**Tags are not immutable, on purpose.** GAR won't delete a tagged version while immutable tags are on, and every build carries a `sha-` tag, so with immutability the cleanup policy could only remove untagged leftovers. Little is lost without it: `ci-services.yml` skips the build and push when `sha-<commit>` already exists, so it never moves a tag, and `cd-services.yml` only adds new dated tags.
+**Tags are not immutable, on purpose.** GAR won't delete a tagged version while immutable tags are on, and every build carries a `sha-` tag, so with immutability the cleanup policy could only remove untagged leftovers. Mutable tags are also what lets CD move `staging-current`. Nothing moves a `sha-` or `prod-` tag: `ci-services.yml` skips the build and push when `sha-<commit>` already exists, and promotions add a new dated `prod-` tag each time.
 
 **Applying them, in this order:**
 
-1. **Tag what's deployed now.** Before any policy can delete, every version staging and prod run must carry a `staging-` or `prod-` tag. CD tags versions as it deploys them; anything deployed before CD (or by hand) needs one added:
+1. **Tag what's deployed now.** Before any policy can delete, the version staging runs must carry `staging-current` and every version prod runs a `prod-` tag. CD tags versions as it deploys them; anything deployed before CD (or by hand) needs one added:
 
    ```bash
    REG=us-central1-docker.pkg.dev/cove-6a685/services
@@ -363,7 +363,7 @@ A "version" is one manifest. Builds from before #541 are three versions each (in
      --resource-names="projects/cove-6a685" --project=cove-6a685
    ```
 
-   None of these may be in the list: a `prod-*` or `staging-*` tagged version, or any of a package's 5 newest versions. GAR never deletes an image a parent manifest still references, so the untagged image inside a kept pre-#541 index is safe; it goes once its index is deleted. If the dry run would delete something it shouldn't, fix the policy before going on.
+   None of these may be in the list: a version tagged `staging-current` or `prod-*`, or any of a package's 5 newest versions. GAR never deletes an image a parent manifest still references, so the untagged image inside a kept pre-#541 index is safe; it goes once its index is deleted. If the dry run would delete something it shouldn't, fix the policy before going on.
 
 4. **Enforce it:**
 

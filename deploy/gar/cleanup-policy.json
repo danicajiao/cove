@@ -7,7 +7,7 @@
   {
     "name": "keep-deployed",
     "action": {"type": "Keep"},
-    "condition": {"tagState": "tagged", "tagPrefixes": ["prod-", "staging-"]}
+    "condition": {"tagState": "tagged", "tagPrefixes": ["prod-", "staging-current"]}
   },
   {
     "name": "delete-rest",
