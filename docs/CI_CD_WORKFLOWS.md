@@ -1,6 +1,8 @@
 # CI/CD Workflows Documentation
 
-This document describes the CI/CD workflows configured for the Cove project — iOS app deployment to TestFlight and App Store, backend service builds and image pushes to Google Artifact Registry (GAR), OpenAPI spec linting, and the architecture map published to GitHub Pages, and an on-demand Claude Code assistant.
+This document describes the CI/CD workflows configured for the Cove project. **CI** checks and builds: iOS lint, build and test; backend service tests and image builds pushed to Google Artifact Registry (GAR); OpenAPI spec linting; and migration checks. **CD** ships: iOS builds to TestFlight and the App Store, and service images to staging (automatic) and prod (a homelab PR). The architecture map published to GitHub Pages and an on-demand Claude Code assistant round it out.
+
+[CI_CD_WORKFLOWS.html](CI_CD_WORKFLOWS.html) is an interactive version: step through each scenario on a diagram (a PR, a merge, a promotion, a failed migration, the iOS releases) and paste changed paths to see which checks run. Open it in a browser, since GitHub shows HTML files as source.
 
 ## Architecture
 
@@ -50,12 +52,23 @@ The Cove project uses GitHub Actions for continuous integration and deployment:
 - **Automated iOS quality checks** on pull requests (linting only)
 - **Automated iOS build and test** on main branch pushes
 - **Automated backend service builds** on path-filtered PRs, with images pushed to GAR from `main` and `integration/**`
-- **Automated staging deploys** of every successful push build, and **manual prod promotion** through a homelab PR
+- **Automated migration checks** on PRs that touch migrations: version numbering and a squawk lint
+- **Automated staging deploys** of every successful push build, with migrations run by an Argo CD PreSync Job and demo data by a PostSync Job, and **manual prod promotion** through a homelab PR
 - **Auto-incrementing build numbers** for each iOS deployment
-- **Manual marketing version bumps** only when releasing to App Store
+- **Manual marketing version bumps** on `main` before the TestFlight build that becomes an App Store release
 - **Architecture map** rebuilt on path-filtered PRs and published to GitHub Pages from main
 
 ## Workflows
+
+### Pull requests: CI (`ci.yml`) and CI Gate
+
+**Trigger:** every pull request. It's the only workflow that runs on `pull_request`, apart from the [architecture map](#9-architecture-map-architecture-mapyml).
+
+**Detect changes** lists the PR's files with the GitHub API and sets one output per area (`ios`, `swift`, `services`, `openapi`, `migrations`), using the same path rules as each workflow's push filter. A change to `ci.yml` itself sets them all. Each matching workflow then runs as a called workflow: [iOS](#1-ci---ios-ci-iosyml), [Services](#4-ci---services-ci-servicesyml), [OpenAPI](#6-ci---openapi-lint-ci-openapiyml) and [Migrations](#7-ci---migrations-ci-migrationsyml).
+
+**CI Gate** is the single required check on `main`. It waits for all of them and fails only if one failed or was cancelled; a skipped workflow passes. The path filtering lives here, not in the called workflows, because a required check that never reports leaves the PR waiting forever.
+
+**Concurrency:** a new push to the PR cancels its older run.
 
 ### 1. CI - iOS (`ci-ios.yml`)
 
@@ -125,7 +138,7 @@ Two jobs run depending on the event — only one fires per run:
 
 **Required Secrets:** All 8 secrets (see Required Secrets section below)
 
-### 4. CD - Release to App Store (`cd-ios-appstore.yml`)
+### 3. CD - Release to App Store (`cd-ios-appstore.yml`)
 
 **Trigger:** Manual workflow dispatch, from a TestFlight release tag
 
@@ -159,14 +172,14 @@ Actions → **CD - Release to App Store (iOS)** → **Run workflow** → **Use w
 
 #### iOS releases and the prod API
 
-TestFlight and App Store builds are Release builds, and Release builds call the prod API: `APIEnvironment.current` is `.production` (`https://api.coveapp.dev`) whenever `DEBUG` isn't set. Debug builds call staging. So iOS releases and services prod promotions ([CD - Services](#6-cd---services-cd-servicesyml)) depend on each other. Nothing automates this; follow the rule:
+TestFlight and App Store builds are Release builds, and Release builds call the prod API: `APIEnvironment.current` is `.production` (`https://api.coveapp.dev`) whenever `DEBUG` isn't set. Debug builds call staging. So iOS releases and services prod promotions ([CD - Services](#5-cd---services-cd-servicesyml)) depend on each other. Nothing automates this; follow the rule:
 
 - **An iOS release that needs new or changed endpoints waits for the services prod promotion that adds them.** Promote first, then run TestFlight.
 - **A promotion that removes or renames endpoints waits for the iOS release that stops using them**, or ships with it. Builds already in testers' and users' hands keep calling the old endpoints, so keep them until those builds are gone.
 
 The promotion PR's checklist asks for this ("TestFlight / App Store build that matches this API planned").
 
-### 5. CI - Services (`ci-services.yml`)
+### 4. CI - Services (`ci-services.yml`)
 
 **Triggers:**
 - Pull requests touching `services/cove-api/**`, `services/cove-media/**`, `services/cove-catalog/**`, `services/cove-directory/**`, `services/cove-user/**`, `packages/entity/**` or `packages/imgproxy/**` (called from `ci.yml`)
@@ -175,7 +188,7 @@ The promotion PR's checklist asks for this ("TestFlight / App Store build that m
 
 **Concurrency:** Cancels in-progress runs for the same workflow + ref on new pushes.
 
-This workflow only tests and builds. Deploying the images is [`cd-services.yml`](#6-cd---services-cd-servicesyml)'s job, which triggers on this workflow by name, so keep the name `CI - Services (Go)`.
+This workflow only tests and builds. Deploying the images is [`cd-services.yml`](#5-cd---services-cd-servicesyml)'s job, which triggers on this workflow by name, so keep the name `CI - Services (Go)`.
 
 **Jobs:** two matrix jobs.
 
@@ -196,7 +209,7 @@ Every image rebuilds on every run, so the five services and `cove-migrate` alway
 
 ---
 
-### 6. CD - Services (`cd-services.yml`)
+### 5. CD - Services (`cd-services.yml`)
 
 Deploys the images `ci-services.yml` builds. Staging deploys are automatic and go straight to homelab `main`. Prod goes through a homelab PR.
 
@@ -234,7 +247,7 @@ Both jobs write a run summary: the environment, commit, tags, and the homelab co
 
 ---
 
-### 7. CI - OpenAPI Lint (`ci-openapi.yml`)
+### 6. CI - OpenAPI Lint (`ci-openapi.yml`)
 
 **Trigger:** Pull requests touching `services/cove-api/api/**`, `services/cove-media/api/**`, `services/cove-catalog/api/**`, `services/cove-directory/api/**`, or `services/cove-user/api/**`
 
@@ -252,7 +265,7 @@ This workflow runs on PRs only — there is no main-push gate for spec linting. 
 
 ---
 
-### 8. CI - Migrations (`ci-migrations.yml`)
+### 7. CI - Migrations (`ci-migrations.yml`)
 
 **Trigger:** Called by `ci.yml` when a PR touches `services/*/migrations/`, `scripts/migration-order`, `scripts/check-migration-versions.sh`, `.squawk.toml` or the workflow itself. Reports to CI Gate.
 
@@ -272,7 +285,7 @@ This workflow runs on PRs only — there is no main-push gate for spec linting. 
 
 ---
 
-### 9. Claude Code (`claude.yml`)
+### 8. Claude Code (`claude.yml`)
 
 **Trigger:** New issue comments and pull-request review comments — the job runs only when the comment body contains `@claude`.
 
@@ -287,7 +300,7 @@ This is a developer-assistance workflow — it is not part of the build, test, o
 
 ---
 
-### 10. Architecture map (`architecture-map.yml`)
+### 9. Architecture map (`architecture-map.yml`)
 
 **Trigger:** Pull requests and pushes to `main` touching `services/*/migrations/**`, `services/*/api/openapi.yaml`, `services/*/cmd/**`, `services/*/internal/**`, `apps/ios/Cove/Networking/CoveAPIClient.swift`, `docs/architecture-map/**` or the workflow itself; also manual dispatch.
 
@@ -303,7 +316,7 @@ Not part of CI Gate, so a map that fails to build never blocks a merge. Needs Gi
 
 ## Required Secrets
 
-**Total: 11 secrets (9 required, 2 unused)**
+**Total: 12 secrets (10 used, 2 unused: `HOMELAB_PAT` and `APPLE_TEAM_ID`)**
 
 The following secrets must be configured in your GitHub repository settings:
 
@@ -321,7 +334,7 @@ The following secrets must be configured in your GitHub repository settings:
 ### GitHub
 - `GH_PAT`: GitHub Personal Access Token with repo permissions (used by iOS CD workflows for pushing version bump commits)
 - `CD_APP_PRIVATE_KEY`: private key (`.pem`) of the `cove-cd` GitHub App, which `cd-services.yml` acts as on `danicajiao/homelab`. The App's ID is the `CD_APP_ID` **variable**. The App is owned by danicajiao, installed only on homelab, and has Contents and Pull requests read & write (Metadata read is automatic). It's the only bypass actor besides the Admin role on homelab's "Default branch protection" ruleset, so staging deploys push straight to `main`; the workflow refuses to write anything but the staging overlay there ([#543](https://github.com/danicajiao/cove/issues/543)). Each job mints a token that expires within an hour
-- `HOMELAB_PAT`: no longer used by any workflow; delete it once `cd-services.yml` has deployed with the App
+- `HOMELAB_PAT`: a personal access token with write access to `danicajiao/homelab`. The old `ci-services.yml` bump and promote jobs used it to push branches and open homelab PRs; it had no ruleset bypass, so every bump went through a PR. The `cove-cd` App replaced it ([#543](https://github.com/danicajiao/cove/issues/543)) and no workflow uses it now. Delete it once `cd-services.yml` has deployed from `main` with the App
 
 ### Claude Code
 - `CLAUDE_CODE_OAUTH_TOKEN`: OAuth token for the `@claude` GitHub action (`claude.yml`)

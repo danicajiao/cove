@@ -16,7 +16,10 @@ cove/
 │   ├── cove-catalog/       # Go service: categories and items
 │   ├── cove-directory/     # Go service: businesses, places and vendors
 │   └── cove-user/          # Go service: profiles, favorites, follows, interests, recommendations
-├── packages/               # Shared Go code (imgproxy); api-schema and design-tokens planned
+├── packages/               # Shared Go code (entity, imgproxy); api-schema and design-tokens planned
+├── deploy/                 # cove-migrate image (migrations + seeds) and the GAR cleanup policy
+├── scripts/                # migration-order, migrate-fresh.sh, seed.sh, check-migration-versions.sh
+├── seeds/                  # Demo data for staging and local databases (never prod)
 └── docs/                   # Cross-cutting product/architecture docs
 ```
 
