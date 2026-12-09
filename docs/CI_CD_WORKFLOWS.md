@@ -24,10 +24,15 @@ flowchart TD
 
     MANUAL --> CD_TF["CD · TestFlight"]
     MANUAL --> CD_AS["CD · App Store"]
+    MANUAL --> CD_PROMOTE["CD · Services<br/>promote"]
 
     IOS_PR & SVCS_PR & OPENAPI --> STATUS(["PR status checks"])
 
     SVCS_MAIN --> GAR(["GAR images<br/>sha-commit tags"])
+    SVCS_MAIN -- "on success" --> CD_STAGING["CD · Services<br/>staging deploy"]
+    CD_STAGING --> HOMELAB_MAIN(["homelab main<br/>staging overlay"])
+    CD_PROMOTE --> HOMELAB_PR(["homelab PR<br/>prod overlay"])
+    HOMELAB_MAIN & HOMELAB_PR --> ARGO(["Argo CD sync"])
 
     MAP_MAIN --> PAGES(["GitHub Pages"])
 
@@ -44,6 +49,7 @@ The Cove project uses GitHub Actions for continuous integration and deployment:
 - **Automated iOS quality checks** on pull requests (linting only)
 - **Automated iOS build and test** on main branch pushes
 - **Automated backend service builds** on path-filtered PRs, with images pushed to GAR from `main` and `integration/**`
+- **Automated staging deploys** of every successful push build, and **manual prod promotion** through a homelab PR
 - **Auto-incrementing build numbers** for each iOS deployment
 - **Manual marketing version bumps** only when releasing to App Store
 - **Architecture map** rebuilt on path-filtered PRs and published to GitHub Pages from main
@@ -160,7 +166,7 @@ To release to App Store, manually trigger the workflow from GitHub Actions UI.
 
 **Concurrency:** Cancels in-progress runs for the same workflow + ref on new pushes.
 
-This workflow only tests and builds. Deploying the images is `cd-services.yml`'s job, which triggers on this workflow by name, so keep the name `CI - Services (Go)`. Until `cd-services.yml` lands ([#544](https://github.com/danicajiao/cove/issues/544)), nothing bumps the homelab overlays.
+This workflow only tests and builds. Deploying the images is [`cd-services.yml`](#6-cd---services-cd-servicesyml)'s job, which triggers on this workflow by name, so keep the name `CI - Services (Go)`.
 
 **Jobs:** two matrix jobs.
 
@@ -181,7 +187,45 @@ Every image rebuilds on every run, so the five services and `cove-migrate` alway
 
 ---
 
-### 6. CI - OpenAPI Lint (`ci-openapi.yml`)
+### 6. CD - Services (`cd-services.yml`)
+
+Deploys the images `ci-services.yml` builds. Staging deploys are automatic and go straight to homelab `main`. Prod goes through a homelab PR.
+
+**Triggers:**
+- `workflow_run` on `CI - Services (Go)` completing: deploys `head_sha` to staging when that run succeeded and was a push (`main` or `integration/**`). `workflow_run` fires only for the copy of this file on the default branch, so integration branches use the dispatch actions until they merge
+- Manual `workflow_dispatch` with an `action`:
+  - `redeploy` with `sha` (a full 40-character commit SHA): deploys that commit to staging. It fails if any package has no `sha-<sha>` image in GAR
+  - `promote` (from `main` only): opens the prod PR described below
+
+**Packages:** `cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user` and `cove-migrate`. Each needs an `images:` entry in both homelab overlays. `cove-migrate` moves with the services, so the PreSync Job runs the migrations that match the images.
+
+**Staging deploy** (`staging` job, `concurrency: cd-services-staging`, one at a time in order):
+
+1. Checks that every package has a `sha-<commit>` image in GAR
+2. Gets a homelab token from the `cove-cd` GitHub App, checks out homelab `main`, and fails if `apps/cove/overlays/staging/kustomization.yaml` has no entry for a package
+3. Sets every package to `newTag: sha-<commit>` with `.github/scripts/overlay-image.sh`, which also turns a `digest:` pin into a tag. If nothing changed, it stops there
+4. Refuses to commit if the change touches any file but the staging overlay, since the App can push past the homelab ruleset
+5. Commits "Deploy cove `<short-sha>` to staging", with the source commit, branch, build and run links in the body, and pushes to homelab `main`. A rejected push is rebased onto `main` and retried, up to five times
+6. Tags each package's `sha-<commit>` version `staging-<YYYYMMDD-HHMMSS>` (UTC) in GAR, so the cleanup policy keeps it
+
+Argo CD then syncs staging: migrate (PreSync), the rollout, then seed (PostSync).
+
+**Promote** (`promote` job, `concurrency: cd-services-prod`):
+
+1. Reads each package's tag from the staging overlay. Every one must be a `sha-` tag, not a digest
+2. Writes those tags to `apps/cove/overlays/prod/kustomization.yaml`. If prod already matches, it exits 0 with a message
+3. Pushes branch `deploy/cove-prod-sha-<short>` and opens (or updates) a homelab PR. The PR body has an old → new table, the source commit, the run link and a checklist: staging verified on these tags, CNPG backup of `cove-prod` taken, and a TestFlight/App Store build that matches this API planned (iOS release builds call the prod API)
+4. Tags each promoted version `prod-<YYYYMMDD-HHMMSS>` (UTC) in GAR. Nothing in cove runs when the homelab PR merges, so the tag is added when the PR opens. A promotion PR that is closed unmerged still leaves its `prod-` tags
+
+Both jobs write a run summary: the environment, commit, tags, and the homelab commit or PR.
+
+**Integration branches and the database:** an integration-branch deploy can put staging's database ahead of `main` with a migration that exists only on that branch. A later `main` deploy then fails in the PreSync Job, because golang-migrate can't find the file for the current version. Merge or revert that branch's migration, then redeploy.
+
+**Required:** the `cove-cd` GitHub App (`CD_APP_ID` variable, `CD_APP_PRIVATE_KEY` secret; see [GitHub](#github)), and the `WIF_PROVIDER` and `WIF_SERVICE_ACCOUNT` variables. Adding GAR tags is covered by the CI service account's `roles/artifactregistry.writer`.
+
+---
+
+### 7. CI - OpenAPI Lint (`ci-openapi.yml`)
 
 **Trigger:** Pull requests touching `services/cove-api/api/**`, `services/cove-media/api/**`, `services/cove-catalog/api/**`, `services/cove-directory/api/**`, or `services/cove-user/api/**`
 
@@ -199,7 +243,7 @@ This workflow runs on PRs only — there is no main-push gate for spec linting. 
 
 ---
 
-### 7. Claude Code (`claude.yml`)
+### 8. Claude Code (`claude.yml`)
 
 **Trigger:** New issue comments and pull-request review comments — the job runs only when the comment body contains `@claude`.
 
@@ -214,7 +258,7 @@ This is a developer-assistance workflow — it is not part of the build, test, o
 
 ---
 
-### 8. Architecture map (`architecture-map.yml`)
+### 9. Architecture map (`architecture-map.yml`)
 
 **Trigger:** Pull requests and pushes to `main` touching `services/*/migrations/**`, `services/*/api/openapi.yaml`, `services/*/cmd/**`, `services/*/internal/**`, `apps/ios/Cove/Networking/CoveAPIClient.swift`, `docs/architecture-map/**` or the workflow itself; also manual dispatch.
 
@@ -230,7 +274,7 @@ Not part of CI Gate, so a map that fails to build never blocks a merge. Needs Gi
 
 ## Required Secrets
 
-**Total: 10 secrets (9 required, 1 unused)**
+**Total: 11 secrets (9 required, 2 unused)**
 
 The following secrets must be configured in your GitHub repository settings:
 
@@ -247,7 +291,8 @@ The following secrets must be configured in your GitHub repository settings:
 
 ### GitHub
 - `GH_PAT`: GitHub Personal Access Token with repo permissions (used by iOS CD workflows for pushing version bump commits)
-- `HOMELAB_PAT`: GitHub Personal Access Token with write access to `danicajiao/homelab`. No workflow uses it until `cd-services.yml` ([#544](https://github.com/danicajiao/cove/issues/544)) takes over staging bumps and prod promotion
+- `CD_APP_PRIVATE_KEY`: private key (`.pem`) of the `cove-cd` GitHub App, which `cd-services.yml` acts as on `danicajiao/homelab`. The App's ID is the `CD_APP_ID` **variable**. The App is owned by danicajiao, installed only on homelab, and has Contents and Pull requests read & write (Metadata read is automatic). It's the only bypass actor besides the Admin role on homelab's "Default branch protection" ruleset, so staging deploys push straight to `main`; the workflow refuses to write anything but the staging overlay there ([#543](https://github.com/danicajiao/cove/issues/543)). Each job mints a token that expires within an hour
+- `HOMELAB_PAT`: no longer used by any workflow; delete it once `cd-services.yml` has deployed with the App
 
 ### Claude Code
 - `CLAUDE_CODE_OAUTH_TOKEN`: OAuth token for the `@claude` GitHub action (`claude.yml`)
