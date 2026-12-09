@@ -94,7 +94,7 @@ Two jobs run depending on the event — only one fires per run:
 
 **Note:** Tests continue on error to allow viewing all test results even if some fail.
 
-### 2. CD - Deploy to TestFlight (`cd-testflight.yml`)
+### 2. CD - Deploy to TestFlight (`cd-ios-testflight.yml`)
 
 **Trigger:** Manual workflow dispatch with optional reason input
 
@@ -124,38 +124,46 @@ Two jobs run depending on the event — only one fires per run:
 
 **Required Secrets:** All 8 secrets (see Required Secrets section below)
 
-### 4. CD - Release to App Store (`cd-appstore.yml`)
+### 4. CD - Release to App Store (`cd-ios-appstore.yml`)
 
-**Trigger:** Manual workflow dispatch
+**Trigger:** Manual workflow dispatch, from a TestFlight release tag
 
 **Purpose:** Submit a new version to App Store Connect
 
 **Steps:**
-1. Checkout code with full git history
-2. Set up Ruby 4.0.1 with bundler cache
-3. Configure git for version commits
-4. Import code signing certificates
-5. Download provisioning profiles
-6. Set up App Store Connect API key
-7. **Run `fastlane release version:X.Y.Z` lane** which:
+1. Require a version tag: fail unless the run's ref is `refs/tags/v<major>.<minor>.<patch>-<build>`, then take the version and build from it. This runs before checkout, so nothing is signed or built from the wrong ref
+2. Checkout code with full git history
+3. Set up Ruby 4.0.1 with bundler cache
+4. Configure git for version commits
+5. Import code signing certificates
+6. Download provisioning profiles
+7. Set up App Store Connect API key
+8. **Run `fastlane release version:X.Y.Z` lane** which:
    - Updates marketing version to specified version
    - Auto-increments build number (syncs with TestFlight)
    - Builds and archives the app (SPM packages resolved by xcodebuild)
    - Submits to App Store Connect
    - Commits and pushes version bump
-8. Update GitHub release notes with build information (or create new release)
-9. Upload build artifacts on failure
+9. Update GitHub release notes with build information (or create new release)
+10. Upload build artifacts on failure
 
 **Versioning:**
-- `CFBundleShortVersionString`: **Derived from legacy tag parsing logic** (non-functional with manual trigger)
+- `CFBundleShortVersionString`: **Taken from the tag** (`v1.1.0-5` → `1.1.0`)
 - `CFBundleVersion`: **Auto-incremented** and synced with TestFlight
 
 **Usage:**
-To release to App Store, manually trigger the workflow from GitHub Actions UI.
-
-**Note:** The workflow includes legacy logic to parse version from git tags (from when it was triggered by tag pushes), but this code is non-functional with the current manual trigger setup. The version cannot currently be specified when manually triggering the workflow.
+Actions → **CD - Release to App Store (iOS)** → **Run workflow** → **Use workflow from** → **Tags** → pick the TestFlight release tag (`v<version>-<build>`, created by the TestFlight workflow). Run from a branch, it fails at the first step with an error naming the ref it got. The version to release is the tag's version; to release a new marketing version, bump `MARKETING_VERSION` in the Xcode project on `main` first, then run TestFlight, then release its tag.
 
 **Required Secrets:** All 8 secrets (see Required Secrets section below)
+
+#### iOS releases and the prod API
+
+TestFlight and App Store builds are Release builds, and Release builds call the prod API: `APIEnvironment.current` is `.production` (`https://api.coveapp.dev`) whenever `DEBUG` isn't set. Debug builds call staging. So iOS releases and services prod promotions ([CD - Services](#6-cd---services-cd-servicesyml)) depend on each other. Nothing automates this; follow the rule:
+
+- **An iOS release that needs new or changed endpoints waits for the services prod promotion that adds them.** Promote first, then run TestFlight.
+- **A promotion that removes or renames endpoints waits for the iOS release that stops using them**, or ships with it. Builds already in testers' and users' hands keep calling the old endpoints, so keep them until those builds are gone.
+
+The promotion PR's checklist asks for this ("TestFlight / App Store build that matches this API planned").
 
 ### 5. CI - Services (`ci-services.yml`)
 
@@ -328,11 +336,10 @@ These are **variables** (not secrets) — non-sensitive identifiers stored under
    - Each build deploys to TestFlight with version `1.0.0 (1)`, `1.0.0 (2)`, etc.
 
 2. **Release Phase:**
-   - Manually trigger App Store release workflow
-   - Specify new marketing version (e.g., `1.1.0`)
-   - Marketing Version updated to `1.1.0`
-   - Build number continues incrementing (e.g., 5)
-   - Submits to App Store as version `1.1.0 (5)`
+   - Bump the marketing version to `1.1.0` on `main`, then trigger TestFlight: it builds `1.1.0 (5)` and tags `v1.1.0-5`
+   - Trigger the App Store release workflow from tag `v1.1.0-5`
+   - The build number keeps incrementing (e.g., 6)
+   - Submits to App Store as version `1.1.0 (6)`
 
 3. **Post-Release:**
    - Marketing Version stays at `1.1.0`

@@ -99,7 +99,7 @@ After the report, ask if the user wants you to apply fixes. Start with critical 
 
 ## Common Things That Go Stale
 
-- Workflow file names referenced in docs (e.g., `deploy.yml` renamed to `cd-testflight.yml`)
+- Workflow file names referenced in docs (e.g., `cd-testflight.yml` renamed to `cd-ios-testflight.yml`)
 - Runner versions (`macos-14` → `macos-26`)
 - Fastlane lane names or command syntax
 - Secret names that were renamed
