@@ -16,6 +16,7 @@ flowchart TD
     PR --> IOS_PR["CI · iOS<br/>lint-and-validate"]
     PR --> SVCS_PR["CI · Services<br/>build only"]
     PR --> OPENAPI["CI · OpenAPI lint"]
+    PR --> MIGRATIONS["CI · Migrations<br/>versions + squawk"]
     PR --> MAP_PR["Architecture map<br/>build + download"]
 
     PUSH --> IOS_MAIN["CI · iOS<br/>build-and-test"]
@@ -26,7 +27,7 @@ flowchart TD
     MANUAL --> CD_AS["CD · App Store"]
     MANUAL --> CD_PROMOTE["CD · Services<br/>promote"]
 
-    IOS_PR & SVCS_PR & OPENAPI --> STATUS(["PR status checks"])
+    IOS_PR & SVCS_PR & OPENAPI & MIGRATIONS --> STATUS(["PR status checks"])
 
     SVCS_MAIN --> GAR(["GAR images<br/>sha-commit tags"])
     SVCS_MAIN -- "on success" --> CD_STAGING["CD · Services<br/>staging deploy"]
@@ -251,7 +252,27 @@ This workflow runs on PRs only — there is no main-push gate for spec linting. 
 
 ---
 
-### 8. Claude Code (`claude.yml`)
+### 8. CI - Migrations (`ci-migrations.yml`)
+
+**Trigger:** Called by `ci.yml` when a PR touches `services/*/migrations/`, `scripts/migration-order`, `scripts/check-migration-versions.sh`, `.squawk.toml` or the workflow itself. Reports to CI Gate.
+
+**Purpose:** Catch migration mistakes before they reach staging, where migrations run unattended in an Argo CD PreSync Job.
+
+**Jobs:**
+1. **Migration versions** runs `scripts/check-migration-versions.sh` on every service's migrations, top level only (`_archive/` is history). It fails if:
+   - a file isn't named `NNNNNN_<snake_case>.(up|down).sql`;
+   - two migrations share a version;
+   - an `.up.sql` has no `.down.sql` with the same name, or the reverse.
+
+   The script runs locally too: `scripts/check-migration-versions.sh`.
+2. **Squawk** lints the up migrations the PR adds or changes with [squawk](https://squawkhq.com/), pinned by version and SHA-256. Existing migrations aren't linted, because they're history and never edited. Any warning fails the job.
+   - [`.squawk.toml`](../.squawk.toml) sets Postgres 17 and one transaction per file (how golang-migrate runs them), skips `*.down.sql`, and lists the rules that are off and why.
+   - A deliberate break, such as a rename or drop in an expand/contract change, gets a `-- squawk-ignore <rule>` comment on that statement, with the reason.
+   - DDL migrations should start with `SET lock_timeout` and `SET statement_timeout`; see [Writing a migration](DATABASE_MIGRATIONS.md#writing-a-migration).
+
+---
+
+### 9. Claude Code (`claude.yml`)
 
 **Trigger:** New issue comments and pull-request review comments — the job runs only when the comment body contains `@claude`.
 
@@ -266,7 +287,7 @@ This is a developer-assistance workflow — it is not part of the build, test, o
 
 ---
 
-### 9. Architecture map (`architecture-map.yml`)
+### 10. Architecture map (`architecture-map.yml`)
 
 **Trigger:** Pull requests and pushes to `main` touching `services/*/migrations/**`, `services/*/api/openapi.yaml`, `services/*/cmd/**`, `services/*/internal/**`, `apps/ios/Cove/Networking/CoveAPIClient.swift`, `docs/architecture-map/**` or the workflow itself; also manual dispatch.
 

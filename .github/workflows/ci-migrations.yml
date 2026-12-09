@@ -45,8 +45,6 @@ jobs:
         run: |
           FILES=$(git diff --name-only --diff-filter=AM "origin/$BASE_REF...HEAD" -- 'services/*/migrations/*.sql' \
             | grep -v '/_archive/' || true)
-          # SURVEY (temporary): lint every migration to calibrate .squawk.toml.
-          FILES=$(ls services/*/migrations/*.sql)
           if [ -z "$FILES" ]; then
             echo "No added or changed migrations to lint."
           else

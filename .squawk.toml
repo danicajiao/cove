@@ -13,8 +13,8 @@
 # PreSync Job, so a migration that would wait on a lock should give up rather
 # than hang the deploy. Start a DDL migration with, for example:
 #
-#   SET LOCAL lock_timeout = '5s';
-#   SET LOCAL statement_timeout = '60s';
+#   SET lock_timeout = '5s';
+#   SET statement_timeout = '60s';
 
 pg_version = "17"
 
