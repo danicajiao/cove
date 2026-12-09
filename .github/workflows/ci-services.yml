@@ -127,8 +127,8 @@ jobs:
         if: env.PUSH == 'true'
         run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 
-      # A re-run of the same commit finds its image already pushed. Skip it:
-      # once GAR tags are immutable, pushing the tag again would fail.
+      # A re-run of the same commit finds its image already pushed. Skip it,
+      # so a sha- tag always names the image first built for that commit.
       - name: Check for an existing image
         id: existing
         if: env.PUSH == 'true'
