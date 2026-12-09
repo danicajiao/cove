@@ -20,10 +20,13 @@ homelab/
 │   ├── gaming/
 │   │   └── minecraft/                    # separate tenant, not Cove
 │   └── cove/
-│       ├── base/                         # cove-api (P1), cove-media + imgproxy (P2), cove-catalog + cove-directory + cove-user (P3), cove-db (CNPG cluster); each in its own subdir
+│       ├── base/                         # cove-api (P1), cove-media + imgproxy (P2), cove-catalog + cove-directory + cove-user (P3), cove-db (CNPG cluster + cove-db-migrator secret); each in its own subdir
+│       ├── components/
+│       │   ├── migrate/                  # cove-migrate PreSync Job: migrations before every sync
+│       │   └── seed/                     # cove-seed PostSync Job: demo data, staging only
 │       └── overlays/
-│           ├── staging/                  # → cove-staging namespace
-│           └── prod/                     # → cove-prod namespace
+│           ├── staging/                  # → cove-staging namespace; includes migrate + seed
+│           └── prod/                     # → cove-prod namespace; adds migrate with its first CD promotion (danicajiao/cove#553)
 ├── infra/                                # cluster-wide platform operators
 │   ├── argocd/
 │   ├── external-secrets/
@@ -68,7 +71,19 @@ Backend services live in the `danicajiao/cove` monorepo under `services/cove-<na
 
 `cove-api` shipped in Phase 1; `cove-media` (then `cove-image`) and `imgproxy` in Phase 2; `cove-user` and `cove-item` in Phase 3. Epic [danicajiao/cove#393](https://github.com/danicajiao/cove/issues/393) split `cove-item` into `cove-catalog` and `cove-directory`, renamed `cove-image` to `cove-media`, and cut both environments over in one homelab PR ([danicajiao/homelab#73](https://github.com/danicajiao/homelab/pull/73)). The `cove-api` and `cove-media` issue links predate the monorepo decision and reference the original separate-repo planning tickets.
 
-Each service has a matching CNPG role bootstrapped in `apps/cove/base/cove-db/cluster.yaml` (`cove_catalog`, `cove_directory`, `cove_user`). Services still connect as the `app` user. Both overlays must pin an `images:` tag for every service, or cove CI's bump job fails.
+Each service has a matching CNPG role bootstrapped in `apps/cove/base/cove-db/cluster.yaml` (`cove_catalog`, `cove_directory`, `cove_user`). Services still connect as the `app` user.
+
+Both overlays must have an `images:` entry for every package (the five services and `cove-migrate`), or cove's `cd-services.yml` stops before writing anything. It sets each entry's `newTag: sha-<commit>`: straight on homelab `main` for staging, through a `deploy/cove-prod-sha-<short>` PR for prod. Pushes to `main` come from the `cove-cd` GitHub App, the only non-admin bypass actor on homelab's branch ruleset, and the workflow refuses to change any file but the staging overlay. See [CD - Services](CI_CD_WORKFLOWS.md#5-cd---services-cd-servicesyml).
+
+## Migrations and seed data
+
+Migrations and seeds run as Argo CD hooks from the `cove-migrate` image, which the overlay pins with the services:
+
+- **`components/migrate`** is a PreSync Job: before each sync applies anything else, it migrates every service up in [`scripts/migration-order`](../scripts/migration-order). A failure ends the sync Failed and the old pods keep serving.
+- **`components/seed`** is a PostSync Job, staging only: after the rollout, it applies [`seeds/`](../seeds/README.md) with `COVE_SEED_ENV=staging`.
+- Both connect as the `cove_migrator` login through the `cove-db-migrator` secret (`base/cove-db/external-secret-migrator.yaml`, password from GCP Secret Manager), acting as `app`. `cluster.yaml` declares the role as a CNPG managed role.
+
+The Job headers in homelab cover when a hook doesn't run (self-heal syncs, a change to the Job alone, and stale Argo CD operation state) and how to bring up a new environment. See [Database Migrations](DATABASE_MIGRATIONS.md#how-migrations-deploy) for the deploy flow, expand/contract, and recovering from a failed migration.
 
 `cove-user` also runs as a daily `CronJob` (`apps/cove/base/cove-user/cronjob-cleanup-guests.yaml`, 03:30 America/Denver) that runs `cove-user cleanup-guests` with the same image to delete guest profiles idle for 30 days. It was added in [danicajiao/homelab#77](https://github.com/danicajiao/homelab/pull/77), and the prod overlay keeps it suspended until the guest browsing epic ([danicajiao/cove#430](https://github.com/danicajiao/cove/issues/430)) is promoted.
 
