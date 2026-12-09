@@ -1,6 +1,6 @@
 # CI/CD Workflows Documentation
 
-This document describes the CI/CD workflows configured for the Cove project. **CI** checks and builds: iOS lint, build and test; backend service tests and image builds pushed to Google Artifact Registry (GAR); OpenAPI spec linting; and migration checks. **CD** ships: iOS builds to TestFlight and the App Store, and service images to staging (automatic) and prod (a homelab PR). The architecture map published to GitHub Pages and an on-demand Claude Code assistant round it out.
+This document describes the CI/CD workflows configured for the Cove project. **CI** checks and builds: iOS lint, build and test; backend service tests and image builds pushed to Google Artifact Registry (GAR); OpenAPI spec linting; and migration checks. **CD** ships: iOS builds to TestFlight and the App Store, and service images to staging (automatic) and prod (a homelab PR). An on-demand Claude Code assistant rounds it out.
 
 [CI_CD_WORKFLOWS.html](CI_CD_WORKFLOWS.html) is an interactive version: step through each scenario on a diagram (a PR, a merge, a promotion, a failed migration, the iOS releases) and paste changed paths to see which checks run. Open it in a browser, since GitHub shows HTML files as source.
 
@@ -18,12 +18,10 @@ flowchart TD
     PR --> IOS_PR["CI · iOS<br/>lint-and-validate"]
     PR --> SVCS_PR["CI · Services<br/>build only"]
     PR --> OPENAPI["CI · OpenAPI lint"]
-    PR --> MIGRATIONS["CI · Migrations<br/>versions + squawk"]
-    PR --> MAP_PR["Architecture map<br/>build + download"]
+    PR --> MIGRATIONS["CI · Migrations<br/>versions, empty DB, squawk"]
 
     PUSH --> IOS_MAIN["CI · iOS<br/>build-and-test"]
     PUSH --> SVCS_MAIN["CI · Services<br/>build + push to GAR"]
-    PUSH --> MAP_MAIN["Architecture map<br/>build + publish"]
 
     MANUAL --> CD_TF["CD · TestFlight"]
     MANUAL --> CD_AS["CD · App Store"]
@@ -36,8 +34,6 @@ flowchart TD
     CD_STAGING --> HOMELAB_MAIN(["homelab main<br/>staging overlay"])
     CD_PROMOTE --> HOMELAB_PR(["homelab PR<br/>prod overlay"])
     HOMELAB_MAIN & HOMELAB_PR --> ARGO(["Argo CD sync"])
-
-    MAP_MAIN --> PAGES(["GitHub Pages"])
 
     CD_TF --> TF(["TestFlight"])
     CD_AS --> AS(["App Store Connect"])
@@ -56,13 +52,12 @@ The Cove project uses GitHub Actions for continuous integration and deployment:
 - **Automated staging deploys** of every successful push build, with migrations run by an Argo CD PreSync Job and demo data by a PostSync Job, and **manual prod promotion** through a homelab PR
 - **Auto-incrementing build numbers** for each iOS deployment
 - **Manual marketing version bumps** on `main` before the TestFlight build that becomes an App Store release
-- **Architecture map** rebuilt on path-filtered PRs and published to GitHub Pages from main
 
 ## Workflows
 
 ### Pull requests: CI (`ci.yml`) and CI Gate
 
-**Trigger:** every pull request. It's the only workflow that runs on `pull_request`, apart from the [architecture map](#9-architecture-map-architecture-mapyml).
+**Trigger:** every pull request. It's the only workflow that runs on `pull_request`.
 
 **Detect changes** lists the PR's files with the GitHub API and sets one output per area (`ios`, `swift`, `services`, `openapi`, `migrations`), using the same path rules as each workflow's push filter. A change to `ci.yml` itself sets them all. Each matching workflow then runs as a called workflow: [iOS](#1-ci---ios-ci-iosyml), [Services](#4-ci---services-ci-servicesyml), [OpenAPI](#6-ci---openapi-lint-ci-openapiyml) and [Migrations](#7-ci---migrations-ci-migrationsyml).
 
@@ -278,7 +273,8 @@ This workflow runs on PRs only — there is no main-push gate for spec linting. 
    - an `.up.sql` has no `.down.sql` with the same name, or the reverse.
 
    The script runs locally too: `scripts/check-migration-versions.sh`.
-2. **Squawk** lints the up migrations the PR adds or changes with [squawk](https://squawkhq.com/), pinned by version and SHA-256. Existing migrations aren't linted, because they're history and never edited. Any warning fails the job.
+2. **Empty database** migrates a new `postgis/postgis:17-3.5` database with `scripts/migrate-fresh.sh`, in the order in `scripts/migration-order`. It first creates what the CNPG bootstrap provides on `cove-db`: the `app` owner, the `cove_catalog`, `cove_directory` and `cove_user` roles, and the `postgis` and `ltree` extensions. A migration that needs another service's newer migration fails here until `scripts/migration-order` has a step for it. golang-migrate is pinned by version and SHA-256 to the version in `deploy/cove-migrate/Dockerfile`.
+3. **Squawk** lints the up migrations the PR adds or changes with [squawk](https://squawkhq.com/), pinned by version and SHA-256. Existing migrations aren't linted, because they're history and never edited. Any warning fails the job.
    - [`.squawk.toml`](../.squawk.toml) sets Postgres 17 and one transaction per file (how golang-migrate runs them), skips `*.down.sql`, and lists the rules that are off and why.
    - A deliberate break, such as a rename or drop in an expand/contract change, gets a `-- squawk-ignore <rule>` comment on that statement, with the reason.
    - DDL migrations should start with `SET lock_timeout` and `SET statement_timeout`; see [Writing a migration](DATABASE_MIGRATIONS.md#writing-a-migration).
@@ -297,20 +293,6 @@ This workflow runs on PRs only — there is no main-push gate for spec linting. 
 - Authenticates via the `CLAUDE_CODE_OAUTH_TOKEN` secret
 
 This is a developer-assistance workflow — it is not part of the build, test, or deploy path.
-
----
-
-### 9. Architecture map (`architecture-map.yml`)
-
-**Trigger:** Pull requests and pushes to `main` touching `services/*/migrations/**`, `services/*/api/openapi.yaml`, `services/*/cmd/**`, `services/*/internal/**`, `apps/ios/Cove/Networking/CoveAPIClient.swift`, `docs/architecture-map/**` or the workflow itself; also manual dispatch.
-
-**Purpose:** Rebuild the [architecture map](https://danicajiao.github.io/cove/), the interactive map of gateway routes, service endpoints and the tables they read and write. See [`docs/architecture-map/`](architecture-map/README.md).
-
-**Jobs:**
-1. `build`: starts a `postgis/postgis` service container, applies every service's migrations to a throwaway database (seed data only) and runs `docs/architecture-map/generate.sh _site/index.html`. On pull requests the map is attached to the run as the `architecture-map` download.
-2. `deploy` (`main` and manual runs only): publishes `_site` to GitHub Pages through the `github-pages` environment.
-
-Not part of CI Gate, so a map that fails to build never blocks a merge. Needs GitHub Pages set to build from GitHub Actions in the repo settings.
 
 ---
 
