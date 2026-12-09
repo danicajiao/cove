@@ -24,6 +24,8 @@ on:
       - 'packages/imgproxy/**'
       - 'scripts/migration-order'
       - 'scripts/migrate-fresh.sh'
+      - 'scripts/seed.sh'
+      - 'seeds/**'
       - 'deploy/cove-migrate/**'
       - '.github/workflows/ci-services.yml'
   # Pull requests run this through ci.yml, which calls it only when the PR

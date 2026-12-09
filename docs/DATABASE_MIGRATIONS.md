@@ -10,6 +10,7 @@ Operational runbook for running, debugging, and managing schema migrations again
 - [Running migrations](#running-migrations)
 - [Deploys that pair migrations with images](#deploys-that-pair-migrations-with-images)
 - [Setting up an empty database](#setting-up-an-empty-database)
+- [Seed data](#seed-data)
 - [Role management](#role-management)
 - [Troubleshooting](#troubleshooting)
 
@@ -275,7 +276,13 @@ docker run --rm -e DATABASE_URL="postgres://app:<password>@<host>:5432/cove?sslm
   us-central1-docker.pkg.dev/cove-6a685/services/cove-migrate:sha-<commit>
 ```
 
-It works on existing databases too: steps a service is already past are skipped, so it does the same as each service's `up`. It exits non-zero when a step fails or a version is dirty. CI runs `deploy/cove-migrate/smoke-test.sh` on every build: the image migrates an empty PostGIS database and a second run must change nothing.
+It works on existing databases too: steps a service is already past are skipped, so it does the same as each service's `up`. It exits non-zero when a step fails or a version is dirty. CI runs `deploy/cove-migrate/smoke-test.sh` on every build: the image migrates an empty PostGIS database and a second run must change nothing. The same test checks the image's `seed` command (see [Seed data](#seed-data)).
+
+For demo data on a local or test database, run `scripts/seed.sh` after the migrations:
+
+```bash
+COVE_SEED_ENV=local scripts/seed.sh "postgres://app:<password>@localhost:5432/cove?sslmode=disable"
+```
 
 **Before running it,** the database needs the `postgis` and `ltree` extensions and the `cove_catalog`, `cove_directory` and `cove_user` roles. Creating them needs a superuser; on the cluster, the CNPG bootstrap does it (see [Role management](#role-management)).
 
@@ -297,6 +304,46 @@ cove-user up
 **It never migrates down.** A step a service is already past is skipped, so on an existing database the script does the same as running each service's `up` in order.
 
 **Adding a migration that depends on another service's newer migration:** add a step to `scripts/migration-order` so an empty database still builds in one pass, and note why in its comments. The [architecture map](architecture-map/README.md) builder reads the same file and builds an empty database on every pull request that touches migrations or this file, so a wrong order shows up as a failed Architecture map run. That job isn't part of CI Gate, so check it before merging.
+
+---
+
+## Seed data
+
+Demo data (the businesses, places and items that make staging look real) lives in [`seeds/`](../seeds/README.md), not in migrations. Seeds run on staging and on local or test databases, **never on prod**.
+
+### Migration or seed?
+
+- **Migration:** schema, and reference data that prod needs to work. The categories (cove-catalog `000003_seed_categories`) and signals (`000004_seed_signals`) are the example: the app is broken without them, so they stay migrations.
+- **Seed:** demo businesses, places and items. The Figma demo items (cove-catalog `000011_seed_figma_catalog`) are the example: written today, they'd be a seed file.
+
+**The existing seed migrations stay.** They're applied on staging and are the record of how that data got there; removing or rewriting them would break `schema_migrations_cove_*`. They are: cove-catalog `000003`, `000004`, `000005`, `000006`, `000007`, `000009` and `000011`, and cove-directory `000003`, `000004`, `000007`, `000010`, `000011` and `000014`. Only new demo data goes in `seeds/`.
+
+**Known consequence for prod:** those seed migrations haven't run on prod yet. The first prod promotion (#553) applies them, so prod gets the demo businesses, places and items too. Removing demo data from prod is a separate decision.
+
+### Layout
+
+One shared folder, `seeds/` at the repo root. Files are named `NNN_<service>_<name>.sql` (for example `001_directory_demo_bakery.sql`) and run in file-name order, so the number is the run order. It's one folder rather than one per service because demo data crosses schemas (an item belongs to a business in `directory`), and a single numbered sequence orders that without a separate order file.
+
+### Writing a seed file
+
+`scripts/seed.sh` applies **every file on every run**, each in one transaction, and there's no tracking table. A tracking table would make a seed impossible to fix once applied; re-applying every file keeps staging matching the files. So every file must be idempotent:
+
+- Use fixed IDs (literal UUIDs), never `gen_random_uuid()`.
+- Write rows with `INSERT ... ON CONFLICT (id) DO UPDATE SET ...` (or `DO NOTHING` for rows that never change).
+- Scope any `DELETE` to fixed IDs.
+- No DDL: tables, columns and grants belong in migrations.
+
+Seeds run after the migrations, as `app`, against the newest schema. When a migration changes a table a seed writes to, update the seed in the same pull request.
+
+### Running seeds
+
+- **Locally or on a test database:** `COVE_SEED_ENV=local scripts/seed.sh <database-url>`, after `scripts/migrate-fresh.sh`. It needs `psql`.
+- **From the image:** `docker run --rm -e DATABASE_URL=... -e COVE_SEED_ENV=staging cove-migrate seed`. The image ships the seeds, `psql` and the runner; with no argument it migrates instead.
+- **Staging:** a PostSync Job will run the image's `seed` command after each sync (#551).
+
+The runner refuses to start unless `COVE_SEED_ENV` is `staging`, `local` or `test`. Nothing on prod sets it.
+
+**Checks:** CI's smoke test runs the repo's seeds twice on a freshly migrated database, so a seed that breaks against the current schema fails the build. Squawk (#547) doesn't lint seeds: it lints `services/*/migrations/` only, and its rules are about DDL and locking, which seeds don't contain.
 
 ---
 

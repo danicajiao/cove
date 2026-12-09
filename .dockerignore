@@ -6,7 +6,7 @@
 #
 # Keep the context small: exclude the iOS app, docs, git metadata, CI config,
 # and markdown. The Go builds need services/ and packages/; cove-migrate needs
-# services/*/migrations, scripts/ and deploy/cove-migrate/.
+# services/*/migrations, scripts/, seeds/ and deploy/cove-migrate/.
 .git
 .github
 apps/
