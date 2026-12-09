@@ -158,7 +158,7 @@ kubectl exec -n cove-staging cove-db-1 -c postgres -- psql -U postgres -d cove -
 
 Migrations are run by hand, before the matching service images roll out. Most can go out ahead of the code, but a rename breaks the images that still use the old names, so the migrations and the new images must ship in the same deploy.
 
-A merge to `main` only opens a staging bump PR in `homelab`; prod gets its own PR when you promote staging by hand (see [CI - Services](CI_CD_WORKFLOWS.md#5-ci---services-ci-servicesyml)). So each environment's deploy is: run its migrations, then merge its bump PR straight away, since Argo CD rolls out a merged bump within minutes.
+Staging now deploys automatically: [CD - Services](CI_CD_WORKFLOWS.md#6-cd---services-cd-servicesyml) pushes each build's tags to homelab `main`, and the `cove-migrate` PreSync Job runs the migrations before the rollout. Prod gets a homelab PR when you promote staging. The entries below record how earlier deploys were paired by hand, before that automation.
 
 ### Businesses operate places (epic #459)
 
