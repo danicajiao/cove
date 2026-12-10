@@ -223,7 +223,7 @@ Deploys the images `ci-services.yml` builds. Staging deploys are automatic and g
 3. Sets every package to `newTag: sha-<commit>` with `.github/scripts/overlay-image.sh`, which also turns a `digest:` pin into a tag. If nothing changed, it stops there
 4. Refuses to commit if the change touches any file but the staging overlay, since the App can push past the homelab ruleset
 5. Commits "Deploy cove `<short-sha>` to staging", with the source commit, branch, build and run links in the body, and pushes to homelab `main`. A rejected push is rebased onto `main` and retried, up to five times
-6. Moves the GAR tag `staging-current` to each package's `sha-<commit>` version, so the cleanup policy keeps what staging runs. The version staging ran before loses the tag; the homelab commits are the deploy history
+6. Moves the GAR tag `staging-current` to each package's `sha-<commit>` version, so the cleanup policy keeps what staging runs. This step runs even when there was nothing to push, so re-running a deploy (or redeploying the commit staging already runs) fixes a tag a failed run missed. The version staging ran before loses the tag; the homelab commits are the deploy history
 
 Argo CD then syncs staging: migrate (PreSync), the rollout, then seed (PostSync).
 
@@ -238,7 +238,7 @@ Both jobs write a run summary: the environment, commit, tags, and the homelab co
 
 **Integration branches and the database:** an integration-branch deploy can put staging's database ahead of `main` with a migration that exists only on that branch. A later `main` deploy then fails in the PreSync Job, because golang-migrate can't find the file for the current version. Merge or revert that branch's migration, then redeploy.
 
-**Required:** the `cove-cd` GitHub App (`CD_APP_ID` variable, `CD_APP_PRIVATE_KEY` secret; see [GitHub](#github)), and the `WIF_PROVIDER` and `WIF_SERVICE_ACCOUNT` variables. Adding GAR tags is covered by the CI service account's `roles/artifactregistry.writer`.
+**Required:** the `cove-cd` GitHub App (`CD_APP_ID` variable, `CD_APP_PRIVATE_KEY` secret; see [GitHub](#github)), and the `WIF_PROVIDER` and `WIF_SERVICE_ACCOUNT` variables. The service account needs `roles/artifactregistry.writer` to add tags and the custom role `artifactRegistryTagMover` on the `services` repo to move `staging-current`; see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md#one-time-gcp-setup).
 
 ---
 

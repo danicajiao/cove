@@ -244,12 +244,17 @@ jobs:
 
       - name: Tag the deployed images
         id: tag
-        if: steps.push.outputs.commit != ''
+        # Also when there was nothing to push: a re-run or redeploy of a
+        # commit staging already runs still fixes a tag a failed run missed.
+        if: steps.push.outcome == 'success'
         env:
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
           # Tags are mutable, so this moves staging-current off the version
-          # staging ran before.
+          # staging ran before. Moving a tag needs artifactregistry.tags.update
+          # and .delete, which roles/artifactregistry.writer lacks: the CI
+          # service account also has the custom role artifactRegistryTagMover
+          # on the services repo (docs/BACKEND_INFRASTRUCTURE.md).
           tag=staging-current
           for pkg in $PACKAGES; do
             gcloud artifacts docker tags add "$REGISTRY/$pkg:sha-$SHA" "$REGISTRY/$pkg:$tag" --quiet

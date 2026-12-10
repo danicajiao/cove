@@ -200,6 +200,16 @@ gcloud projects add-iam-policy-binding $PROJECT_ID \
   --member="serviceAccount:${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
   --role="roles/artifactregistry.writer"
 
+# 4b. Let it move tags on the services repo. CD moves staging-current on every
+#     staging deploy, and writer can add a tag but not move or delete one.
+gcloud iam roles create artifactRegistryTagMover --project=$PROJECT_ID \
+  --title="Artifact Registry tag mover" \
+  --permissions=artifactregistry.tags.update,artifactregistry.tags.delete --stage=GA
+gcloud artifacts repositories add-iam-policy-binding services \
+  --project=$PROJECT_ID --location=us-central1 \
+  --member="serviceAccount:${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --role="projects/${PROJECT_ID}/roles/artifactRegistryTagMover"
+
 # 5. Allow the GitHub Actions identity to impersonate the service account
 gcloud iam service-accounts add-iam-policy-binding \
   "${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com" \
@@ -325,7 +335,7 @@ us-central1-docker.pkg.dev/cove-6a685/services/cove-migrate:sha-<commit>
 
 ### Repository settings: cleanup policy
 
-**The repository isn't managed by IaC.** Neither this repo nor `danicajiao/homelab` has Terraform or similar for it; its settings are applied with `gcloud` by someone with `roles/artifactregistry.repoAdmin` (or Owner) on `cove-6a685`. The CI service account only has `writer`, which can push and add tags but can't change these settings.
+**The repository isn't managed by IaC.** Neither this repo nor `danicajiao/homelab` has Terraform or similar for it; its settings are applied with `gcloud` by someone with `roles/artifactregistry.repoAdmin` (or Owner) on `cove-6a685`. The CI service account has `writer` (push and add tags) and `artifactRegistryTagMover` on this repo (move and delete tags), but can't change these settings.
 
 **Cleanup policy:** [`deploy/gar/cleanup-policy.json`](../deploy/gar/cleanup-policy.json).
 
