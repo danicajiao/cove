@@ -50,7 +50,18 @@ Do this before any file writes. The branch name is how the dependency gate hook 
 
 > **Design issues only.** If the issue has no design surface — no `ui/ux` label or Figma URL (e.g. networking, repositories, view-model logic) — skip this section and implement directly from the acceptance criteria and existing codebase patterns.
 
-Call these in parallel:
+**First, check the node's Dev Mode status.** Read it with `use_figma`:
+
+```js
+const node = await figma.getNodeByIdAsync('<node-id>');
+return node.devStatus; // null, { type: 'READY_FOR_DEV' } or { type: 'COMPLETED' }
+```
+
+- `READY_FOR_DEV` or `COMPLETED`: go ahead.
+- `null`: the design isn't final. Stop, and report that the node isn't marked Ready for dev instead of implementing it. Don't build from an unmarked design.
+- You can't set the status (the Plugin API is read-only for it). Never try to mark a node Ready for dev or Completed. See `docs/DESIGN_SYSTEM.md` "Design Handoff".
+
+Then call these in parallel:
 
 1. `get_design_context` — primary source of truth for layout, spacing, and component structure
 2. `get_screenshot` — visual reference to embed in the PR
@@ -199,6 +210,7 @@ This agent runs in an isolated git worktree — the branch was already renamed i
    The PR body should include:
    - Link to the GitHub issue (`Closes #<number>`)
    - The Figma screenshot embedded inline
+   - The Figma node(s) it implements, with their URLs, so the user can mark them **Completed** in Figma after the merge
    - Bullet list of what was implemented
    - Any unchecked acceptance criteria items and why they were skipped
 
@@ -216,6 +228,7 @@ This agent runs in an isolated git worktree — the branch was already renamed i
 | Get visual screenshot | `mcp__be768108-4036-4a54-bf42-1167f0b466f2__get_screenshot` |
 | Extract design tokens / variables | `mcp__be768108-4036-4a54-bf42-1167f0b466f2__get_variable_defs` |
 | Inspect node structure | `mcp__be768108-4036-4a54-bf42-1167f0b466f2__get_metadata` |
+| Read a node's Dev Mode status (read-only) | `mcp__be768108-4036-4a54-bf42-1167f0b466f2__use_figma` |
 | Search component libraries | `mcp__be768108-4036-4a54-bf42-1167f0b466f2__search_design_system` |
 | Find existing views | `Glob` → `apps/ios/Cove/Views/**/*.swift` |
 | Find existing ViewModels | `Glob` → `apps/ios/Cove/View Models/*.swift` |
