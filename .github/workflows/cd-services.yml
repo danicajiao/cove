@@ -1,31 +1,459 @@
 name: CD - Services
 
-# Placeholder so GitHub registers this workflow on the default branch, which
-# it requires before the workflow can be dispatched by hand. The real
-# cd-services.yml lives on integration/COVE-540-automate-deploys
-# (danicajiao/cove#544) and replaces this file when that branch merges.
+# Deploys the images CI - Services (Go) builds (ci-services.yml).
 #
-# Dispatch with --ref integration/COVE-540-automate-deploys to run the real
-# workflow. This file has no workflow_run trigger, so nothing deploys
-# automatically from main.
+# Staging: after every successful push build of main or integration/**, this
+# workflow sets every package's tag in homelab's staging overlay to
+# sha-<commit> and pushes that commit straight to homelab main (no PR). Argo CD
+# syncs it: the cove-migrate PreSync Job migrates, the services roll out, and
+# the cove-seed PostSync Job loads seeds.
+#
+# Prod: `promote` (manual, from main) copies the tags staging runs now to the
+# prod overlay and opens a homelab PR. Nothing reaches prod without that PR.
+#
+# Manual runs: Actions > CD - Services > Run workflow, or
+#   gh workflow run cd-services.yml -f action=redeploy -f sha=<40-char sha>
+#   gh workflow run cd-services.yml -f action=promote
+#
+# Notes:
+# - workflow_run only fires for this file on the default branch, so the
+#   automatic staging deploy works once this file is on main. The dispatch
+#   actions work from any branch that has the file.
+# - It triggers on ci-services.yml by its name, "CI - Services (Go)". PR runs
+#   of ci-services.yml belong to the CI workflow (workflow_call), so they
+#   don't trigger this; the `event == 'push'` check is a second guard.
+# - It acts on homelab as the cove-cd GitHub App (danicajiao/cove#543),
+#   installed only on homelab with Contents and Pull requests write. Each job
+#   mints a short-lived token from vars.CD_APP_ID and secrets.CD_APP_PRIVATE_KEY.
+#   The App is a bypass actor on homelab's default-branch ruleset so staging
+#   deploys can push to main; the deploy only ever writes
+#   apps/cove/overlays/staging/kustomization.yaml and fails if its commit
+#   touches anything else.
+# - An integration-branch deploy can put staging's database ahead of main (a
+#   migration that exists only on that branch). A later main deploy then fails
+#   in the PreSync Job: golang-migrate can't find the file for the current
+#   version. Merge or revert that branch's migration, then redeploy.
+# - GAR tags that the registry cleanup policy keeps (danicajiao/cove#545):
+#   a staging deploy moves staging-current to the deployed version (the
+#   previous one loses it and becomes eligible for cleanup; homelab's git log
+#   is the staging history). A promote adds a dated prod-<UTC time> tag,
+#   which stays as the release record. A promotion PR that is never merged
+#   still leaves its prod- tags.
 
 on:
+  workflow_run:
+    workflows: ["CI - Services (Go)"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       action:
-        description: "redeploy or promote (run with --ref on the integration branch)"
+        description: "redeploy: deploy a commit to staging. promote: open a homelab PR that sets prod to staging's tags (run from main)."
         type: choice
         options: [redeploy, promote]
         required: true
       sha:
-        description: "redeploy only: the full 40-character cove commit SHA."
+        description: "redeploy only: the full 40-character cove commit SHA to deploy to staging."
         type: string
         required: false
 
-permissions: {}
+permissions:
+  contents: read
+
+env:
+  REGISTRY: us-central1-docker.pkg.dev/cove-6a685/services
+  # Every image a deploy sets. Each needs an `images:` entry in both overlays.
+  PACKAGES: cove-api cove-media cove-catalog cove-directory cove-user cove-migrate
+  STAGING_OVERLAY: apps/cove/overlays/staging/kustomization.yaml
+  PROD_OVERLAY: apps/cove/overlays/prod/kustomization.yaml
 
 jobs:
-  placeholder:
+  staging:
+    name: Deploy to staging
     runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'redeploy')
+    # One staging deploy at a time, in the order they start.
+    concurrency:
+      group: cd-services-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # WIF, to check and tag images in GAR
+
     steps:
-      - run: echo "Placeholder. Dispatch with --ref integration/COVE-540-automate-deploys to run the real cd-services workflow."
+      - name: Resolve the commit
+        id: commit
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          if [ "$EVENT" = workflow_run ]; then
+            sha=$RUN_SHA branch=$RUN_BRANCH build=$RUN_URL
+          else
+            sha=$INPUT_SHA branch="redeploy from ${GITHUB_REF_NAME}" build=""
+          fi
+          if ! [[ $sha =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Need a full 40-character commit SHA, got '${sha}'."
+            exit 1
+          fi
+          {
+            echo "sha=$sha"
+            echo "short=${sha:0:8}"
+            echo "branch=$branch"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+
+      - name: Check every image exists
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          missing=""
+          for pkg in $PACKAGES; do
+            if out=$(gcloud artifacts docker images describe "$REGISTRY/$pkg:sha-$SHA" 2>&1); then
+              echo "found $pkg:sha-$SHA"
+            elif echo "$out" | grep -q "Image not found"; then
+              missing="$missing $pkg"
+            else
+              echo "$out" >&2
+              exit 1
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::No sha-$SHA image for:$missing"
+            exit 1
+          fi
+
+      - name: Check out cove (for the overlay script)
+        uses: actions/checkout@v6
+        with:
+          path: cove
+          sparse-checkout: .github/scripts
+
+      - name: Get a homelab token (cove-cd App)
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CD_APP_ID }}
+          private-key: ${{ secrets.CD_APP_PRIVATE_KEY }}
+          owner: danicajiao
+          repositories: homelab
+
+      # Commits are authored as the App's bot user.
+      - name: Use the App's bot identity
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)
+          echo "BOT_NAME=${SLUG}[bot]" >> "$GITHUB_ENV"
+          echo "BOT_EMAIL=${id}+${SLUG}[bot]@users.noreply.github.com" >> "$GITHUB_ENV"
+
+      - name: Check out homelab
+        uses: actions/checkout@v6
+        with:
+          repository: danicajiao/homelab
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+          path: homelab
+
+      - name: Set the staging tags and push to homelab main
+        id: push
+        working-directory: homelab
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          SHORT: ${{ steps.commit.outputs.short }}
+          BRANCH: ${{ steps.commit.outputs.branch }}
+          BUILD: ${{ steps.commit.outputs.build }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          overlay_image=../cove/.github/scripts/overlay-image.sh
+
+          # Fail before writing anything if an entry is missing: the
+          # Deployment would silently keep its base tag.
+          missing=""
+          for pkg in $PACKAGES; do
+            "$overlay_image" get "$STAGING_OVERLAY" "$pkg" >/dev/null 2>&1 || missing="$missing $pkg"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::$STAGING_OVERLAY has no images entry for:$missing"
+            exit 1
+          fi
+
+          for pkg in $PACKAGES; do
+            "$overlay_image" set "$STAGING_OVERLAY" "$pkg" "sha-$SHA"
+          done
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Staging already runs sha-$SHA. Nothing to push."
+            echo "commit=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # This token bypasses the homelab ruleset, so guard what it writes.
+          changed=$(git diff --cached --name-only)
+          if [ "$changed" != "$STAGING_OVERLAY" ]; then
+            echo "::error::Refusing to push: the commit would change more than $STAGING_OVERLAY:"
+            echo "$changed"
+            exit 1
+          fi
+
+          git config user.name "$BOT_NAME"
+          git config user.email "$BOT_EMAIL"
+          {
+            echo "Deploy cove $SHORT to staging"
+            echo
+            echo "Source: danicajiao/cove@$SHA"
+            echo "Branch: $BRANCH"
+            if [ -n "$BUILD" ]; then echo "Build: $BUILD"; fi
+            echo "Deploy run: $RUN_URL"
+          } > "$RUNNER_TEMP/msg"
+          git commit -q -F "$RUNNER_TEMP/msg"
+
+          # Another commit can land on homelab main between checkout and push.
+          # Rebase onto it and try again, a few times.
+          pushed=false
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then pushed=true; break; fi
+            echo "Push rejected (attempt $attempt). Rebasing onto homelab main."
+            sleep $((attempt * 3))
+            git pull --rebase origin main
+          done
+          if [ "$pushed" != true ]; then
+            echo "::error::Could not push to homelab main after 5 attempts."
+            exit 1
+          fi
+          # The rebased commit must still touch only the staging overlay.
+          changed=$(git diff --name-only HEAD~1 HEAD)
+          if [ "$changed" != "$STAGING_OVERLAY" ]; then
+            echo "::error::Pushed commit changed more than $STAGING_OVERLAY: $changed"
+            exit 1
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Tag the deployed images
+        id: tag
+        if: steps.push.outputs.commit != ''
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          # Tags are mutable, so this moves staging-current off the version
+          # staging ran before.
+          tag=staging-current
+          for pkg in $PACKAGES; do
+            gcloud artifacts docker tags add "$REGISTRY/$pkg:sha-$SHA" "$REGISTRY/$pkg:$tag" --quiet
+          done
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        if: always()
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          SHORT: ${{ steps.commit.outputs.short }}
+          BRANCH: ${{ steps.commit.outputs.branch }}
+          COMMIT: ${{ steps.push.outputs.commit }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "## Deploy to staging: $OUTCOME"
+            echo
+            echo "- **Commit:** [danicajiao/cove@$SHORT](https://github.com/danicajiao/cove/commit/$SHA) ($BRANCH)"
+            echo "- **Image tag:** \`sha-$SHA\` for $PACKAGES"
+            if [ -n "$TAG" ]; then echo "- **Kept as:** \`$TAG\`"; fi
+            if [ -n "$COMMIT" ]; then
+              echo "- **Homelab commit:** https://github.com/danicajiao/homelab/commit/$COMMIT"
+            else
+              echo "- **Homelab commit:** none"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  promote:
+    name: Promote staging to prod
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'promote'
+    concurrency:
+      group: cd-services-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # WIF, to tag the promoted images in GAR
+
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Promote from main (this run is on ${GITHUB_REF_NAME})."
+          exit 1
+
+      - name: Check out cove (for the overlay script)
+        uses: actions/checkout@v6
+        with:
+          path: cove
+          sparse-checkout: .github/scripts
+
+      - name: Get a homelab token (cove-cd App)
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.CD_APP_ID }}
+          private-key: ${{ secrets.CD_APP_PRIVATE_KEY }}
+          owner: danicajiao
+          repositories: homelab
+
+      # Commits are authored as the App's bot user.
+      - name: Use the App's bot identity
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)
+          echo "BOT_NAME=${SLUG}[bot]" >> "$GITHUB_ENV"
+          echo "BOT_EMAIL=${id}+${SLUG}[bot]@users.noreply.github.com" >> "$GITHUB_ENV"
+
+      - name: Check out homelab
+        uses: actions/checkout@v6
+        with:
+          repository: danicajiao/homelab
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+          path: homelab
+
+      - name: Copy staging's tags to the prod overlay
+        id: copy
+        working-directory: homelab
+        run: |
+          overlay_image=../cove/.github/scripts/overlay-image.sh
+          : > "$RUNNER_TEMP/table"
+          : > "$RUNNER_TEMP/promoted"
+          for pkg in $PACKAGES; do
+            new=$("$overlay_image" get "$STAGING_OVERLAY" "$pkg") || { echo "::error::No staging images entry for $pkg"; exit 1; }
+            old=$("$overlay_image" get "$PROD_OVERLAY" "$pkg") || { echo "::error::No prod images entry for $pkg"; exit 1; }
+            case $new in
+              sha-*) ;;
+              *) echo "::error::Staging pins $pkg as '$new', not a sha- tag. Deploy a commit to staging first."; exit 1 ;;
+            esac
+            "$overlay_image" set "$PROD_OVERLAY" "$pkg" "$new"
+            echo "| \`$pkg\` | \`$old\` | \`$new\` |" >> "$RUNNER_TEMP/table"
+            [ "$old" = "$new" ] || echo "$pkg $new" >> "$RUNNER_TEMP/promoted"
+          done
+
+          if git diff --quiet; then
+            echo "Prod already runs staging's tags. Nothing to promote."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only)
+          if [ "$changed" != "$PROD_OVERLAY" ]; then
+            echo "::error::Refusing to promote: the change touches more than $PROD_OVERLAY: $changed"
+            exit 1
+          fi
+          sha=$("$overlay_image" get "$STAGING_OVERLAY" cove-api); sha=${sha#sha-}
+          {
+            echo "changed=true"
+            echo "sha=$sha"
+            echo "short=${sha:0:8}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Push the branch and open the homelab PR
+        id: pr
+        if: steps.copy.outputs.changed == 'true'
+        working-directory: homelab
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SHA: ${{ steps.copy.outputs.sha }}
+          SHORT: ${{ steps.copy.outputs.short }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          branch="deploy/cove-prod-sha-$SHORT"
+          git config user.name "$BOT_NAME"
+          git config user.email "$BOT_EMAIL"
+          git checkout -q -b "$branch"
+          git add "$PROD_OVERLAY"
+          git commit -q -m "Promote cove $SHORT to prod" -m "Source: danicajiao/cove@$SHA" -m "Promote run: $RUN_URL"
+          git push --force origin "$branch"
+
+          {
+            echo "## Promote cove to prod"
+            echo
+            echo "Sets the prod overlay to the tags staging runs now. \`cove-migrate\` is promoted with the services, so prod's migrations match its images."
+            echo
+            echo "| Package | Prod now | Promoted from staging |"
+            echo "|---|---|---|"
+            cat "$RUNNER_TEMP/table"
+            echo
+            echo "**Source:** [danicajiao/cove@$SHORT](https://github.com/danicajiao/cove/commit/$SHA)"
+            echo "**Promote run:** $RUN_URL"
+            echo
+            echo "## Checklist"
+            echo
+            echo "- [ ] Staging verified on these tags"
+            echo "- [ ] CNPG backup of \`cove-prod\` taken"
+            echo "- [ ] TestFlight / App Store build that matches this API planned (iOS release builds call the prod API)"
+          } > "$RUNNER_TEMP/body.md"
+
+          url=$(gh pr list --repo danicajiao/homelab --head "$branch" --state open --json url --jq '.[0].url // ""')
+          if [ -n "$url" ]; then
+            gh pr edit "$url" --body-file "$RUNNER_TEMP/body.md" >/dev/null
+            echo "Updated the open PR: $url"
+          else
+            url=$(gh pr create --repo danicajiao/homelab --base main --head "$branch" \
+              --title "Promote cove $SHORT to prod" --body-file "$RUNNER_TEMP/body.md")
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to Google Cloud
+        if: steps.copy.outputs.changed == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SERVICE_ACCOUNT }}
+
+      # Tagged when the PR opens: no cove workflow runs when it merges.
+      - name: Tag the promoted images
+        id: tag
+        if: steps.copy.outputs.changed == 'true'
+        run: |
+          tag=prod-$(date -u +%Y%m%d-%H%M%S)
+          while read -r pkg version; do
+            gcloud artifacts docker tags add "$REGISTRY/$pkg:$version" "$REGISTRY/$pkg:$tag" --quiet
+          done < "$RUNNER_TEMP/promoted"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        if: always()
+        env:
+          CHANGED: ${{ steps.copy.outputs.changed }}
+          SHA: ${{ steps.copy.outputs.sha }}
+          SHORT: ${{ steps.copy.outputs.short }}
+          URL: ${{ steps.pr.outputs.url }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "## Promote to prod: $OUTCOME"
+            echo
+            if [ "$CHANGED" = false ]; then
+              echo "Prod already runs staging's tags. Nothing to promote."
+            elif [ -n "$SHA" ]; then
+              echo "- **Commit:** [danicajiao/cove@$SHORT](https://github.com/danicajiao/cove/commit/$SHA)"
+              echo
+              echo "| Package | Prod now | Promoted from staging |"
+              echo "|---|---|---|"
+              cat "$RUNNER_TEMP/table" 2>/dev/null || true
+              echo
+              if [ -n "$TAG" ]; then echo "- **Kept as:** \`$TAG\`"; fi
+              if [ -n "$URL" ]; then echo "- **Homelab PR:** $URL"; fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

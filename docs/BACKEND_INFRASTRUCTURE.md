@@ -1,6 +1,6 @@
 # Backend Infrastructure
 
-> **Status:** Phases 0–3 complete. The cluster is fully bootstrapped and running. `cove-api`, `cove-media`, `cove-catalog`, `cove-directory` and `cove-user` run in `cove-staging` and `cove-prod` behind the Cloudflare Tunnel. Epic #393 renamed `cove-image` to `cove-media` (#414) and split `cove-item` into `cove-catalog` and `cove-directory` (#413), and both environments were cut over in `danicajiao/homelab#73`. Guest browsing (epic #430) adds guest profiles to `cove-user` and the `X-Cove-Guest` header to the gateway; see [Guest identity](#guest-identity). Firebase Storage and Firestore have been retired; all structured data is served from Postgres via the cove-api gateway.
+> **Status:** Phases 0–3 complete. The cluster is fully bootstrapped and running. `cove-api`, `cove-media`, `cove-catalog`, `cove-directory` and `cove-user` run in `cove-staging` and `cove-prod` behind the Cloudflare Tunnel. Epic #393 renamed `cove-image` to `cove-media` (#414) and split `cove-item` into `cove-catalog` and `cove-directory` (#413), and both environments were cut over in `danicajiao/homelab#73`. Guest browsing (epic #430) adds guest profiles to `cove-user` and the `X-Cove-Guest` header to the gateway; see [Guest identity](#guest-identity). Firebase Storage and Firestore have been retired; all structured data is served from Postgres via the cove-api gateway. Deploys are automated (epic #540): every push build deploys to staging, migrations run in an Argo CD PreSync Job, and prod is promoted through a homelab PR; see [CD - Services](CI_CD_WORKFLOWS.md#5-cd---services-cd-servicesyml) and [Database Migrations](DATABASE_MIGRATIONS.md#how-migrations-deploy).
 
 ## Contents
 
@@ -58,7 +58,7 @@ All real secret values live in **GCP Secret Manager**, split across two projects
 
 | Project | Secrets for |
 |---|---|
-| `cove-6a685` | Cove workloads — Garage `cove-media` credentials, service API keys |
+| `cove-6a685` | Cove workloads — Garage `cove-media` credentials, service API keys, the `cove_migrator` database password (`cove-db-migrator-password-staging` / `-prod`) |
 | `homelab-495921` | Homelab infra — Grafana admin password, Cloudflare Tunnel credentials, Loki Garage credentials |
 
 **Consumer-owns rule:** a secret lives in the GCP project of whatever workload consumes it. The ESO `ClusterSecretStore` for each project (`gcp-cove`, `gcp-homelab`) bridges GCP SM to K8s Secrets via `ExternalSecret` manifests in the relevant namespace.
@@ -83,7 +83,12 @@ danicajiao/cove                 ← all source code and docs
 │   ├── cove-directory/         ← businesses, places, market vendors and cities (split out of cove-item in #413)
 │   └── cove-user/              ← user profiles + recommendations service (Phase 3, complete)
 │
-├── packages/                   ← shared code (API schema, types — as needed)
+├── packages/                   ← shared Go modules (entity, imgproxy)
+├── deploy/
+│   ├── cove-migrate/           ← migration + seed image (Dockerfile, entrypoint, smoke test)
+│   └── gar/                    ← GAR cleanup policy
+├── scripts/                    ← migration-order, migrate-fresh.sh, seed.sh, check-migration-versions.sh
+├── seeds/                      ← demo data for staging and local databases (never prod)
 └── docs/
 
 danicajiao/homelab              ← cluster infra (GitOps source for Argo CD)
@@ -100,6 +105,7 @@ danicajiao/homelab              ← cluster infra (GitOps source for Argo CD)
 │
 ├── apps/cove/                  ← Cove K8s manifests
 │   ├── base/                   ← shared Deployments, Services, etc.
+│   ├── components/             ← migrate (PreSync Job) and seed (PostSync Job, staging only)
 │   └── overlays/
 │       ├── staging/            ← cove-staging namespace, staging image tags
 │       └── prod/               ← cove-prod namespace, prod image tags
@@ -111,8 +117,8 @@ danicajiao/homelab              ← cluster infra (GitOps source for Argo CD)
 
 Each service is built independently — no unified build tool required at this scale. The pattern:
 
-- **Each service has its own `Dockerfile`** at `services/cove-<service>/Dockerfile`
-- **GitHub Actions** builds and pushes each service's image on changes to its path (path filters prevent rebuilding unrelated services — see `.github/workflows/ci-services.yml`)
+- **Each service has its own `Dockerfile`** at `services/cove-<service>/Dockerfile`; the migration image is `deploy/cove-migrate/Dockerfile`
+- **GitHub Actions** runs when any service, shared package or migration input changes, and then rebuilds every image so they all share one `sha-<commit>` tag (see `.github/workflows/ci-services.yml`). `cd-services.yml` deploys that tag
 - **iOS** keeps its existing Fastlane CI lane
 - **Local development** runs the Go binary directly (`go run ./cmd/...`) — no Docker builds required locally
 
@@ -304,16 +310,82 @@ At that point, replacing the `X-Cove-Uid` header with an internal JWT signed by 
 
 ## Container images
 
-Images are stored in Google Artifact Registry under the `cove-6a685` project:
+Images are stored in Google Artifact Registry, in the Docker repository `services` (project `cove-6a685`, location `us-central1`):
 
 ```
-us-central1-docker.pkg.dev/cove-6a685/services/cove-api:sha-abc1234
-us-central1-docker.pkg.dev/cove-6a685/services/cove-media:sha-abc1234
-us-central1-docker.pkg.dev/cove-6a685/services/cove-catalog:sha-abc1234
-us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-abc1234
+us-central1-docker.pkg.dev/cove-6a685/services/cove-api:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-media:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-catalog:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-directory:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-user:sha-<commit>
+us-central1-docker.pkg.dev/cove-6a685/services/cove-migrate:sha-<commit>
 ```
 
-Tags use the Git commit SHA (not `latest`) so every deployed version is traceable. The staging overlay pins the `sha-*` tag from the most recent build on `main`; the prod overlay gets the same tags only when staging is promoted by hand (`ci-services.yml` with `promote_to_prod`).
+`ci-services.yml` builds every package on pushes to `main` and `integration/**` and tags it `sha-<full commit>` (never `latest`), so every deployed version is traceable. Each build is one Docker image manifest (`provenance: false`). Builds from before #541 are an OCI index plus an untagged image and an untagged attestation, so they show as three versions. `cd-services.yml` deploys the images and tags them for the cleanup policy. A staging deploy moves `staging-current` to the deployed version, so exactly one version per package has it; the homelab "Deploy cove … to staging" commits are the staging history. A promotion adds a dated `prod-<YYYYMMDD-HHMMSS>` (UTC) tag when its PR opens, and those stay as the release record. See [CD - Services](CI_CD_WORKFLOWS.md#5-cd---services-cd-servicesyml).
+
+### Repository settings: cleanup policy
+
+**The repository isn't managed by IaC.** Neither this repo nor `danicajiao/homelab` has Terraform or similar for it; its settings are applied with `gcloud` by someone with `roles/artifactregistry.repoAdmin` (or Owner) on `cove-6a685`. The CI service account only has `writer`, which can push and add tags but can't change these settings.
+
+**Cleanup policy:** [`deploy/gar/cleanup-policy.json`](../deploy/gar/cleanup-policy.json).
+
+| Policy | Action | Keeps or deletes |
+|---|---|---|
+| `keep-recent` | Keep | The 5 newest versions of each package |
+| `keep-deployed` | Keep | Versions tagged `staging-current` (what staging runs now) or `prod-*` (everything prod has run) |
+| `delete-rest` | Delete | Every other version older than 7 days, tagged or not |
+
+A keep policy wins over a delete policy. The 7-day grace leaves time to deploy or promote a fresh build before cleanup can reach it. GAR runs cleanup in a background job about once a day.
+
+A "version" is one manifest. Builds from before #541 are three versions each (index, image, attestation), so for those the 5 newest versions cover one or two builds. Since #541 each build is one version.
+
+**Tags are not immutable, on purpose.** GAR won't delete a tagged version while immutable tags are on, and every build carries a `sha-` tag, so with immutability the cleanup policy could only remove untagged leftovers. Mutable tags are also what lets CD move `staging-current`. Nothing moves a `sha-` or `prod-` tag: `ci-services.yml` skips the build and push when `sha-<commit>` already exists, and promotions add a new dated `prod-` tag each time.
+
+**Applying them, in this order:**
+
+1. **Tag what's deployed now.** Before any policy can delete, the version staging runs must carry `staging-current` and every version prod runs a `prod-` tag. CD tags versions as it deploys them; anything deployed before CD (or by hand) needs one added:
+
+   ```bash
+   REG=us-central1-docker.pkg.dev/cove-6a685/services
+   TS=$(date -u +%Y%m%d-%H%M%S)
+   # For every PACKAGE and the SHA_TAG the overlay pins (read them from
+   # homelab's apps/cove/overlays/<env>/kustomization.yaml):
+   # Braces matter in zsh: "$p:sha-..." would be read as a :s modifier.
+   gcloud artifacts docker tags add "${REG}/${PACKAGE}:${SHA_TAG}" "${REG}/${PACKAGE}:prod-${TS}"
+   ```
+
+2. **Dry-run the policy:**
+
+   ```bash
+   gcloud artifacts repositories set-cleanup-policies services \
+     --project=cove-6a685 --location=us-central1 \
+     --policy=deploy/gar/cleanup-policy.json --dry-run
+   ```
+
+3. **Check the dry run.** Dry-run results are only logged when Data Write audit logs are on for Artifact Registry (IAM & Admin → Audit logs → Artifact Registry API → Data write). Turn that on first. Then, after the next background run (up to a day), list what it would delete:
+
+   ```bash
+   gcloud logging read 'protoPayload.serviceName="artifactregistry.googleapis.com" AND protoPayload.request.parent="projects/cove-6a685/locations/us-central1/repositories/services/packages/-" AND protoPayload.request.validateOnly=true' \
+     --resource-names="projects/cove-6a685" --project=cove-6a685
+   ```
+
+   None of these may be in the list: a version tagged `staging-current` or `prod-*`, or any of a package's 5 newest versions. GAR never deletes an image a parent manifest still references, so the untagged image inside a kept pre-#541 index is safe; it goes once its index is deleted. If the dry run would delete something it shouldn't, fix the policy before going on.
+
+4. **Enforce it:**
+
+   ```bash
+   gcloud artifacts repositories set-cleanup-policies services \
+     --project=cove-6a685 --location=us-central1 \
+     --policy=deploy/gar/cleanup-policy.json --no-dry-run
+   ```
+
+To read the current settings:
+
+```bash
+gcloud artifacts repositories describe services --project=cove-6a685 --location=us-central1
+gcloud artifacts repositories list-cleanup-policies services --project=cove-6a685 --location=us-central1
+gcloud artifacts docker images list us-central1-docker.pkg.dev/cove-6a685/services --include-tags
+```
 
 ---
 
@@ -352,14 +424,14 @@ See [Data Model](DATA_MODEL.md) for the canonical schema (business / place / ite
 
 - Provision a single CNPG `Cluster` (`cove-db`, with PostGIS + ltree) hosting the `cove` database with three schemas: `directory`, `catalog`, and `profile`. The `directory` schema (businesses + places) was pre-positioned for a future `cove-directory` service — no service owned it in Phase 3. PostGIS enables radius-based discovery queries.
 - `profile.user_flags` migration added to `cove-db`
-- Deploy `cove-catalog` (item ingestion, `GET /discovery` endpoint) and `cove-user` (user profiles, interests, `GET /recommendations/categories`, `POST /users/me/activity`) to `cove-staging`; the prod overlay keeps both at `sha-placeholder` until the integration branch merges to `main`, at which point `ci-services.yml` promotes them to `cove-prod`
+- Deploy `cove-catalog` (item ingestion, `GET /discovery` endpoint) and `cove-user` (user profiles, interests, `GET /recommendations/categories`, `POST /users/me/activity`) to `cove-staging`, then to `cove-prod` once the integration branch merged to `main` (prod promotion is now `cd-services.yml`'s `promote` action)
 - Postgres replaces Firestore for all structured data; cross-schema foreign keys preserve referential integrity for user-centric features (favorites, follows, interests)
 - iOS app calls `api.coveapp.dev/discovery`, `api.coveapp.dev/recommendations/*`, `api.coveapp.dev/users/*`, and `api.coveapp.dev/categories`
 - Firestore retired upon completion
 
 ### Phase 4 (planned) — Self-serve directory
 
-`cove-directory` exists since #413 and owns the `directory` schema, with data seeded by migrations. Not yet planned in detail; tracked separately. Scope:
+`cove-directory` exists since #413 and owns the `directory` schema. Its early demo data came from migrations; new demo data goes in `seeds/` (see [Seed data](DATABASE_MIGRATIONS.md#seed-data)). Not yet planned in detail; tracked separately. Scope:
 
 - Self-serve onboarding flow (business + place, business/individual verification)
 - Business and place profile management, including a market's vendors; trust-signal verification

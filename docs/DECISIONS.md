@@ -6,6 +6,28 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Automated deploys and migrations (epic [#540](https://github.com/danicajiao/cove/issues/540))
+
+### Deploys run migrations, and drops ship a release later
+**Decision:** every Argo CD sync runs the `cove-migrate` PreSync Job, which migrates every service up before the rollout. A migration that drops or renames something ships one release after the code stops using it (expand/contract). Supersedes [Schema renames deploy with their images](#schema-renames-deploy-with-their-images).
+**Why:** nobody runs migrations by hand any more, and the Job runs while the old pods still serve, so every migration has to work with the images already running.
+**Detail:** [Database Migrations: How migrations deploy](DATABASE_MIGRATIONS.md#how-migrations-deploy) · [#549](https://github.com/danicajiao/cove/issues/549)
+
+### Demo data lives in `seeds/`, not migrations
+**Decision:** new demo data is an idempotent file in `seeds/`, applied after every staging sync by a PostSync Job and never on prod. Reference data the app needs (categories, signals) stays in migrations, and existing seed migrations stay as they are.
+**Why:** migrations run everywhere, prod included, and can't be fixed once applied. Seeds re-apply on every run, so fixing a file fixes staging.
+**Detail:** [Database Migrations: Seed data](DATABASE_MIGRATIONS.md#seed-data) · [#550](https://github.com/danicajiao/cove/issues/550), [#551](https://github.com/danicajiao/cove/issues/551)
+
+### Staging deploys push to homelab `main`; prod goes through a PR
+**Decision:** every successful push build (`main` or `integration/**`) deploys to staging with a direct commit to homelab `main` from the `cove-cd` GitHub App. Prod is promoted by hand: the `promote` action opens a homelab PR with a checklist.
+**Why:** staging should always run the latest build without a PR to merge each time; prod keeps a human check, a backup and a planned iOS release.
+**Detail:** [CI/CD Workflows: CD - Services](CI_CD_WORKFLOWS.md#5-cd---services-cd-servicesyml) · [#543](https://github.com/danicajiao/cove/issues/543), [#544](https://github.com/danicajiao/cove/issues/544)
+
+### TestFlight builds call the prod API
+**Decision:** TestFlight and App Store builds are Release builds and call `api.coveapp.dev`. An iOS release that needs new endpoints waits for the prod promotion that adds them; a promotion that removes endpoints waits for the iOS release that stops using them. A TestFlight build on staging is parked for later.
+**Why:** pointing TestFlight at staging needs its own build configuration; that's left for later, so the existing Release setup stays.
+**Detail:** [CI/CD Workflows: iOS releases and the prod API](CI_CD_WORKFLOWS.md#ios-releases-and-the-prod-api) · [#546](https://github.com/danicajiao/cove/issues/546)
+
 ## 2026-12 · Businesses operate places (epic [#459](https://github.com/danicajiao/cove/issues/459))
 
 ### Every place is run by a business
@@ -54,6 +76,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [#464](https://github.com/danicajiao/cove/issues/464), [#466](https://github.com/danicajiao/cove/issues/466)
 
 ### Schema renames deploy with their images
+**Superseded** by [Deploys run migrations, and drops ship a release later](#deploys-run-migrations-and-drops-ship-a-release-later).
 **Decision:** migrations that rename tables or columns run in the same deploy as the new service images, in the order directory, catalog, user. Merging to an integration branch deploys nothing; staging only runs `main`.
 **Why:** old images query the old names and fail against the new schema. An empty database runs the cross-service steps in `scripts/migration-order` with `scripts/migrate-fresh.sh` ([#494](https://github.com/danicajiao/cove/issues/494)).
 **Detail:** [Database Migrations](DATABASE_MIGRATIONS.md)

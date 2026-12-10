@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Interactive companion to CI_CD_WORKFLOWS.md. Open in a browser; GitHub shows HTML as source.
+     Keep it in step with the .md and .github/workflows/ when a workflow changes. -->
+<title>Cove CI/CD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=IBM+Plex+Mono:wght@400;500&family=Lato:wght@400;700;900&display=swap">
+<style>
+/* Palette follows ITEM_AVAILABILITY.html (Cove's app tokens): brown ink, amber accent.
+   Lanes: blue for pull requests, amber for services, violet for iOS. */
+:root {
+  --bg: #F6F1EA;
+  --surface: #FFFFFF;
+  --sunk: #EEE5DA;
+  --ink: #52331F;
+  --ink-2: #2B2627;
+  --muted: #7A685A;
+  --line: #E2D6C8;
+  --edge: #D3C3B1;
+  --accent: #E29547;
+  --accent-ink: #9E5716;
+  --ok: #4A6B35;
+  --ok-bg: #EEF5E8;
+  --bad: #B03A2E;
+  --bad-bg: #FBE7E4;
+  --pr: #2E6B93;
+  --pr-bg: #E2EEF6;
+  --svc: #9E5716;
+  --svc-bg: #FAEAD8;
+  --ios: #6A4EBE;
+  --ios-bg: #ECE6FA;
+  --btn-bg: #52331F;
+  --btn-fg: #FFFFFF;
+
+  --display: "Fraunces", "Georgia", "Times New Roman", serif;
+  --body: "Lato", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #17120F; --surface: #221B16; --sunk: #2B231D; --ink: #F1E3D3; --ink-2: #E4D8CE;
+    --muted: #A8968A; --line: #3A2F28; --edge: #4A3D33; --accent: #E9A15A; --accent-ink: #F2B47A;
+    --ok: #9DC481; --ok-bg: #223019; --bad: #F08A7E; --bad-bg: #3A1F1B;
+    --pr: #8FC3E4; --pr-bg: #1B2B36; --svc: #F2B47A; --svc-bg: #3A2715; --ios: #BBA8F3; --ios-bg: #2A2342;
+    --btn-bg: #F1E3D3; --btn-fg: #2B2627;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #17120F; --surface: #221B16; --sunk: #2B231D; --ink: #F1E3D3; --ink-2: #E4D8CE;
+  --muted: #A8968A; --line: #3A2F28; --edge: #4A3D33; --accent: #E9A15A; --accent-ink: #F2B47A;
+  --ok: #9DC481; --ok-bg: #223019; --bad: #F08A7E; --bad-bg: #3A1F1B;
+  --pr: #8FC3E4; --pr-bg: #1B2B36; --svc: #F2B47A; --svc-bg: #3A2715; --ios: #BBA8F3; --ios-bg: #2A2342;
+  --btn-bg: #F1E3D3; --btn-fg: #2B2627;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink-2);
+  font: 16px/1.55 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+main { max-width: 1240px; margin: 0 auto; padding: 32px 20px 80px; }
+h1, h2, h3 { font-family: var(--display); color: var(--ink); line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(30px, 4vw, 44px); font-weight: 900; }
+h2 { font-size: 26px; font-weight: 700; margin-top: 48px; }
+h3 { font-size: 19px; font-weight: 700; }
+p { margin: 8px 0; }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--sunk); padding: 1px 5px; border-radius: 5px; }
+a { color: var(--accent-ink); }
+.lede { color: var(--muted); max-width: 760px; margin-top: 10px; }
+.topbar { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.theme { border: 1px solid var(--edge); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 6px 12px; font: 700 13px var(--body); cursor: pointer; white-space: nowrap; }
+
+/* Scenario picker */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 14px; }
+.chip { border: 1px solid var(--edge); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 14px; font: 700 14px var(--body); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--btn-bg); color: var(--btn-fg); border-color: var(--btn-bg); }
+.chip .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; }
+
+/* Explorer: diagram + side panel */
+.explorer { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+@media (max-width: 980px) { .explorer { grid-template-columns: 1fr; } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.diagram { padding: 10px; overflow-x: auto; }
+#graph { display: block; min-width: 900px; width: 100%; height: auto; }
+.side { padding: 18px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+@media (max-width: 980px) { .side { position: static; max-height: none; } }
+
+svg text { font-family: var(--body); }
+.band rect { fill: var(--sunk); opacity: .55; }
+.band text { font: 900 11px var(--body); letter-spacing: .12em; text-transform: uppercase; fill: var(--muted); }
+.edge path { fill: none; stroke: var(--edge); stroke-width: 1.6; transition: stroke .2s, opacity .2s; }
+.edge.dashed path { stroke-dasharray: 5 4; }
+.edge text { font-size: 10.5px; fill: var(--muted); opacity: 0; transition: opacity .2s; }
+.node { cursor: pointer; transition: opacity .2s; }
+.node rect.box { fill: var(--surface); stroke: var(--edge); stroke-width: 1.3; transition: stroke .2s, fill .2s; }
+.node rect.tick { transition: fill .2s; }
+.node .t1 { font-size: 13.5px; font-weight: 700; fill: var(--ink); }
+.node .t2 { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
+.node:focus { outline: none; }
+.node:focus-visible rect.box, .node.selected rect.box { stroke: var(--ink); stroke-width: 2.4; }
+.node.trigger rect.box { rx: 22; }
+
+/* Highlighting: everything dims while a scenario runs, the path lights up */
+svg.running .node { opacity: .28; }
+svg.running .edge path { opacity: .25; }
+svg.running .node.on { opacity: 1; }
+svg.running .edge.on path { opacity: 1; stroke-width: 2.6; }
+svg.running .edge.on text { opacity: 1; }
+svg.running .node.now rect.box { stroke-width: 3; }
+.lane-pr .edge.on path, .lane-pr .node.on rect.box { stroke: var(--pr); }
+.lane-svc .edge.on path, .lane-svc .node.on rect.box { stroke: var(--svc); }
+.lane-ios .edge.on path, .lane-ios .node.on rect.box { stroke: var(--ios); }
+.lane-fail .edge.on path, .lane-fail .node.on rect.box { stroke: var(--svc); }
+.node.now rect.box { fill: var(--sunk); }
+.node.fail rect.box { stroke: var(--bad) !important; fill: var(--bad-bg) !important; }
+
+/* Steps */
+.steps-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.btn { border: 0; background: var(--btn-bg); color: var(--btn-fg); border-radius: 10px; padding: 8px 14px; font: 700 14px var(--body); cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--edge); }
+.btns { display: flex; gap: 6px; }
+ol.steps { list-style: none; padding: 0; margin: 14px 0 0; counter-reset: s; }
+ol.steps li { counter-increment: s; position: relative; padding: 9px 10px 9px 40px; border-radius: 10px; cursor: pointer; color: var(--muted); font-size: 14.5px; }
+ol.steps li::before { content: counter(s); position: absolute; left: 10px; top: 9px; width: 21px; height: 21px; border-radius: 50%; background: var(--sunk); color: var(--ink); font: 900 12px/21px var(--body); text-align: center; }
+ol.steps li.done { color: var(--ink-2); }
+ol.steps li.now { background: var(--sunk); color: var(--ink-2); }
+ol.steps li.now::before { background: var(--accent); color: #fff; }
+ol.steps li.bad::before { background: var(--bad); color: #fff; }
+ol.steps li b { color: var(--ink); }
+.hint { font-size: 13px; color: var(--muted); margin-top: 12px; }
+
+/* Node detail */
+.detail h3 { margin-bottom: 2px; }
+.detail .file { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.detail ul { padding-left: 18px; margin: 8px 0; font-size: 14.5px; }
+.detail li { margin: 4px 0; }
+.detail .k { font: 900 11px var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 12px; }
+.back { background: none; border: 0; color: var(--accent-ink); font: 700 13px var(--body); padding: 0; cursor: pointer; margin-bottom: 8px; }
+
+/* Path checker */
+.checker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; margin-top: 16px; }
+@media (max-width: 860px) { .checker { grid-template-columns: 1fr; } }
+.checker .card { padding: 18px; }
+textarea { width: 100%; min-height: 170px; border: 1px solid var(--edge); border-radius: 10px; background: var(--bg); color: var(--ink-2); font: 13px/1.6 var(--mono); padding: 10px; resize: vertical; }
+.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.presets button { border: 1px solid var(--edge); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 4px 10px; font: 700 12.5px var(--body); cursor: pointer; }
+.result h3 { font-size: 16px; margin: 14px 0 6px; }
+.result h3:first-child { margin-top: 0; }
+.runs { list-style: none; padding: 0; margin: 0; }
+.runs li { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.runs li:last-child { border-bottom: 0; }
+.pill { flex: none; font: 900 10.5px var(--body); letter-spacing: .08em; text-transform: uppercase; border-radius: 6px; padding: 2px 7px; }
+.pill.yes { background: var(--ok-bg); color: var(--ok); }
+.pill.no { background: var(--sunk); color: var(--muted); }
+.runs .why { color: var(--muted); font-size: 13px; }
+
+/* Tags */
+.tags { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+@media (max-width: 860px) { .tags { grid-template-columns: 1fr; } }
+.tags .card { padding: 16px; }
+.tag { font: 500 14px var(--mono); color: var(--ink); background: var(--sunk); border-radius: 6px; padding: 3px 8px; display: inline-block; }
+.tags p { font-size: 14.5px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; margin-top: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 900 11px var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.callout { border-left: 4px solid var(--accent); background: var(--surface); padding: 14px 18px; border-radius: 0 12px 12px 0; margin-top: 16px; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); margin: 8px 4px 0; }
+.legend svg { vertical-align: middle; margin-right: 6px; }
+footer { margin-top: 56px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="topbar">
+    <div>
+      <h1>How Cove ships</h1>
+      <p class="lede">Every path from a commit to a running service or an app build: the checks on a pull request, the image builds, the staging deploy, prod promotion and the iOS releases. Pick a scenario and press <b>Play</b>, or click any box for the details. The written reference is <a href="CI_CD_WORKFLOWS.md">CI_CD_WORKFLOWS.md</a>.</p>
+    </div>
+    <button class="theme" id="theme" type="button">Toggle theme</button>
+  </div>
+
+  <div class="chips" id="chips" role="group" aria-label="Scenarios"></div>
+
+  <div class="explorer">
+    <div class="card diagram">
+      <svg id="graph" viewBox="0 0 1240 830" role="img" aria-label="Diagram of Cove's CI and CD workflows"></svg>
+      <div class="legend">
+        <span><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="currentColor" stroke-width="1.6"/></svg>runs or writes</span>
+        <span><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4"/></svg>by hand, or a tag</span>
+        <span><svg width="28" height="14"><rect x="1" y="1" width="26" height="12" rx="6" fill="none" stroke="currentColor"/></svg>trigger</span>
+      </div>
+    </div>
+    <aside class="card side" id="side" aria-live="polite"></aside>
+  </div>
+
+  <h2>Which checks will my change run?</h2>
+  <p class="lede">Paste the paths a pull request changes, one per line. This applies the same path rules as <code>ci.yml</code> and the push filters in each workflow.</p>
+  <div class="checker">
+    <div class="card">
+      <div class="presets" id="presets"></div>
+      <label for="paths" class="hint" style="display:block;margin:0 0 6px">Changed files</label>
+      <textarea id="paths" spellcheck="false"></textarea>
+    </div>
+    <div class="card result" id="result"></div>
+  </div>
+
+  <h2>Image tags in Artifact Registry</h2>
+  <p class="lede">Every package (<code>cove-api</code>, <code>cove-media</code>, <code>cove-catalog</code>, <code>cove-directory</code>, <code>cove-user</code>, <code>cove-migrate</code>) is built together and shares one tag per commit, in <code>us-central1-docker.pkg.dev/cove-6a685/services</code>.</p>
+  <div class="tags">
+    <div class="card">
+      <span class="tag">sha-&lt;full commit&gt;</span>
+      <p><b>Every build.</b> Added by <code>ci-services.yml</code> on pushes to <code>main</code> and <code>integration/**</code>. Never moves: a re-run of the same commit skips the build. The overlays pin this tag.</p>
+    </div>
+    <div class="card">
+      <span class="tag">staging-current</span>
+      <p><b>What staging runs now.</b> Moved by each staging deploy, so exactly one version per package has it. The homelab "Deploy cove … to staging" commits are the history.</p>
+    </div>
+    <div class="card">
+      <span class="tag">prod-YYYYMMDD-HHMMSS</span>
+      <p><b>Everything prod has run.</b> Added (UTC) when a promotion opens its homelab PR, and never removed, so it's the release record. A PR closed unmerged still leaves its tags.</p>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Cleanup policy</th><th>Action</th><th>Applies to</th></tr></thead>
+    <tbody>
+      <tr><td><code>keep-recent</code></td><td>Keep</td><td>The 5 newest versions of each package</td></tr>
+      <tr><td><code>keep-deployed</code></td><td>Keep</td><td>Versions tagged <code>staging-current</code> or <code>prod-*</code></td></tr>
+      <tr><td><code>delete-rest</code></td><td>Delete</td><td>Everything else older than 7 days. Keep wins over delete.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>iOS releases call the prod API</h2>
+  <div class="callout">
+    <p>TestFlight and App Store builds are Release builds, so they call <code>api.coveapp.dev</code>. Debug builds call staging. Nothing automates the order, so follow the rule:</p>
+    <ul>
+      <li><b>New or changed endpoints:</b> promote the services to prod first, then run TestFlight.</li>
+      <li><b>Removed or renamed endpoints:</b> promote only after the iOS release that stops using them. Older builds stay on people's phones and keep calling the old endpoints.</li>
+    </ul>
+  </div>
+
+  <footer>Companion to <a href="CI_CD_WORKFLOWS.md">CI_CD_WORKFLOWS.md</a>, <a href="DATABASE_MIGRATIONS.md">DATABASE_MIGRATIONS.md</a> and <a href="BACKEND_INFRASTRUCTURE.md#container-images">BACKEND_INFRASTRUCTURE.md</a>. When a workflow changes, update this page with the docs.</footer>
+</main>
+
+<script>
+// ---------------------------------------------------------------------------
+// Graph model. col 0-5 left to right, row is a vertical slot (fractional ok).
+// ---------------------------------------------------------------------------
+const NODES = {
+  // Pull requests
+  t_pr:       { col: 0, row: 1.5, label: "Pull request", sub: "opened or pushed", trigger: true },
+  ci:         { col: 1, row: 1.5, label: "CI", sub: "ci.yml · Detect changes" },
+  ci_ios:     { col: 2, row: 0,   label: "iOS lint", sub: "ci-ios.yml" },
+  ci_svc_pr:  { col: 2, row: 1,   label: "Services build", sub: "ci-services · no push" },
+  ci_openapi: { col: 2, row: 2,   label: "OpenAPI lint", sub: "ci-openapi.yml" },
+  ci_mig:     { col: 2, row: 3,   label: "Migrations", sub: "versions, DB, squawk" },
+  gate:       { col: 3, row: 1.5, label: "CI Gate", sub: "required check" },
+
+  // Services
+  t_main:     { col: 0, row: 4.9, label: "Push to main", sub: "a merged PR", trigger: true },
+  t_int:      { col: 0, row: 5.9, label: "Push to integration", sub: "integration/** branch", trigger: true },
+  t_redeploy: { col: 0, row: 6.9, label: "Run: redeploy", sub: "cd-services · sha", trigger: true },
+  t_promote:  { col: 0, row: 7.9, label: "Run: promote", sub: "cd-services · main", trigger: true },
+  svc_push:   { col: 1, row: 5.4, label: "Build + push", sub: "ci-services · 6 images" },
+  cd_staging: { col: 2, row: 6.4, label: "Staging deploy", sub: "cd-services · staging" },
+  cd_promote: { col: 2, row: 7.9, label: "Promote", sub: "cd-services · promote" },
+  gar:        { col: 3, row: 4.9, label: "Artifact Registry", sub: "us-central1 / services" },
+  hl_main:    { col: 3, row: 6.4, label: "homelab main", sub: "staging overlay" },
+  hl_pr:      { col: 3, row: 7.9, label: "homelab PR", sub: "prod overlay · review" },
+  argo_stg:   { col: 4, row: 6.4, label: "Argo CD sync", sub: "PreSync · PostSync" },
+  argo_prod:  { col: 4, row: 7.9, label: "Argo CD sync", sub: "PreSync · rollout" },
+  run_stg:    { col: 5, row: 6.4, label: "Staging running", sub: "staging-api.coveapp.dev" },
+  run_prod:   { col: 5, row: 7.9, label: "Prod running", sub: "api.coveapp.dev" },
+
+  // iOS
+  ios_build:  { col: 1, row: 9.1, label: "iOS build + test", sub: "ci-ios · main" },
+  t_tf:       { col: 0, row: 10.1, label: "Run: TestFlight", sub: "cd-ios-testflight", trigger: true },
+  t_as:       { col: 0, row: 11.1, label: "Run: App Store", sub: "from a v-tag", trigger: true },
+  cd_tf:      { col: 2, row: 10.1, label: "TestFlight build", sub: "fastlane beta" },
+  cd_as:      { col: 2, row: 11.1, label: "App Store build", sub: "fastlane release" },
+  gh_release: { col: 3, row: 10.1, label: "GitHub release", sub: "tag v<ver>-<build>" },
+  testflight: { col: 5, row: 10.1, label: "TestFlight", sub: "testers · prod API" },
+  appstore:   { col: 5, row: 11.1, label: "App Store Connect", sub: "review · prod API" },
+};
+
+// [from, to, label, dashed]
+const EDGES = [
+  ["t_pr", "ci"], ["ci", "ci_ios"], ["ci", "ci_svc_pr"], ["ci", "ci_openapi"], ["ci", "ci_mig"],
+  ["ci_ios", "gate"], ["ci_svc_pr", "gate"], ["ci_openapi", "gate"], ["ci_mig", "gate"],
+  ["t_main", "svc_push"], ["t_int", "svc_push"], ["svc_push", "gar", "push sha-"],
+  ["svc_push", "cd_staging", "workflow_run"], ["t_redeploy", "cd_staging"],
+  ["cd_staging", "gar", "staging-current", true], ["cd_staging", "hl_main", "commit"],
+  ["hl_main", "argo_stg", "sync"], ["argo_stg", "run_stg"],
+  ["t_promote", "cd_promote"], ["cd_promote", "gar", "prod-<ts>", true], ["cd_promote", "hl_pr", "open PR"],
+  ["hl_pr", "argo_prod", "merge", true], ["argo_prod", "run_prod"],
+  ["t_main", "ios_build"],
+  ["t_tf", "cd_tf"], ["cd_tf", "gh_release", "tag"], ["cd_tf", "testflight", "upload"],
+  ["t_as", "cd_as"], ["gh_release", "t_as", "run from tag", true], ["cd_as", "appstore", "submit"],
+];
+const ek = (a, b) => a + ">" + b;
+
+// ---------------------------------------------------------------------------
+// Scenarios: each step lights up nodes and edges (cumulative while playing).
+// ---------------------------------------------------------------------------
+const SCENARIOS = [
+  { id: "pr", lane: "pr", name: "Open a pull request", color: "--pr", steps: [
+    { n: ["t_pr", "ci"], e: [["t_pr", "ci"]], text: "<b>ci.yml</b> is the only workflow that runs on every pull request. <b>Detect changes</b> lists the PR's files and decides which checks apply. A change to <code>ci.yml</code> runs all of them." },
+    { n: ["ci_ios", "ci_svc_pr", "ci_openapi", "ci_mig"], e: [["ci", "ci_ios"], ["ci", "ci_svc_pr"], ["ci", "ci_openapi"], ["ci", "ci_mig"]], text: "Only the matching checks run: <b>iOS lint</b>, <b>Services build</b> (tests, image builds and the <code>cove-migrate</code> smoke test, nothing pushed), <b>OpenAPI lint</b> and <b>Migrations</b> (version check, an empty-database build in migration order, and squawk). The rest are skipped." },
+    { n: ["gate"], e: [["ci_ios", "gate"], ["ci_svc_pr", "gate"], ["ci_openapi", "gate"], ["ci_mig", "gate"]], text: "<b>CI Gate</b> is the one required check on <code>main</code>. It passes when nothing that ran failed or was cancelled; skipped is fine." },
+  ]},
+  { id: "main", lane: "svc", name: "Merge to main", color: "--svc", steps: [
+    { n: ["t_main", "svc_push"], e: [["t_main", "svc_push"]], text: "The merge is a <b>push to main</b>. If it touches a service, a shared package, migrations, seeds or the migrate image, <b>ci-services.yml</b> tests everything and builds all six images." },
+    { n: ["gar"], e: [["svc_push", "gar"]], text: "It pushes them to <b>Artifact Registry</b> as <code>sha-&lt;commit&gt;</code>: one tag shared by every package, so migrations and services always come from the same commit." },
+    { n: ["cd_staging"], e: [["svc_push", "cd_staging"]], text: "That run finishing triggers <b>cd-services.yml</b> (<code>workflow_run</code>). The staging job checks every image exists, one deploy at a time." },
+    { n: ["hl_main"], e: [["cd_staging", "hl_main"], ["cd_staging", "gar"]], text: "As the <code>cove-cd</code> GitHub App, it sets every <code>newTag</code> in homelab's staging overlay and <b>commits straight to homelab main</b>. It refuses to touch any other file. Then it moves <code>staging-current</code> in GAR." },
+    { n: ["argo_stg"], e: [["hl_main", "argo_stg"]], text: "<b>Argo CD</b> syncs <code>cove-staging</code>: the <code>cove-migrate</code> <b>PreSync</b> Job runs pending migrations as <code>cove_migrator</code>, then the new pods roll out, then the <code>cove-seed</code> <b>PostSync</b> Job applies <code>seeds/</code>." },
+    { n: ["run_stg"], e: [["argo_stg", "run_stg"]], text: "Staging runs the new commit. Debug builds of the app talk to it." },
+    { n: ["ios_build"], e: [["t_main", "ios_build"]], text: "In parallel, an iOS change runs <b>build + test</b> with fastlane." },
+  ]},
+  { id: "int", lane: "svc", name: "Push to an integration branch", color: "--svc", steps: [
+    { n: ["t_int", "svc_push"], e: [["t_int", "svc_push"]], text: "Merging a sub-issue PR into <code>integration/**</code> builds and pushes images, like <code>main</code>. iOS build + test only runs on <code>main</code>." },
+    { n: ["gar", "cd_staging"], e: [["svc_push", "gar"], ["svc_push", "cd_staging"]], text: "The images get <code>sha-&lt;commit&gt;</code> tags, and <b>cd-services</b> deploys them to staging. (<code>workflow_run</code> only fires once cd-services is on <code>main</code>; before that, use <b>redeploy</b>.)" },
+    { n: ["hl_main", "argo_stg", "run_stg"], e: [["cd_staging", "hl_main"], ["cd_staging", "gar"], ["hl_main", "argo_stg"], ["argo_stg", "run_stg"]], text: "Same staging deploy as from <code>main</code>." },
+    { n: [], e: [], warn: true, text: "<b>Watch the database.</b> A migration that exists only on the integration branch puts staging's database ahead of <code>main</code>. The next <code>main</code> deploy then fails in the PreSync Job, because golang-migrate can't find the file for the current version. Merge or revert that branch's migration, then redeploy." },
+  ]},
+  { id: "redeploy", lane: "svc", name: "Redeploy a commit", color: "--svc", steps: [
+    { n: ["t_redeploy", "cd_staging"], e: [["t_redeploy", "cd_staging"]], text: "Actions → CD - Services → <b>Run workflow</b>, action <b>redeploy</b>, with a full 40-character commit SHA. Use it to roll staging back, or to deploy a build <code>workflow_run</code> didn't." },
+    { n: ["gar"], e: [["cd_staging", "gar"]], text: "It fails if any package has no <code>sha-&lt;sha&gt;</code> image. Images older than 7 days may have been cleaned up unless they're among the 5 newest or tagged. <code>ci-services</code> can rebuild them with <b>Run workflow</b> on that branch." },
+    { n: ["hl_main", "argo_stg", "run_stg"], e: [["cd_staging", "hl_main"], ["hl_main", "argo_stg"], ["argo_stg", "run_stg"]], text: "Then the normal staging deploy. The PreSync Job never migrates down: rolling back to an older commit keeps the newer schema, which is why drops ship a release later." },
+  ]},
+  { id: "promote", lane: "svc", name: "Promote to prod", color: "--svc", steps: [
+    { n: ["t_promote", "cd_promote"], e: [["t_promote", "cd_promote"]], text: "Actions → CD - Services → <b>Run workflow</b> from <code>main</code>, action <b>promote</b>. It reads the tags staging runs from the staging overlay (each must be a <code>sha-</code> tag)." },
+    { n: ["hl_pr"], e: [["cd_promote", "hl_pr"]], text: "It writes them to the prod overlay on branch <code>deploy/cove-prod-sha-&lt;short&gt;</code> and opens a <b>homelab PR</b> with an old → new table and a checklist. If prod already matches, it stops." },
+    { n: ["gar"], e: [["cd_promote", "gar"]], text: "It tags each promoted version <code>prod-&lt;YYYYMMDD-HHMMSS&gt;</code> when the PR opens, so the cleanup policy keeps it." },
+    { n: [], e: [], text: "<b>You review the checklist:</b> staging verified on these tags, a CNPG backup of <code>cove-prod</code> taken, and a TestFlight/App Store build planned that matches this API." },
+    { n: ["argo_prod"], e: [["hl_pr", "argo_prod"]], text: "<b>Merging the PR</b> lets Argo CD sync <code>cove-prod</code>: migrations (PreSync), then the rollout. Prod never runs seeds." },
+    { n: ["run_prod"], e: [["argo_prod", "run_prod"]], text: "Prod runs what staging ran. TestFlight and App Store builds talk to it." },
+  ]},
+  { id: "fail", lane: "fail", name: "A migration fails", color: "--bad", steps: [
+    { n: ["t_main", "svc_push", "gar", "cd_staging", "hl_main"], e: [["t_main", "svc_push"], ["svc_push", "gar"], ["svc_push", "cd_staging"], ["cd_staging", "hl_main"]], text: "A merge deploys to staging as usual. CI passed: squawk and the version check can't catch everything, such as data that breaks a new constraint." },
+    { n: ["argo_stg"], e: [["hl_main", "argo_stg"]], fail: ["argo_stg"], bad: true, text: "The <b>PreSync Job fails</b> and leaves that service's version <i>dirty</i>. It doesn't retry (<code>backoffLimit: 0</code>). The sync ends Failed: <b>nothing else is applied and the old pods keep serving</b>." },
+    { n: [], e: [], fail: ["argo_stg"], bad: true, text: "<b>Every later sync stops at the same Job</b>, even one with a fix, because golang-migrate refuses to run on a dirty version. Staging is stuck until someone fixes it by hand." },
+    { n: [], e: [], fail: ["argo_stg"], text: "Read the Job's log in Argo CD. The file runs in one transaction, so it usually rolled back: <code>migrate force &lt;previous version&gt;</code>. Never delete the <code>schema_migrations_cove_*</code> row." },
+    { n: ["run_stg"], e: [["argo_stg", "run_stg"]], text: "Fix the migration in a PR. Its merge deploys again, or sync by hand in Argo CD, and staging moves on. See <a href=\"DATABASE_MIGRATIONS.md#dirty-migration-state\">Dirty migration state</a>." },
+  ]},
+  { id: "tf", lane: "ios", name: "Ship a TestFlight build", color: "--ios", steps: [
+    { n: ["t_tf", "cd_tf"], e: [["t_tf", "cd_tf"]], text: "Actions → CD - Deploy to TestFlight → <b>Run workflow</b>, with an optional reason. If the build needs new endpoints, promote the services to prod first." },
+    { n: [], e: [], text: "<b>fastlane beta</b> sets the build number one past the latest TestFlight build, archives a Release build with the signing secrets, and commits the version bump." },
+    { n: ["testflight"], e: [["cd_tf", "testflight"]], text: "It uploads to <b>TestFlight</b>. Release builds call the <b>prod</b> API (<code>api.coveapp.dev</code>)." },
+    { n: ["gh_release"], e: [["cd_tf", "gh_release"]], text: "It creates a GitHub prerelease tagged <code>v&lt;version&gt;-&lt;build&gt;</code>, such as <code>v1.1.0-5</code>. That tag is what the App Store workflow releases." },
+  ]},
+  { id: "as", lane: "ios", name: "Release to the App Store", color: "--ios", steps: [
+    { n: ["gh_release", "t_as"], e: [["gh_release", "t_as"]], text: "Actions → CD - Release to App Store → <b>Run workflow</b> → <b>Use workflow from</b> → <b>Tags</b> → the TestFlight tag. To ship a new marketing version, bump it on <code>main</code> before the TestFlight build." },
+    { n: ["cd_as"], e: [["t_as", "cd_as"]], text: "The first step <b>requires a version tag</b>. Run from a branch, it fails before checkout, so nothing is signed or built from the wrong ref. The version comes from the tag." },
+    { n: ["appstore"], e: [["cd_as", "appstore"]], text: "<b>fastlane release</b> sets that version, bumps the build number, archives and <b>submits to App Store Connect</b>, then updates the GitHub release notes." },
+  ]},
+];
+
+// ---------------------------------------------------------------------------
+// Node details for the side panel.
+// ---------------------------------------------------------------------------
+const DETAILS = {
+  t_pr: ["Pull request", "pull_request", ["Runs <code>ci.yml</code>, the only workflow on pull requests.", "Pushing to the PR cancels the older run of <code>ci.yml</code> (concurrency per PR)."]],
+  ci: ["CI", ".github/workflows/ci.yml", ["<b>Detect changes</b> lists the PR's files with the GitHub API and sets one output per area: <code>ios</code>, <code>swift</code>, <code>services</code>, <code>openapi</code>, <code>migrations</code>.", "Path filters live here, not in the called workflows, so the required check always reports.", "A change to <code>ci.yml</code> itself runs everything."]],
+  ci_ios: ["iOS lint", "ci-ios.yml · lint-and-validate", ["SwiftFormat (lint only) and SwiftLint <code>--strict</code>, only when <code>.swift</code> files changed.", "Conflict markers and the <code>Info.plist</code> format.", "macOS-26, no build or signing."]],
+  ci_svc_pr: ["Services build (PR)", "ci-services.yml · called from ci.yml", ["<code>go test</code> and <code>go vet</code> for each service, plus <code>packages/entity</code> and <code>packages/imgproxy</code>.", "Builds all six Docker images without pushing.", "<code>cove-migrate</code>'s smoke test migrates an empty PostGIS database twice (the second run must change nothing) and checks the <code>seed</code> command."]],
+  ci_openapi: ["OpenAPI lint", "ci-openapi.yml", ["Redocly lint of the gateway spec and every service spec.", "Runs when a PR touches a service's <code>api/</code> folder."]],
+  ci_mig: ["Migrations", "ci-migrations.yml", ["<b>Migration versions:</b> <code>scripts/check-migration-versions.sh</code> checks names, duplicate versions and up/down pairs on every service. Runs locally too.", "<b>Empty database:</b> <code>scripts/migrate-fresh.sh</code> migrates a new PostGIS database in <code>scripts/migration-order</code>, so a wrong order fails CI Gate.", "<b>Squawk</b> lints the up migrations the PR adds or changes. Config and excluded rules: <code>.squawk.toml</code>.", "DDL should start with <code>SET lock_timeout</code> and <code>SET statement_timeout</code>."]],
+  gate: ["CI Gate", "ci.yml · gate", ["The single required check on <code>main</code>.", "Fails if any job it waits on failed or was cancelled. Skipped jobs pass."]],
+  t_main: ["Push to main", "push · main", ["Runs <code>ci-services.yml</code> and <code>ci-ios.yml</code> (build + test), each only when its paths changed."]],
+  t_int: ["Push to integration/**", "push · integration/**", ["Only <code>ci-services.yml</code> runs, so an epic's services can be tried on staging before it merges.", "Can leave staging's database ahead of <code>main</code> if the branch adds a migration."]],
+  t_redeploy: ["Run: redeploy", "cd-services.yml · workflow_dispatch", ["Inputs: action <b>redeploy</b> and a full 40-character <code>sha</code>.", "Deploys that commit's images to staging. Fails if any package lacks <code>sha-&lt;sha&gt;</code>."]],
+  t_promote: ["Run: promote", "cd-services.yml · workflow_dispatch", ["Input: action <b>promote</b>. Run from <code>main</code> only.", "Copies staging's tags to prod through a homelab PR."]],
+  svc_push: ["Build + push", "ci-services.yml · push", ["Tests, then builds and pushes <code>cove-api</code>, <code>cove-media</code>, <code>cove-catalog</code>, <code>cove-directory</code>, <code>cove-user</code> and <code>cove-migrate</code> as <code>sha-&lt;full commit&gt;</code>.", "Authenticates to GCP with Workload Identity Federation (<code>WIF_PROVIDER</code>, <code>WIF_SERVICE_ACCOUNT</code>).", "Skips the push if the tag already exists. <code>provenance: false</code> keeps one manifest per build.", "Keep the workflow name <code>CI - Services (Go)</code>: cd-services triggers on it."]],
+  gar: ["Artifact Registry", "us-central1-docker.pkg.dev/cove-6a685/services", ["<code>sha-</code> on every build, <code>staging-current</code> on what staging runs, <code>prod-&lt;ts&gt;</code> on everything prod has run.", "Cleanup: keep the 5 newest and every deployed version, delete the rest after 7 days.", "Tags are mutable on purpose, so <code>staging-current</code> can move.", "Configured with <code>gcloud</code>, not IaC: <code>deploy/gar/cleanup-policy.json</code>."]],
+  cd_staging: ["Staging deploy", "cd-services.yml · staging", ["Runs after a successful push build of <code>CI - Services (Go)</code>, or on <b>redeploy</b>. One at a time, in order.", "Checks every image exists, then gets a homelab token from the <code>cove-cd</code> GitHub App.", "Sets each package's <code>newTag: sha-&lt;commit&gt;</code> with <code>.github/scripts/overlay-image.sh</code> and refuses to commit any other file.", "Pushes to homelab <code>main</code> (retries a rejected push up to 5 times), then moves <code>staging-current</code>."]],
+  cd_promote: ["Promote", "cd-services.yml · promote", ["Reads staging's tags (all must be <code>sha-</code>) and writes them to <code>apps/cove/overlays/prod/kustomization.yaml</code>.", "Pushes <code>deploy/cove-prod-sha-&lt;short&gt;</code> and opens or updates the homelab PR, with a checklist.", "Adds <code>prod-&lt;YYYYMMDD-HHMMSS&gt;</code> tags in GAR when the PR opens."]],
+  hl_main: ["homelab main", "danicajiao/homelab · apps/cove/overlays/staging", ["Commits titled \"Deploy cove &lt;short-sha&gt; to staging\", with source and run links. They're the staging deploy history.", "The <code>cove-cd</code> App is the only bypass actor besides admins on homelab's branch ruleset."]],
+  hl_pr: ["homelab PR", "danicajiao/homelab · apps/cove/overlays/prod", ["A person merges it after the checklist: staging verified, CNPG backup of <code>cove-prod</code> taken, matching iOS build planned.", "Closing it unmerged changes nothing in prod (its <code>prod-</code> tags stay)."]],
+  argo_stg: ["Argo CD sync: staging", "apps/cove/components/migrate + seed", ["<b>PreSync:</b> the <code>cove-migrate</code> Job migrates every service up as <code>cove_migrator</code> (acting as <code>app</code>). If it fails, nothing else is applied.", "<b>Sync:</b> the services roll out.", "<b>PostSync:</b> the <code>cove-seed</code> Job applies every <code>seeds/</code> file (staging only).", "Hooks don't run on self-heal syncs or when only a Job changed; sync by hand then."]],
+  argo_prod: ["Argo CD sync: prod", "apps/cove/overlays/prod", ["Same PreSync migrations, then the rollout. No seeds, ever.", "Prod gets the migrate component with its first promotion through CD (#553)."]],
+  run_stg: ["Staging", "cove-staging · staging-api.coveapp.dev", ["Always the latest successful push build. Debug iOS builds call it."]],
+  run_prod: ["Prod", "cove-prod · api.coveapp.dev", ["Only changes through a merged promotion PR. TestFlight and App Store builds call it."]],
+  ios_build: ["iOS build + test", "ci-ios.yml · build-and-test", ["On pushes to <code>main</code> that touch <code>apps/ios/</code>: <code>fastlane build</code> and <code>fastlane test</code>.", "Tests continue on error, so every result shows."]],
+  t_tf: ["Run: TestFlight", "cd-ios-testflight.yml · workflow_dispatch", ["Optional input: a reason.", "Promote the services first if the build needs new endpoints."]],
+  t_as: ["Run: App Store", "cd-ios-appstore.yml · workflow_dispatch", ["Run from a tag: Use workflow from → Tags → <code>v&lt;version&gt;-&lt;build&gt;</code>.", "From a branch, the first step fails with the ref it got."]],
+  cd_tf: ["TestFlight build", "fastlane beta", ["Build number one past the latest TestFlight build; marketing version unchanged.", "Archives a Release build, uploads it, commits the bump (<code>GH_PAT</code>) and creates the prerelease."]],
+  cd_as: ["App Store build", "fastlane release version:X.Y.Z", ["Version from the tag, build number bumped again.", "Submits to App Store Connect and updates the release notes."]],
+  gh_release: ["GitHub release", "v<version>-<build>", ["A prerelease per TestFlight build, such as <code>v1.1.0-5</code>.", "The App Store workflow must be run from one of these tags."]],
+  testflight: ["TestFlight", "App Store Connect", ["Testers get a Release build that calls the <b>prod</b> API. A TestFlight build on staging is parked for later."]],
+  appstore: ["App Store Connect", "submission", ["Goes to App Review. Builds in people's hands keep calling the prod endpoints they shipped with."]],
+};
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+const svg = document.getElementById("graph");
+const NS = "http://www.w3.org/2000/svg";
+const COL_X = c => 56 + c * 196, NODE_W = 168, NODE_H = 46;
+const ROW_Y = r => 46 + r * 64;
+const el = (tag, attrs = {}, parent) => {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+};
+
+// Bands with vertical labels
+[["Pull requests", -0.55, 3.85], ["Services", 4.35, 8.55], ["iOS", 8.55, 11.75]].forEach(([name, a, b], i) => {
+  const g = el("g", { class: "band" }, svg);
+  const y1 = ROW_Y(a), y2 = ROW_Y(b);
+  el("rect", { x: 8, y: y1, width: 1224, height: y2 - y1 - 6, rx: 14 }, g);
+  const t = el("text", { x: 30, y: (y1 + y2) / 2, transform: `rotate(-90 30 ${(y1 + y2) / 2})`, "text-anchor": "middle" }, g);
+  t.textContent = name;
+});
+
+const edgeEls = {};
+const edgeLayer = el("g", {}, svg);
+for (const [a, b, label, dashed] of EDGES) {
+  const A = NODES[a], B = NODES[b];
+  const ax = COL_X(A.col), ay = ROW_Y(A.row), bx = COL_X(B.col), by = ROW_Y(B.row);
+  let d, lx, ly;
+  if (B.col > A.col) {
+    const x1 = ax + NODE_W, x2 = bx, mx = (x1 + x2) / 2;
+    d = `M${x1},${ay} C${mx},${ay} ${mx},${by} ${x2},${by}`;
+    lx = mx; ly = (ay + by) / 2 - 5;
+  } else if (B.col === A.col) {
+    const x = ax + NODE_W / 2, y1 = ay + (by > ay ? NODE_H / 2 : -NODE_H / 2), y2 = by + (by > ay ? -NODE_H / 2 : NODE_H / 2);
+    d = `M${x},${y1} L${x},${y2}`; lx = x + 6; ly = (y1 + y2) / 2;
+  } else {
+    // Backwards (release tag → App Store run): loop under the nodes.
+    const x1 = ax + NODE_W / 2, y1 = ay + NODE_H / 2, x2 = bx + NODE_W, y2 = by;
+    d = `M${x1},${y1} C${x1},${y2} ${x2 + 60},${y2} ${x2},${y2}`;
+    lx = x2 + 70; ly = y2 - 6;
+  }
+  const g = el("g", { class: "edge" + (dashed ? " dashed" : "") }, edgeLayer);
+  el("path", { d, "marker-end": "url(#arrow)" }, g);
+  if (label) { const t = el("text", { x: lx, y: ly, "text-anchor": "middle" }, g); t.textContent = label; }
+  edgeEls[ek(a, b)] = g;
+}
+const defs = el("defs", {}, svg);
+const marker = el("marker", { id: "arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: "auto-start-reverse" }, defs);
+el("path", { d: "M0,1 L9,5 L0,9", fill: "none", style: "stroke: var(--muted)", "stroke-width": 1.5 }, marker);
+
+const nodeEls = {};
+for (const [id, n] of Object.entries(NODES)) {
+  const g = el("g", { class: "node" + (n.trigger ? " trigger" : ""), tabindex: 0, role: "button", "aria-label": `${n.label}: ${n.sub}` }, svg);
+  const x = COL_X(n.col), y = ROW_Y(n.row) - NODE_H / 2;
+  el("rect", { class: "box", x, y, width: NODE_W, height: NODE_H, rx: n.trigger ? 23 : 9 }, g);
+  const t1 = el("text", { class: "t1", x: x + 14, y: y + 20 }, g); t1.textContent = n.label;
+  const t2 = el("text", { class: "t2", x: x + 14, y: y + 36 }, g); t2.textContent = n.sub;
+  g.addEventListener("click", () => showNode(id));
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); showNode(id); } });
+  nodeEls[id] = g;
+}
+
+// ---------------------------------------------------------------------------
+// State + side panel
+// ---------------------------------------------------------------------------
+const side = document.getElementById("side");
+let scenario = SCENARIOS[0], step = -1, timer = null, selected = null;
+
+function paint() {
+  svg.setAttribute("class", "lane-" + scenario.lane + (step >= 0 ? " running" : ""));
+  Object.values(nodeEls).forEach(g => g.classList.remove("on", "now", "fail"));
+  Object.values(edgeEls).forEach(g => g.classList.remove("on"));
+  for (let i = 0; i <= step; i++) {
+    const s = scenario.steps[i];
+    s.n.forEach(id => nodeEls[id].classList.add("on"));
+    s.e.forEach(([a, b]) => edgeEls[ek(a, b)].classList.add("on"));
+    if (i === step) s.n.forEach(id => nodeEls[id].classList.add("now"));
+    (s.fail || []).forEach(id => i <= step && nodeEls[id].classList.add("fail", "on"));
+  }
+  Object.entries(nodeEls).forEach(([id, g]) => g.classList.toggle("selected", id === selected));
+}
+
+function renderSteps() {
+  selected = null;
+  side.innerHTML = `
+    <div class="steps-head">
+      <h3>${scenario.name}</h3>
+      <div class="btns">
+        <button class="btn ghost" id="prev" type="button" aria-label="Previous step">‹</button>
+        <button class="btn" id="play" type="button">${timer ? "Pause" : "Play"}</button>
+        <button class="btn ghost" id="next" type="button" aria-label="Next step">›</button>
+      </div>
+    </div>
+    <ol class="steps">${scenario.steps.map((s, i) =>
+      `<li data-i="${i}" class="${i < step ? "done" : ""}${i === step ? " now" : ""}${s.bad && i <= step ? " bad" : ""}">${s.text}</li>`).join("")}</ol>
+    <p class="hint">Click a step to jump to it, or any box in the diagram for details.</p>`;
+  side.querySelector("#play").onclick = togglePlay;
+  side.querySelector("#prev").onclick = () => go(Math.max(-1, step - 1));
+  side.querySelector("#next").onclick = () => go(Math.min(scenario.steps.length - 1, step + 1));
+  side.querySelectorAll("li").forEach(li => li.onclick = e => { if (e.target.tagName !== "A") go(+li.dataset.i); });
+  paint();
+}
+
+function go(i) { stop(); step = i; renderSteps(); }
+function stop() { if (timer) { clearInterval(timer); timer = null; } }
+function togglePlay() {
+  if (timer) { stop(); renderSteps(); return; }
+  if (step >= scenario.steps.length - 1) step = -1;
+  timer = setInterval(() => {
+    step++;
+    if (step >= scenario.steps.length - 1) { step = scenario.steps.length - 1; stop(); }
+    renderSteps();
+  }, 2600);
+  step++; renderSteps();
+}
+
+function showNode(id) {
+  stop();
+  selected = id;
+  const [title, file, items] = DETAILS[id];
+  side.innerHTML = `<div class="detail">
+    <button class="back" type="button" id="back">‹ Back to “${scenario.name}”</button>
+    <h3>${title}</h3><div class="file">${file.replace(/</g, "&lt;")}</div>
+    <ul>${items.map(x => `<li>${x}</li>`).join("")}</ul>
+    <div class="k">Part of</div>
+    <p>${SCENARIOS.filter(s => s.steps.some(st => st.n.includes(id))).map(s => `<a href="#" data-s="${s.id}">${s.name}</a>`).join(" · ") || "—"}</p>
+  </div>`;
+  side.querySelector("#back").onclick = renderSteps;
+  side.querySelectorAll("a[data-s]").forEach(a => a.onclick = e => { e.preventDefault(); pick(a.dataset.s, true); });
+  paint();
+}
+
+const chips = document.getElementById("chips");
+SCENARIOS.forEach(s => {
+  const b = document.createElement("button");
+  b.className = "chip"; b.type = "button"; b.dataset.s = s.id;
+  b.innerHTML = `<span class="dot" style="background:var(${s.color})"></span>${s.name}`;
+  b.onclick = () => pick(s.id, true);
+  chips.appendChild(b);
+});
+function pick(id, autoplay) {
+  stop();
+  scenario = SCENARIOS.find(s => s.id === id);
+  step = -1;
+  chips.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.s === id));
+  renderSteps();
+  if (autoplay) togglePlay();
+}
+pick("pr", false);
+
+// ---------------------------------------------------------------------------
+// Path checker: the same regexes as ci.yml's Detect changes, and each
+// workflow's push paths. Keep in step with .github/workflows/.
+// ---------------------------------------------------------------------------
+const CI_YML = /^\.github\/workflows\/ci\.yml$/;
+const PR_RULES = [
+  { name: "iOS lint", re: /^apps\/ios\/|^\.github\/workflows\/ci-ios\.yml$/, ex: /^apps\/ios\/.*\.md$/,
+    note: f => f.some(p => /^apps\/ios\/.*\.swift$|^\.github\/workflows\/ci-ios\.yml$/.test(p) || CI_YML.test(p)) ? "SwiftFormat + SwiftLint + Info.plist" : "Info.plist only (no .swift changed)" },
+  { name: "Services build", re: /^services\/cove-(api|media|catalog|directory|user)\/|^packages\/(entity|imgproxy)\/|^scripts\/(migration-order|migrate-fresh\.sh|seed\.sh)$|^seeds\/|^deploy\/cove-migrate\/|^\.github\/workflows\/ci-services\.yml$/,
+    note: () => "tests + all six images, no push" },
+  { name: "OpenAPI lint", re: /^services\/cove-(api|media|catalog|directory|user)\/api\/|^\.github\/workflows\/ci-openapi\.yml$/, note: () => "Redocly" },
+  { name: "Migrations", re: /^services\/[^/]+\/migrations\/|^scripts\/(migration-order|check-migration-versions\.sh)$|^\.squawk\.toml$|^\.github\/workflows\/ci-migrations\.yml$/, note: () => "versions, empty database, squawk" },
+];
+const SVC_PUSH_RE = /^services\/cove-(api|media|catalog|directory|user)\/|^packages\/(entity|imgproxy)\/|^scripts\/(migration-order|migrate-fresh\.sh|seed\.sh)$|^seeds\/|^deploy\/cove-migrate\/|^\.github\/workflows\/ci-services\.yml$/;
+const IOS_PUSH = p => (/^apps\/ios\//.test(p) && !/\.md$/.test(p)) || /^\.github\/workflows\/ci-ios\.yml$/.test(p);
+
+const PRESETS = {
+  "iOS view": "apps/ios/Cove/Views/Home/HomeView.swift",
+  "New migration": "services/cove-catalog/migrations/000015_item_subtitle.up.sql\nservices/cove-catalog/migrations/000015_item_subtitle.down.sql",
+  "Service handler": "services/cove-directory/internal/handler/places.go",
+  "Gateway spec": "services/cove-api/api/openapi.yaml\napps/ios/Cove/Networking/Generated/openapi.yaml",
+  "Seed file": "seeds/001_directory_demo_bakery.sql",
+  "Docs only": "docs/CI_CD_WORKFLOWS.md\ndocs/CI_CD_WORKFLOWS.html",
+  "ci.yml": ".github/workflows/ci.yml",
+};
+const ta = document.getElementById("paths"), result = document.getElementById("result");
+const presets = document.getElementById("presets");
+Object.entries(PRESETS).forEach(([k, v]) => {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = k;
+  b.onclick = () => { ta.value = v; check(); };
+  presets.appendChild(b);
+});
+const row = (yes, name, why) => `<li><span class="pill ${yes ? "yes" : "no"}">${yes ? "runs" : "skipped"}</span><span>${name} <span class="why">${why || ""}</span></span></li>`;
+function check() {
+  const files = ta.value.split("\n").map(s => s.trim().replace(/^\.?\//, "")).filter(Boolean);
+  if (!files.length) { result.innerHTML = `<p class="hint">Add a path, or pick an example.</p>`; return; }
+  const ciAll = files.some(p => CI_YML.test(p));
+  const prRows = PR_RULES.map(r => {
+    const hit = ciAll || files.some(p => r.re.test(p) && !(r.ex && r.ex.test(p)));
+    return row(hit, r.name, hit ? "· " + r.note(files) : "");
+  }).join("");
+  const svc = files.some(p => SVC_PUSH_RE.test(p));
+  const ios = files.some(IOS_PUSH);
+  result.innerHTML = `
+    <h3>On the pull request</h3>
+    <ul class="runs">${prRows}${row(true, "CI Gate", "· always; passes if nothing above failed")}</ul>
+    <h3>After it merges to main</h3>
+    <ul class="runs">
+      ${row(svc, "Build + push images", svc ? "· then deploys to staging (migrations in PreSync" + (files.some(p => /^seeds\//.test(p)) ? ", seeds in PostSync" : "") + ")" : "· staging stays as it is")}
+      ${row(ios, "iOS build + test", ios ? "· fastlane build and test" : "")}
+    </ul>
+    <h3>After it merges to an integration branch</h3>
+    <ul class="runs">${row(svc, "Build + push images", svc ? "· deploys to staging" : "")}</ul>
+    ${svc ? `<p class="hint">Prod changes only when someone runs <b>promote</b> and merges the homelab PR.</p>` : ""}`;
+}
+ta.addEventListener("input", check);
+ta.value = PRESETS["New migration"]; check();
+
+// Theme toggle, like ITEM_AVAILABILITY.html
+document.getElementById("theme").onclick = () => {
+  const root = document.documentElement;
+  const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  root.dataset.theme = dark ? "light" : "dark";
+};
+</script>
+</body>
+</html>

@@ -1,10 +1,12 @@
-# Applies to image builds that use the repo root as their Docker build context
-# (cove-media, cove-catalog and cove-directory — all reference the shared packages/imgproxy module,
-# which lives outside their service directory). cove-api keeps a service-scoped
-# context and is unaffected by this file.
+# Applies to image builds that use the repo root as their Docker build context:
+# cove-media, cove-catalog, cove-directory and cove-user (they reference the
+# shared packages/ modules, which live outside their service directory) and
+# cove-migrate (deploy/cove-migrate/, which copies migrations and scripts/).
+# cove-api keeps a service-scoped context and is unaffected by this file.
 #
 # Keep the context small: exclude the iOS app, docs, git metadata, CI config,
-# and markdown. Only services/ and packages/ are needed by the Go builds.
+# and markdown. The Go builds need services/ and packages/; cove-migrate needs
+# services/*/migrations, scripts/, seeds/ and deploy/cove-migrate/.
 .git
 .github
 apps/

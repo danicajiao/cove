@@ -6,7 +6,7 @@
 # Writes docs/ARCHITECTURE_MAP.html (gitignored) unless given a path. Needs
 # ruby and psql. By default the throwaway database is built on the staging
 # CNPG pod through kubectl; set PSQL=psql and PGHOST/PGPORT/PGUSER to use a
-# Postgres with PostGIS instead, as CI does (see build_db.sh).
+# Postgres with PostGIS instead (see build_db.sh).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)

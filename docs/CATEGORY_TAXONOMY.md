@@ -399,17 +399,16 @@ DELETE FROM catalog.categories WHERE path = 'food.fresh.kimchi';
 
 Add the new node to the tree above. Keep it in the same PR as the migration.
 
-### 3. Run the migration
+### 3. Deploy the migration
+
+Merging the PR deploys it: the staging deploy's PreSync Job runs the new migration, and a prod promotion runs it on prod. To try it on a local database first:
 
 ```bash
 # From the repo root
-migrate -path services/cove-catalog/migrations \
-        -database "postgres://..." \
-        -x-migrations-table schema_migrations_cove_catalog \
-        up
+scripts/migrate-fresh.sh "postgres://app:<password>@localhost:5432/cove?sslmode=disable"
 ```
 
-See [DATABASE_MIGRATIONS.md](DATABASE_MIGRATIONS.md) for the full connection string and staging runbook.
+See [Database Migrations](DATABASE_MIGRATIONS.md#how-migrations-deploy) for how deploys run migrations and how to run them by hand.
 
 ---
 

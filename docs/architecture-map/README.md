@@ -1,17 +1,8 @@
 # Architecture map generator
 
-Builds the [architecture map](https://danicajiao.github.io/cove/), an interactive map of the iOS app, the cove-api gateway routes, each service's endpoints, and the Postgres tables they read and write.
+Builds the architecture map, an interactive map of the iOS app, the cove-api gateway routes, each service's endpoints, and the Postgres tables they read and write. It's a local tool: CI doesn't build or publish it.
 
-## How it stays current
-
-The [Architecture map workflow](../../.github/workflows/architecture-map.yml) rebuilds it whenever a change touches migrations, a service's `cmd/` or `internal/` code, an `openapi.yaml`, `CoveAPIClient.swift` or this folder:
-
-- **Pull requests:** builds the map and attaches it to the run as the `architecture-map` download, so you can look at the PR's version before merging.
-- **Pushes to `main`:** builds it and publishes it to GitHub Pages.
-
-CI builds the throwaway database in a PostGIS service container, so it never touches the cluster. The workflow isn't part of CI Gate: a map that fails to build doesn't block a merge.
-
-## Build it locally
+## Build it
 
 From the repo root:
 
@@ -19,7 +10,7 @@ From the repo root:
 docs/architecture-map/generate.sh
 ```
 
-This writes `docs/ARCHITECTURE_MAP.html` (gitignored); open it in a browser. You need `ruby` and `psql`. By default the throwaway database is built on the staging Postgres pod through `kubectl`; it's migrated with seed data only and dropped afterwards, and staging data is never read. To use a local Postgres with PostGIS and ltree instead, set `PSQL=psql` and the usual `PGHOST`, `PGPORT` and `PGUSER` variables.
+This writes `docs/ARCHITECTURE_MAP.html` (gitignored); open it in a browser. Rebuild it after pulling to see the current code. You need `ruby` and `psql`. By default the throwaway database is built on the staging Postgres pod through `kubectl`; it's migrated and given the demo data in [`seeds/`](../../seeds/README.md) (no real data), then dropped afterwards, and staging data is never read. To use a local Postgres with PostGIS and ltree instead, set `PSQL=psql` and the usual `PGHOST`, `PGPORT` and `PGUSER` variables.
 
 ## Where each part comes from
 
@@ -36,7 +27,7 @@ Table access is found by text, not by running the code: SQL built from fragments
 
 ## Files
 
-- `generate.sh`: runs the two steps below. Takes an optional output path; CI passes `_site/index.html`.
+- `generate.sh`: runs the two steps below. Takes an optional output path.
 - `build_db.sh`: builds the throwaway database and dumps it with `schema.sql`. It migrates in the order in [`scripts/migration-order`](../../scripts/migration-order), the same file `scripts/migrate-fresh.sh` uses (see [Database Migrations](../DATABASE_MIGRATIONS.md#setting-up-an-empty-database)).
 - `generate.rb`: reads the code and the dump, writes the HTML from `template.html`.
 - `template.html`: the page. Edit layout and descriptions here.

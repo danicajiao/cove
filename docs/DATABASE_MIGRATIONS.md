@@ -1,15 +1,18 @@
 # Database Migrations
 
-Operational runbook for running, debugging, and managing schema migrations against the `cove-db` CNPG cluster.
+How schema migrations are written, deployed and fixed on the `cove-db` CNPG cluster.
 
 ## Contents
 
 - [Overview](#overview)
 - [Prerequisites](#prerequisites)
 - [Connecting to the cluster](#connecting-to-the-cluster)
-- [Running migrations](#running-migrations)
-- [Deploys that pair migrations with images](#deploys-that-pair-migrations-with-images)
+- [Writing a migration](#writing-a-migration)
+- [How migrations deploy](#how-migrations-deploy)
+- [Running migrations by hand](#running-migrations-by-hand)
+- [History: deploys paired by hand](#history-deploys-paired-by-hand)
 - [Setting up an empty database](#setting-up-an-empty-database)
+- [Seed data](#seed-data)
 - [Role management](#role-management)
 - [Troubleshooting](#troubleshooting)
 
@@ -17,7 +20,9 @@ Operational runbook for running, debugging, and managing schema migrations again
 
 ## Overview
 
-Cove uses [golang-migrate](https://github.com/golang-migrate/migrate) for schema migrations. Each service owns its own migration directory:
+Cove uses [golang-migrate](https://github.com/golang-migrate/migrate) for schema migrations. **Deploys run them:** every Argo CD sync of an environment starts the `cove-migrate` PreSync Job, which migrates every service up before the new images roll out. It connects as `cove_migrator` (see [Role management](#role-management)). Nobody runs migrations by hand for a deploy; see [How migrations deploy](#how-migrations-deploy). Staging has the Job now; prod gets it with its first promotion through CD (#553).
+
+Each service owns its own migration directory:
 
 | Service | Migrations path | Schemas owned |
 |---|---|---|
@@ -33,9 +38,9 @@ Migrations are plain SQL files in numbered pairs (`000001_name.up.sql` / `000001
 | `cove-catalog` | `public.schema_migrations_cove_catalog` |
 | `cove-user` | `public.schema_migrations_cove_user` |
 
-All services share the same `cove` database, so a separate table per service is required — a single shared `schema_migrations` table would conflict when services are at different migration versions. The table name is passed to golang-migrate via `x-migrations-table` in the connection string (see [Running migrations](#running-migrations)).
+All services share the same `cove` database, so a separate table per service is required — a single shared `schema_migrations` table would conflict when services are at different migration versions. The table name is passed to golang-migrate via `x-migrations-table` in the connection string (see [Running migrations by hand](#running-migrations-by-hand)).
 
-**Run order: cove-directory, then cove-catalog, then cove-user.** Roll back in the reverse order. The exceptions are listed in `scripts/migration-order`: in the [Home screen seed](#home-screen-epic-499) cove-directory `000011` runs after cove-catalog `000011`, and in [Every item has a maker](#every-item-has-a-maker-522) cove-catalog `000013` runs after the new images roll out.
+**Run order: cove-directory, then cove-catalog, then cove-user.** Roll back in the reverse order. The exceptions are steps in [`scripts/migration-order`](../scripts/migration-order), each with its reason in the file's comments. The deploy Job and `scripts/migrate-fresh.sh` both run that file.
 
 - `catalog` has foreign keys into `directory` (items, availability, signals and media reference businesses and places), and cove-catalog `000008` reads `directory.places.operated_by` from cove-directory `000005`.
 - `profile` has foreign keys into `catalog` and `directory` (favorites, follows, interests, activity).
@@ -91,9 +96,59 @@ kubectl get secret -n cove-prod cove-db-app \
 
 ---
 
-## Running migrations
+## Writing a migration
 
-Run from the root of the `cove` repo with the port-forward active.
+Add a pair to the owning service's `migrations/` directory with the next version: `NNNNNN_<snake_case>.up.sql` and the matching `.down.sql`. CI checks both files with [CI - Migrations](CI_CD_WORKFLOWS.md#7-ci---migrations-ci-migrationsyml): names, a unique version, and the pair. Run the same check locally:
+
+```bash
+scripts/check-migration-versions.sh
+```
+
+CI also lints the new up migration with [squawk](https://squawkhq.com/docs/rules). Migrations run unattended in an Argo CD PreSync Job, so squawk asks for timeouts on any DDL. A statement waiting on a lock then fails the deploy instead of hanging it:
+
+```sql
+SET lock_timeout = '5s';
+SET statement_timeout = '60s';
+
+ALTER TABLE catalog.items ADD COLUMN subtitle text;
+```
+
+When a migration breaks a rule on purpose, ignore that rule for that statement and say why:
+
+```sql
+-- Old pods stopped reading brand_id in the previous release.
+-- squawk-ignore ban-drop-column
+ALTER TABLE catalog.items DROP COLUMN brand_id;
+```
+
+[`.squawk.toml`](../.squawk.toml) lists the rules that are off for every migration, with reasons. Seed migrations that only insert rows pass as they are.
+
+---
+
+## How migrations deploy
+
+1. A PR adds a migration. [CI - Migrations](CI_CD_WORKFLOWS.md#7-ci---migrations-ci-migrationsyml) checks its version and lints it (see [Writing a migration](#writing-a-migration)).
+2. The merge builds a `cove-migrate` image with the services, all tagged `sha-<commit>`, and [CD - Services](CI_CD_WORKFLOWS.md#5-cd---services-cd-servicesyml) points the staging overlay at that tag. The migrations and the images always come from the same commit.
+3. Argo CD syncs staging. The PreSync Job runs `scripts/migration-order` against the database. Steps a service is already past are skipped, so with nothing pending the Job changes nothing. Then the new pods roll out, and the staging-only PostSync Job applies [seed data](#seed-data).
+4. Promoting to prod runs the same migrations and rollout on `cove-prod` with the same tags, without seeds.
+
+If the Job fails, the sync ends Failed: nothing else is applied and the old pods keep serving. See [Dirty migration state](#dirty-migration-state).
+
+### Drops and renames ship a release later (expand/contract)
+
+The Job runs **before** the rollout, while the old pods still serve, and a prod promotion can land well after staging. So every migration must work with the images already running:
+
+- **Add first.** New tables, columns, indexes and grants can go out with the code that uses them, or ahead of it.
+- **Remove later.** A migration that drops or renames something ships **one release after** the code stops using it. A rename is an add (new name, backfill, code reads the new name) followed later by a drop of the old name.
+- **Mark the drop.** Squawk flags drops and renames. Add a `-- squawk-ignore <rule>` with the release that stopped using the old shape (see [Writing a migration](#writing-a-migration)).
+
+Before this, migrations were run by hand and paired with their images in one deploy; the history below records how. Don't follow it for new work.
+
+---
+
+## Running migrations by hand
+
+Deploys run migrations for you. Run them by hand only on a local or test database, to check a version, or to recover from a failed deploy. Run from the root of the `cove` repo with the port-forward active.
 
 Each service uses its own tracking table via `x-migrations-table` — all services write to the same `cove` database, so without this flag they would share one `schema_migrations` table and conflict when migration versions don't align.
 
@@ -153,11 +208,9 @@ kubectl exec -n cove-staging cove-db-1 -c postgres -- psql -U postgres -d cove -
 
 ---
 
-## Deploys that pair migrations with images
+## History: deploys paired by hand
 
-Migrations are run by hand, before the matching service images roll out. Most can go out ahead of the code, but a rename breaks the images that still use the old names, so the migrations and the new images must ship in the same deploy.
-
-A merge to `main` only opens a staging bump PR in `homelab`; prod gets its own PR when you promote staging by hand (see [CI - Services](CI_CD_WORKFLOWS.md#5-ci---services-ci-servicesyml)). So each environment's deploy is: run its migrations, then merge its bump PR straight away, since Argo CD rolls out a merged bump within minutes.
+Before the PreSync Job (epic #540), migrations were run by hand before the matching images rolled out, and a rename had to ship in the same deploy as the images that used the new names. These entries record what each of those deploys changed, which still explains the data on staging. New migrations follow [expand/contract](#drops-and-renames-ship-a-release-later-expandcontract) instead.
 
 ### Businesses operate places (epic #459)
 
@@ -268,6 +321,21 @@ scripts/migrate-fresh.sh "postgres://app:<password>@localhost:5432/cove?sslmode=
 
 Use it for a new environment, a local setup, or the throwaway databases the `*_db_test.go` tests use. It adds each service's `x-migrations-table` to the URL itself.
 
+The same script is packaged as the **`cove-migrate` image** (`deploy/cove-migrate/Dockerfile`), which CI builds with the services and tags `sha-<commit>`. It holds golang-migrate, every service's migrations and `scripts/migration-order`, and runs the script against `$DATABASE_URL`:
+
+```bash
+docker run --rm -e DATABASE_URL="postgres://app:<password>@<host>:5432/cove?sslmode=disable" \
+  us-central1-docker.pkg.dev/cove-6a685/services/cove-migrate:sha-<commit>
+```
+
+It works on existing databases too: steps a service is already past are skipped, so it does the same as each service's `up`. It exits non-zero when a step fails or a version is dirty. CI runs `deploy/cove-migrate/smoke-test.sh` on every build: the image migrates an empty PostGIS database and a second run must change nothing. The same test checks the image's `seed` command (see [Seed data](#seed-data)).
+
+For demo data on a local or test database, run `scripts/seed.sh` after the migrations:
+
+```bash
+COVE_SEED_ENV=local scripts/seed.sh "postgres://app:<password>@localhost:5432/cove?sslmode=disable"
+```
+
 **Before running it,** the database needs the `postgis` and `ltree` extensions and the `cove_catalog`, `cove_directory` and `cove_user` roles. Creating them needs a superuser; on the cluster, the CNPG bootstrap does it (see [Role management](#role-management)).
 
 **Why a script:** running each service all the way `up` in turn fails on an empty database. cove-directory `000005_businesses` renames `directory.producers` to `directory.businesses`, but the older cove-catalog `000002_catalog` and cove-user `000001_profile_schema` create foreign keys to `directory.producers`. Existing databases are unaffected: they ran those migrations before the rename, which carried the foreign keys along.
@@ -280,14 +348,55 @@ cove-catalog 7
 cove-user 3
 
 cove-directory 10
-cove-catalog up
+cove-catalog 11
 cove-directory up
+cove-catalog up
 cove-user up
 ```
 
 **It never migrates down.** A step a service is already past is skipped, so on an existing database the script does the same as running each service's `up` in order.
 
-**Adding a migration that depends on another service's newer migration:** add a step to `scripts/migration-order` so an empty database still builds in one pass, and note why in its comments. The [architecture map](architecture-map/README.md) builder reads the same file and builds an empty database on every pull request that touches migrations or this file, so a wrong order shows up as a failed Architecture map run. That job isn't part of CI Gate, so check it before merging.
+**Adding a migration that depends on another service's newer migration:** add a step to `scripts/migration-order` so an empty database still builds in one pass, and note why in its comments. [CI - Migrations](CI_CD_WORKFLOWS.md#7-ci---migrations-ci-migrationsyml) builds an empty database from this file on every pull request that touches migrations or the file, so a wrong order fails the **Empty database** check and CI Gate.
+
+---
+
+## Seed data
+
+Demo data (the businesses, places and items that make staging look real) lives in [`seeds/`](../seeds/README.md), not in migrations. Seeds run on staging and on local or test databases, **never on prod**.
+
+### Migration or seed?
+
+- **Migration:** schema, and reference data that prod needs to work. The categories (cove-catalog `000003_seed_categories`) and signals (`000004_seed_signals`) are the example: the app is broken without them, so they stay migrations.
+- **Seed:** demo businesses, places and items. The Figma demo items (cove-catalog `000011_seed_figma_catalog`) are the example: written today, they'd be a seed file.
+
+**The existing seed migrations stay.** They're applied on staging and are the record of how that data got there; removing or rewriting them would break `schema_migrations_cove_*`. They are: cove-catalog `000003`, `000004`, `000005`, `000006`, `000007`, `000009` and `000011`, and cove-directory `000003`, `000004`, `000007`, `000010`, `000011` and `000014`. Only new demo data goes in `seeds/`.
+
+**Known consequence for prod:** those seed migrations haven't run on prod yet. The first prod promotion (#553) applies them, so prod gets the demo businesses, places and items too. Removing demo data from prod is a separate decision.
+
+### Layout
+
+One shared folder, `seeds/` at the repo root. Files are named `NNN_<service>_<name>.sql` (for example `001_directory_demo_bakery.sql`) and run in file-name order, so the number is the run order. It's one folder rather than one per service because demo data crosses schemas (an item belongs to a business in `directory`), and a single numbered sequence orders that without a separate order file.
+
+### Writing a seed file
+
+`scripts/seed.sh` applies **every file on every run**, each in one transaction, and there's no tracking table. A tracking table would make a seed impossible to fix once applied; re-applying every file keeps staging matching the files. So every file must be idempotent:
+
+- Use fixed IDs (literal UUIDs), never `gen_random_uuid()`.
+- Write rows with `INSERT ... ON CONFLICT (id) DO UPDATE SET ...` (or `DO NOTHING` for rows that never change).
+- Scope any `DELETE` to fixed IDs.
+- No DDL: tables, columns and grants belong in migrations.
+
+Seeds run after the migrations, as `app`, against the newest schema. When a migration changes a table a seed writes to, update the seed in the same pull request.
+
+### Running seeds
+
+- **Locally or on a test database:** `COVE_SEED_ENV=local scripts/seed.sh <database-url>`, after `scripts/migrate-fresh.sh`. It needs `psql`.
+- **From the image:** `docker run --rm -e DATABASE_URL=... -e COVE_SEED_ENV=staging cove-migrate seed`. The image ships the seeds, `psql` and the runner; with no argument it migrates instead.
+- **Staging:** the `cove-seed` PostSync Job runs the image's `seed` command after every sync, once the migrations and the rollout are done (#551). It connects as `cove_migrator` with `COVE_SEED_ENV=staging`. A failing seed file is rolled back and ends the sync Failed, but the new pods are already up.
+
+The runner refuses to start unless `COVE_SEED_ENV` is `staging`, `local` or `test`. Nothing on prod sets it.
+
+**Checks:** CI's smoke test runs the repo's seeds twice on a freshly migrated database, so a seed that breaks against the current schema fails the build. Squawk (#547) doesn't lint seeds: it lints `services/*/migrations/` only, and its rules are about DDL and locking, which seeds don't contain.
 
 ---
 
@@ -308,8 +417,15 @@ Roles are managed separately via the CNPG cluster bootstrap (`postInitApplicatio
 | Object | Managed by | Privilege required |
 |---|---|---|
 | Roles (`cove_directory`, `cove_catalog`, `cove_user`) | CNPG `postInitApplicationSQL` | Superuser |
+| `cove_migrator` login | CNPG managed roles (`spec.managed.roles` in `cluster.yaml`) | The operator, on every reconcile |
 | Extensions (`postgis`, `ltree`) | CNPG `postInitApplicationSQL` | Superuser |
-| Schemas, tables, grants | golang-migrate | App user |
+| Schemas, tables, grants | golang-migrate | `app` (directly, or `cove_migrator` acting as `app`) |
+
+### The migration login: `cove_migrator`
+
+The deploy Jobs (migrate and seed) connect as `cove_migrator`, not as the `app` user the services connect as (#548). It's a CNPG managed role, so existing clusters get it too, and it's a member of `app`. Its password comes from GCP Secret Manager (`cove-db-migrator-password-staging` / `-prod`) through the `cove-db-migrator` ExternalSecret, which also builds the Jobs' `DATABASE_URL`.
+
+That URL sets `options=-c role=app`, so the Jobs act as `app` and everything a migration creates is owned by `app`, like everything before it, and the services keep full access. **When you connect as `cove_migrator` by hand, run `SET ROLE app;` first** for the same reason. The homelab repo's `apps/cove/base/cove-db/external-secret-migrator.yaml` has the one-time setup and rotation steps.
 
 ### Accessing the superuser
 
@@ -362,6 +478,8 @@ If a migration fails partway through, golang-migrate marks the version as `dirty
 error: Dirty database version 1. Fix and force version.
 ```
 
+**In a deploy,** the `cove-migrate` PreSync Job fails (it doesn't retry: `backoffLimit: 0`), the sync ends Failed and the old pods keep serving. **Every later sync stops at the same Job** until someone fixes the database by hand: a new commit can't fix it, because the Job fails on the dirty version before it reaches any new migration. Read the Job's log in Argo CD (or `kubectl logs -n <namespace> job/cove-migrate`) to see which migration failed, fix it as below, then sync the app again in Argo CD.
+
 **Check the state** (use the service-specific table name):
 ```bash
 # cove-directory
@@ -379,24 +497,17 @@ kubectl exec -n cove-staging cove-db-1 -c postgres -- psql -U postgres -d cove \
 
 **Fix options:**
 
-If the migration failed cleanly (Postgres rolled back the transaction — most DDL in Postgres is transactional), the database is actually in the prior good state. Clear the dirty record and rerun:
+Each migration file runs as one transaction, so a failed migration usually rolled back completely and the database is still at the previous version. Mark that previous version clean, fix the migration in a PR, and let the next deploy run it:
 
 ```bash
-# Clear the dirty record (safe if the transaction rolled back)
-kubectl exec -n cove-staging cove-db-1 -c postgres -- psql -U postgres -d cove \
-  -c "DELETE FROM schema_migrations_cove_catalog;"  # or _cove_directory, _cove_user
-
-# Then rerun
+# The failed migration was 000015, so the database is still at 14
 migrate -path services/cove-catalog/migrations \
-  -database "...&x-migrations-table=schema_migrations_cove_catalog" up
+  -database "...&x-migrations-table=schema_migrations_cove_catalog" force 14
 ```
 
-If the migration partially applied (some statements committed before the failure), use `migrate force <version>` to mark the version as clean, then manually fix the inconsistency before rerunning:
+Don't delete the row from `schema_migrations_cove_*`: with no row, golang-migrate thinks nothing has run and starts again from `000001`.
 
-```bash
-migrate -path services/cove-catalog/migrations \
-  -database "...&x-migrations-table=schema_migrations_cove_catalog" force 1
-```
+If the migration did apply some changes (a statement that can't run in a transaction, or a file split into several transactions), fix the database by hand first: either finish the migration and `force` its own version, or undo what applied and `force` the previous version.
 
 ### Permission denied errors
 
