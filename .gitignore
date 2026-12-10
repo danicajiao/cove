@@ -160,5 +160,5 @@ docs/Cove - Product Brief.docx.pdf
 ### Migration archives ###
 **/migrations/_archive/
 
-# Architecture map: built by docs/architecture-map/generate.sh, published to Pages by CI
+# Architecture map: built locally by docs/architecture-map/generate.sh
 docs/ARCHITECTURE_MAP.html

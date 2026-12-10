@@ -356,7 +356,7 @@ cove-user up
 
 **It never migrates down.** A step a service is already past is skipped, so on an existing database the script does the same as running each service's `up` in order.
 
-**Adding a migration that depends on another service's newer migration:** add a step to `scripts/migration-order` so an empty database still builds in one pass, and note why in its comments. The [architecture map](architecture-map/README.md) builder reads the same file and builds an empty database on every pull request that touches migrations or this file, so a wrong order shows up as a failed Architecture map run. That job isn't part of CI Gate, so check it before merging.
+**Adding a migration that depends on another service's newer migration:** add a step to `scripts/migration-order` so an empty database still builds in one pass, and note why in its comments. [CI - Migrations](CI_CD_WORKFLOWS.md#7-ci---migrations-ci-migrationsyml) builds an empty database from this file on every pull request that touches migrations or the file, so a wrong order fails the **Empty database** check and CI Gate.
 
 ---
 

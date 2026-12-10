@@ -261,10 +261,8 @@ const NODES = {
   ci_ios:     { col: 2, row: 0,   label: "iOS lint", sub: "ci-ios.yml" },
   ci_svc_pr:  { col: 2, row: 1,   label: "Services build", sub: "ci-services · no push" },
   ci_openapi: { col: 2, row: 2,   label: "OpenAPI lint", sub: "ci-openapi.yml" },
-  ci_mig:     { col: 2, row: 3,   label: "Migrations", sub: "versions + squawk" },
+  ci_mig:     { col: 2, row: 3,   label: "Migrations", sub: "versions, DB, squawk" },
   gate:       { col: 3, row: 1.5, label: "CI Gate", sub: "required check" },
-  map:        { col: 1, row: 3.3, label: "Architecture map", sub: "architecture-map.yml" },
-  pages:      { col: 5, row: 3.3, label: "GitHub Pages", sub: "the map, from main" },
 
   // Services
   t_main:     { col: 0, row: 4.9, label: "Push to main", sub: "a merged PR", trigger: true },
@@ -297,8 +295,6 @@ const NODES = {
 const EDGES = [
   ["t_pr", "ci"], ["ci", "ci_ios"], ["ci", "ci_svc_pr"], ["ci", "ci_openapi"], ["ci", "ci_mig"],
   ["ci_ios", "gate"], ["ci_svc_pr", "gate"], ["ci_openapi", "gate"], ["ci_mig", "gate"],
-  ["t_pr", "map", "path-filtered"], ["map", "pages", "main only"],
-  ["t_main", "map"],
   ["t_main", "svc_push"], ["t_int", "svc_push"], ["svc_push", "gar", "push sha-"],
   ["svc_push", "cd_staging", "workflow_run"], ["t_redeploy", "cd_staging"],
   ["cd_staging", "gar", "staging-current", true], ["cd_staging", "hl_main", "commit"],
@@ -317,9 +313,8 @@ const ek = (a, b) => a + ">" + b;
 const SCENARIOS = [
   { id: "pr", lane: "pr", name: "Open a pull request", color: "--pr", steps: [
     { n: ["t_pr", "ci"], e: [["t_pr", "ci"]], text: "<b>ci.yml</b> is the only workflow that runs on every pull request. <b>Detect changes</b> lists the PR's files and decides which checks apply. A change to <code>ci.yml</code> runs all of them." },
-    { n: ["ci_ios", "ci_svc_pr", "ci_openapi", "ci_mig"], e: [["ci", "ci_ios"], ["ci", "ci_svc_pr"], ["ci", "ci_openapi"], ["ci", "ci_mig"]], text: "Only the matching checks run: <b>iOS lint</b>, <b>Services build</b> (tests, image builds and the <code>cove-migrate</code> smoke test, nothing pushed), <b>OpenAPI lint</b> and <b>Migrations</b> (version check and squawk). The rest are skipped." },
+    { n: ["ci_ios", "ci_svc_pr", "ci_openapi", "ci_mig"], e: [["ci", "ci_ios"], ["ci", "ci_svc_pr"], ["ci", "ci_openapi"], ["ci", "ci_mig"]], text: "Only the matching checks run: <b>iOS lint</b>, <b>Services build</b> (tests, image builds and the <code>cove-migrate</code> smoke test, nothing pushed), <b>OpenAPI lint</b> and <b>Migrations</b> (version check, an empty-database build in migration order, and squawk). The rest are skipped." },
     { n: ["gate"], e: [["ci_ios", "gate"], ["ci_svc_pr", "gate"], ["ci_openapi", "gate"], ["ci_mig", "gate"]], text: "<b>CI Gate</b> is the one required check on <code>main</code>. It passes when nothing that ran failed or was cancelled; skipped is fine." },
-    { n: ["map"], e: [["t_pr", "map"]], text: "Separately, a PR that touches migrations, specs, service code or seeds rebuilds the <b>architecture map</b> and attaches it as a download. It isn't part of CI Gate." },
   ]},
   { id: "main", lane: "svc", name: "Merge to main", color: "--svc", steps: [
     { n: ["t_main", "svc_push"], e: [["t_main", "svc_push"]], text: "The merge is a <b>push to main</b>. If it touches a service, a shared package, migrations, seeds or the migrate image, <b>ci-services.yml</b> tests everything and builds all six images." },
@@ -328,10 +323,10 @@ const SCENARIOS = [
     { n: ["hl_main"], e: [["cd_staging", "hl_main"], ["cd_staging", "gar"]], text: "As the <code>cove-cd</code> GitHub App, it sets every <code>newTag</code> in homelab's staging overlay and <b>commits straight to homelab main</b>. It refuses to touch any other file. Then it moves <code>staging-current</code> in GAR." },
     { n: ["argo_stg"], e: [["hl_main", "argo_stg"]], text: "<b>Argo CD</b> syncs <code>cove-staging</code>: the <code>cove-migrate</code> <b>PreSync</b> Job runs pending migrations as <code>cove_migrator</code>, then the new pods roll out, then the <code>cove-seed</code> <b>PostSync</b> Job applies <code>seeds/</code>." },
     { n: ["run_stg"], e: [["argo_stg", "run_stg"]], text: "Staging runs the new commit. Debug builds of the app talk to it." },
-    { n: ["ios_build", "map", "pages"], e: [["t_main", "ios_build"], ["t_main", "map"], ["map", "pages"]], text: "In parallel: an iOS change runs <b>build + test</b> with fastlane, and the architecture map is <b>published to GitHub Pages</b>." },
+    { n: ["ios_build"], e: [["t_main", "ios_build"]], text: "In parallel, an iOS change runs <b>build + test</b> with fastlane." },
   ]},
   { id: "int", lane: "svc", name: "Push to an integration branch", color: "--svc", steps: [
-    { n: ["t_int", "svc_push"], e: [["t_int", "svc_push"]], text: "Merging a sub-issue PR into <code>integration/**</code> builds and pushes images, like <code>main</code>. iOS build + test and the architecture map only run on <code>main</code>." },
+    { n: ["t_int", "svc_push"], e: [["t_int", "svc_push"]], text: "Merging a sub-issue PR into <code>integration/**</code> builds and pushes images, like <code>main</code>. iOS build + test only runs on <code>main</code>." },
     { n: ["gar", "cd_staging"], e: [["svc_push", "gar"], ["svc_push", "cd_staging"]], text: "The images get <code>sha-&lt;commit&gt;</code> tags, and <b>cd-services</b> deploys them to staging. (<code>workflow_run</code> only fires once cd-services is on <code>main</code>; before that, use <b>redeploy</b>.)" },
     { n: ["hl_main", "argo_stg", "run_stg"], e: [["cd_staging", "hl_main"], ["cd_staging", "gar"], ["hl_main", "argo_stg"], ["argo_stg", "run_stg"]], text: "Same staging deploy as from <code>main</code>." },
     { n: [], e: [], warn: true, text: "<b>Watch the database.</b> A migration that exists only on the integration branch puts staging's database ahead of <code>main</code>. The next <code>main</code> deploy then fails in the PreSync Job, because golang-migrate can't find the file for the current version. Merge or revert that branch's migration, then redeploy." },
@@ -373,16 +368,14 @@ const SCENARIOS = [
 // Node details for the side panel.
 // ---------------------------------------------------------------------------
 const DETAILS = {
-  t_pr: ["Pull request", "pull_request", ["Runs <code>ci.yml</code>, and <code>architecture-map.yml</code> when its paths change.", "Pushing to the PR cancels the older run of <code>ci.yml</code> (concurrency per PR)."]],
+  t_pr: ["Pull request", "pull_request", ["Runs <code>ci.yml</code>, the only workflow on pull requests.", "Pushing to the PR cancels the older run of <code>ci.yml</code> (concurrency per PR)."]],
   ci: ["CI", ".github/workflows/ci.yml", ["<b>Detect changes</b> lists the PR's files with the GitHub API and sets one output per area: <code>ios</code>, <code>swift</code>, <code>services</code>, <code>openapi</code>, <code>migrations</code>.", "Path filters live here, not in the called workflows, so the required check always reports.", "A change to <code>ci.yml</code> itself runs everything."]],
   ci_ios: ["iOS lint", "ci-ios.yml · lint-and-validate", ["SwiftFormat (lint only) and SwiftLint <code>--strict</code>, only when <code>.swift</code> files changed.", "Conflict markers and the <code>Info.plist</code> format.", "macOS-26, no build or signing."]],
   ci_svc_pr: ["Services build (PR)", "ci-services.yml · called from ci.yml", ["<code>go test</code> and <code>go vet</code> for each service, plus <code>packages/entity</code> and <code>packages/imgproxy</code>.", "Builds all six Docker images without pushing.", "<code>cove-migrate</code>'s smoke test migrates an empty PostGIS database twice (the second run must change nothing) and checks the <code>seed</code> command."]],
   ci_openapi: ["OpenAPI lint", "ci-openapi.yml", ["Redocly lint of the gateway spec and every service spec.", "Runs when a PR touches a service's <code>api/</code> folder."]],
-  ci_mig: ["Migrations", "ci-migrations.yml", ["<b>Migration versions:</b> <code>scripts/check-migration-versions.sh</code> checks names, duplicate versions and up/down pairs on every service. Runs locally too.", "<b>Squawk</b> lints the up migrations the PR adds or changes. Config and excluded rules: <code>.squawk.toml</code>.", "DDL should start with <code>SET lock_timeout</code> and <code>SET statement_timeout</code>."]],
+  ci_mig: ["Migrations", "ci-migrations.yml", ["<b>Migration versions:</b> <code>scripts/check-migration-versions.sh</code> checks names, duplicate versions and up/down pairs on every service. Runs locally too.", "<b>Empty database:</b> <code>scripts/migrate-fresh.sh</code> migrates a new PostGIS database in <code>scripts/migration-order</code>, so a wrong order fails CI Gate.", "<b>Squawk</b> lints the up migrations the PR adds or changes. Config and excluded rules: <code>.squawk.toml</code>.", "DDL should start with <code>SET lock_timeout</code> and <code>SET statement_timeout</code>."]],
   gate: ["CI Gate", "ci.yml · gate", ["The single required check on <code>main</code>.", "Fails if any job it waits on failed or was cancelled. Skipped jobs pass."]],
-  map: ["Architecture map", "architecture-map.yml", ["Builds a throwaway database from every migration (in <code>scripts/migration-order</code>) and the seeds, then generates the interactive map.", "On a PR: attached as a download. On <code>main</code>: published to GitHub Pages.", "Not part of CI Gate, so check it yourself on migration PRs."]],
-  pages: ["GitHub Pages", "danicajiao.github.io/cove", ["The architecture map: gateway routes, service endpoints and the tables they read and write."]],
-  t_main: ["Push to main", "push · main", ["Runs <code>ci-services.yml</code>, <code>ci-ios.yml</code> (build + test) and <code>architecture-map.yml</code>, each only when its paths changed."]],
+  t_main: ["Push to main", "push · main", ["Runs <code>ci-services.yml</code> and <code>ci-ios.yml</code> (build + test), each only when its paths changed."]],
   t_int: ["Push to integration/**", "push · integration/**", ["Only <code>ci-services.yml</code> runs, so an epic's services can be tried on staging before it merges.", "Can leave staging's database ahead of <code>main</code> if the branch adds a migration."]],
   t_redeploy: ["Run: redeploy", "cd-services.yml · workflow_dispatch", ["Inputs: action <b>redeploy</b> and a full 40-character <code>sha</code>.", "Deploys that commit's images to staging. Fails if any package lacks <code>sha-&lt;sha&gt;</code>."]],
   t_promote: ["Run: promote", "cd-services.yml · workflow_dispatch", ["Input: action <b>promote</b>. Run from <code>main</code> only.", "Copies staging's tags to prod through a homelab PR."]],
@@ -568,9 +561,8 @@ const PR_RULES = [
   { name: "Services build", re: /^services\/cove-(api|media|catalog|directory|user)\/|^packages\/(entity|imgproxy)\/|^scripts\/(migration-order|migrate-fresh\.sh|seed\.sh)$|^seeds\/|^deploy\/cove-migrate\/|^\.github\/workflows\/ci-services\.yml$/,
     note: () => "tests + all six images, no push" },
   { name: "OpenAPI lint", re: /^services\/cove-(api|media|catalog|directory|user)\/api\/|^\.github\/workflows\/ci-openapi\.yml$/, note: () => "Redocly" },
-  { name: "Migrations", re: /^services\/[^/]+\/migrations\/|^scripts\/(migration-order|check-migration-versions\.sh)$|^\.squawk\.toml$|^\.github\/workflows\/ci-migrations\.yml$/, note: () => "versions + squawk" },
+  { name: "Migrations", re: /^services\/[^/]+\/migrations\/|^scripts\/(migration-order|check-migration-versions\.sh)$|^\.squawk\.toml$|^\.github\/workflows\/ci-migrations\.yml$/, note: () => "versions, empty database, squawk" },
 ];
-const MAP_RE = /^services\/[^/]+\/migrations\/|^services\/[^/]+\/api\/openapi\.yaml$|^services\/[^/]+\/cmd\/|^services\/[^/]+\/internal\/|^apps\/ios\/Cove\/Networking\/CoveAPIClient\.swift$|^docs\/architecture-map\/|^scripts\/migration-order$|^seeds\/|^\.github\/workflows\/architecture-map\.yml$/;
 const SVC_PUSH_RE = /^services\/cove-(api|media|catalog|directory|user)\/|^packages\/(entity|imgproxy)\/|^scripts\/(migration-order|migrate-fresh\.sh|seed\.sh)$|^seeds\/|^deploy\/cove-migrate\/|^\.github\/workflows\/ci-services\.yml$/;
 const IOS_PUSH = p => (/^apps\/ios\//.test(p) && !/\.md$/.test(p)) || /^\.github\/workflows\/ci-ios\.yml$/.test(p);
 
@@ -599,17 +591,15 @@ function check() {
     const hit = ciAll || files.some(p => r.re.test(p) && !(r.ex && r.ex.test(p)));
     return row(hit, r.name, hit ? "· " + r.note(files) : "");
   }).join("");
-  const map = files.some(p => MAP_RE.test(p));
   const svc = files.some(p => SVC_PUSH_RE.test(p));
   const ios = files.some(IOS_PUSH);
   result.innerHTML = `
     <h3>On the pull request</h3>
-    <ul class="runs">${prRows}${row(true, "CI Gate", "· always; passes if nothing above failed")}${row(map, "Architecture map", map ? "· built as a download, not gated" : "")}</ul>
+    <ul class="runs">${prRows}${row(true, "CI Gate", "· always; passes if nothing above failed")}</ul>
     <h3>After it merges to main</h3>
     <ul class="runs">
       ${row(svc, "Build + push images", svc ? "· then deploys to staging (migrations in PreSync" + (files.some(p => /^seeds\//.test(p)) ? ", seeds in PostSync" : "") + ")" : "· staging stays as it is")}
       ${row(ios, "iOS build + test", ios ? "· fastlane build and test" : "")}
-      ${row(map, "Publish architecture map", map ? "· GitHub Pages" : "")}
     </ul>
     <h3>After it merges to an integration branch</h3>
     <ul class="runs">${row(svc, "Build + push images", svc ? "· deploys to staging" : "")}</ul>

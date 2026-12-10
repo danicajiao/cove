@@ -1,8 +1,11 @@
 name: CI - Migrations
 
-# Called by ci.yml when a PR touches migrations. Two checks:
+# Called by ci.yml when a PR touches migrations. Three checks:
 # - Migration versions: scripts/check-migration-versions.sh on every
 #   service's migrations (names, duplicate versions, up/down pairs).
+# - Empty database: scripts/migrate-fresh.sh migrates a new PostGIS database
+#   in the order in scripts/migration-order, so a migration that needs another
+#   service's newer migration fails here, not on the next new environment.
 # - Squawk: lints only the migration files the PR adds or changes. Existing
 #   migrations are history and aren't edited, so they aren't linted.
 #   Rules that are off, and why, are in .squawk.toml.
@@ -20,6 +23,11 @@ env:
   SQUAWK_VERSION: 2.74.0
   # From the release asset's digest (gh api repos/sbdchd/squawk/releases/tags/v<version>).
   SQUAWK_SHA256: 62e2df12169cfdc77bb5f151261cdce419db9b72c49816d6fbcc421314bf1083
+  # The same golang-migrate version as deploy/cove-migrate/Dockerfile; bump
+  # both together. Digest from the release asset (gh api
+  # repos/golang-migrate/migrate/releases/tags/v<version>).
+  MIGRATE_VERSION: 4.19.1
+  MIGRATE_SHA256: 2ac648fbd1b127b69ab5a7b33cf96212178f71e22379fc50573630c6f4c7ce18
 
 jobs:
   versions:
@@ -29,6 +37,55 @@ jobs:
       - uses: actions/checkout@v6
       - name: Check migration names and versions
         run: scripts/check-migration-versions.sh
+
+  empty-db:
+    name: Empty database
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # PostGIS on Postgres 17, like cove-db.
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install golang-migrate
+        run: |
+          curl -fsSL -o migrate.tar.gz "https://github.com/golang-migrate/migrate/releases/download/v${MIGRATE_VERSION}/migrate.linux-amd64.tar.gz"
+          echo "${MIGRATE_SHA256}  migrate.tar.gz" | sha256sum -c -
+          tar -xzf migrate.tar.gz migrate
+          sudo mv migrate /usr/local/bin/migrate
+          migrate -version
+
+      # What the CNPG bootstrap sets up on cove-db: the app owner, the service
+      # roles the migrations grant to, and the extensions (superuser only).
+      - name: Create roles, database and extensions
+        run: |
+          psql -v ON_ERROR_STOP=1 -q <<'SQL'
+          CREATE ROLE app LOGIN PASSWORD 'app';
+          CREATE ROLE cove_catalog;
+          CREATE ROLE cove_directory;
+          CREATE ROLE cove_user;
+          CREATE DATABASE cove OWNER app;
+          \c cove
+          CREATE EXTENSION postgis;
+          CREATE EXTENSION ltree;
+          SQL
+
+      - name: Migrate in scripts/migration-order
+        run: scripts/migrate-fresh.sh "postgres://app:app@localhost:5432/cove?sslmode=disable"
 
   squawk:
     name: Squawk
