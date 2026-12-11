@@ -63,6 +63,7 @@ Edits that don't set Changed: updating a library component that the node uses, c
 
 - **Views:** mark each screen frame inside its section on the Views page (e.g. `Home View` inside the Home section), not the section. Variants of a screen (`Onboarding - Username · Error`) get their own status.
 - **Components:** mark the component set, or the component when it has no variants. Where the Components page wraps a component in a documentation frame (`Place Card`, `Buttons`), mark that frame.
+- **Business, place and item views:** the **Mango Tree Coffee** section on the Views page is the main design for these screens; mark its frames. The other demo-business sections (Bonfire Burritos, Garage Sale Vintage, Denver Plant Club, Onyx Coffee Lab, Jarman and Co, Patagonia) show the same screens with different data, as references. Leave them unmarked, except a frame that shows a state Mango Tree doesn't, such as a market place view with vendors.
 - Groups and text layers can't carry a status.
 - Issues for UI work link to the exact node that carries the status (`?node-id=` in the Figma URL).
 
