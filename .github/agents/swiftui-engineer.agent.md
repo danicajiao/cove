@@ -46,7 +46,9 @@ Do this before any file writes. The branch name is how the dependency gate hook 
 
 > **Design issues only.** If the issue has no design surface — no `ui/ux` label or Figma URL (e.g. networking, repositories, view-model logic) — skip this section and implement directly from the acceptance criteria and existing codebase patterns.
 
-Call these in parallel (requires Figma MCP):
+**First, check the node's Dev Mode status** (requires Figma MCP with `use_figma`): `(await figma.getNodeByIdAsync('<node-id>')).devStatus` returns `null`, `{ type: 'READY_FOR_DEV' }` or `{ type: 'COMPLETED' }`. If it's `null`, the design isn't final: stop and report it instead of implementing. You can't set the status; the user does it in Figma. See `docs/DESIGN_SYSTEM.md` "Design Handoff".
+
+Then call these in parallel (requires Figma MCP):
 
 1. `get_design_context` — primary source of truth for layout, spacing, and component structure
 2. `get_screenshot` — visual reference to embed in the PR
@@ -166,7 +168,7 @@ Use `github/issue_write` with `method: "update"` to write the updated body back.
 2. Push the branch
 3. Create a PR using `github/create_pull_request` with:
    - Title: `[#<number>] Implement <Screen Name> UI`
-   - Body: link to the issue (`Closes #<number>`), Figma screenshot, bullet list of what was implemented, any skipped criteria
+   - Body: link to the issue (`Closes #<number>`), Figma screenshot, the Figma node(s) it implements with their URLs (for the user to mark Completed after merge), bullet list of what was implemented, any skipped criteria
 
 ---
 

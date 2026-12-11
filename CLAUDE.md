@@ -372,7 +372,7 @@ gh issue edit <issue-number> --repo danicajiao/cove --body-file /tmp/issue-body.
 gh issue comment <issue-number> --repo danicajiao/cove --body-file /tmp/ac-comment.md
 ```
 
-The comment should list each AC item with ✅ or ❌ and a brief note on how it was verified. Skip both steps for off-cycle PRs with no associated issue.
+The comment should list each AC item with ✅ or ❌ and a brief note on how it was verified. For an issue that implements a Figma design, end the comment with the Figma nodes to mark **Completed** (see "Figma handoff status"). Skip both steps for off-cycle PRs with no associated issue.
 
 ### Pull request and issue linking
 
@@ -429,6 +429,14 @@ gh api repos/danicajiao/cove/issues/225/dependencies/blocked_by \
 ```
 
 The `github-project-planner` agent should wire these after creating sub-issues, reading dependencies from each issue's description to determine the correct relationships.
+
+### Figma handoff status
+
+UI work is built from Figma nodes marked **Ready for dev** in Dev Mode (see `docs/DESIGN_SYSTEM.md` "Design Handoff").
+
+- **Before building a design**, read the status of the node the issue links to with `use_figma` (`(await figma.getNodeByIdAsync(id)).devStatus`). If it's `null`, the design isn't final: stop and tell the user instead of building it. `READY_FOR_DEV` or `COMPLETED` is fine to build from
+- **Agents can't set statuses.** The Plugin API is read-only for `devStatus`. Never try to mark a node yourself; the user does it in Figma
+- **After a UI PR merges**, the post-merge AC comment lists the Figma nodes (name and URL) for the user to mark **Completed**
 
 ### Issue-to-agent routing
 

@@ -7,6 +7,7 @@ This document is the authoritative reference for Cove's design system. It maps F
 ## Contents
 
 - [Figma File Structure](#figma-file-structure)
+- [Design Handoff](#design-handoff)
 - [Color System](#color-system)
 - [Typography](#typography)
 - [Spacing](#spacing)
@@ -23,11 +24,12 @@ This document is the authoritative reference for Cove's design system. It maps F
 | Page | Purpose |
 |---|---|
 | Cover | Title page |
-| Styles | Raw swatches and style references |
+| Views | Full screen mockups using component instances. One section per flow or demo business; each screen is a frame inside it |
 | Components | All component definitions (source of truth for UI components) |
-| Views | Full screen mockups using component instances |
-| Color | Color token reference sheet |
+| Catalog | Demo item artwork, one section per demo business |
+| Directory | Demo business and place artwork |
 | Typography | Type scale reference sheet |
+| Color | Color token reference sheet |
 | Spacing & Radius | Spacing and corner radius token reference sheet |
 | Playground | Experimental / scratch area |
 
@@ -39,6 +41,52 @@ This document is the authoritative reference for Cove's design system. It maps F
 | `Color` | Semantic color tokens aliased from Primitives |
 | `Spacing` | 4pt-grid spacing tokens |
 | `Radius` | Corner radius tokens |
+
+---
+
+## Design Handoff
+
+Figma's Dev Mode statuses say which designs are ready to build and which are built. They are the handoff between design and code: issues link to a node with a status, agents check it before building, and it's updated when the code merges.
+
+### Statuses
+
+| Status | Meaning | Set by |
+|---|---|---|
+| **Ready for dev** | The design is final: it uses tokens and Components-page instances, and has no open questions. It can be built as drawn | The designer, in Figma |
+| **Completed** | The SwiftUI view or component that implements it is merged, and its issue is closed | The designer, in Figma, after the post-merge AC steps |
+| **Changed** | Figma sets this when a node marked Ready for dev or Completed is edited. The code may no longer match | Figma (can't be set by hand) |
+| (none) | Work in progress. Don't build from it | — |
+
+Edits that don't set Changed: updating a library component that the node uses, changing the value of a variable or style the node is already bound to. So a component change doesn't flag the views that use it; the component's own node is what shows Changed.
+
+### Where to mark
+
+- **Views:** mark each screen frame inside its section on the Views page (e.g. `Home View` inside the Home section), not the section. Variants of a screen (`Onboarding - Username · Error`) get their own status.
+- **Components:** mark the component set, or the component when it has no variants. Where the Components page wraps a component in a documentation frame (`Place Card`, `Buttons`), mark that frame.
+- **Business, place and item views:** the **Mango Tree Coffee** section on the Views page is the main design for these screens; mark its frames. The other demo-business sections (Bonfire Burritos, Garage Sale Vintage, Denver Plant Club, Onyx Coffee Lab, Jarman and Co, Patagonia) show the same screens with different data, as references. Leave them unmarked, except a frame that shows a state Mango Tree doesn't, such as a market place view with vendors.
+- Groups and text layers can't carry a status.
+- Issues for UI work link to the exact node that carries the status (`?node-id=` in the Figma URL).
+
+### Lifecycle
+
+1. **Design** the view or component. No status yet.
+2. **Mark Ready for dev.** Then file or update the issue with the node's URL.
+3. **Build.** The agent (or person) implementing it checks the status first; see below.
+4. **Merge.** In the post-merge AC steps, mark the node **Completed**.
+5. **Change later.** When Figma shows **Changed** on a Completed node, decide whether the code needs updating. If it does, file an issue for the change. Then clear the flag with *Ready for dev → Done with changes*; the optional note shows in version history.
+
+### What agents can and can't do
+
+The Figma Plugin API can **read** a node's status but **not set it**: setting `devStatus` fails with "set node.devStatus is not yet supported" (checked 2026-12-10). So:
+
+- **Agents read** the status with `use_figma`:
+  ```js
+  const node = await figma.getNodeByIdAsync('<node-id>');
+  return node.devStatus; // null, { type: 'READY_FOR_DEV' } or { type: 'COMPLETED' }, sometimes with a description
+  ```
+  How Changed appears through the API hasn't been checked yet.
+- **The designer sets** every status in Figma. After a UI PR merges, the agent lists the nodes to mark Completed instead of marking them.
+- **The Completed status depends on the Figma plan.** Ready for dev is on every plan with Dev Mode; Completed needs a higher plan (see Figma's help article on Dev Mode statuses). Setting either needs a Full or Dev seat.
 
 ---
 

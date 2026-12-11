@@ -11,7 +11,7 @@ Welcome to the documentation for the Cove iOS app.
   - Build and run instructions
 
 ### App
-- **[Design System](DESIGN_SYSTEM.md)** - Color tokens, typography, spacing, radius, shadow, and Figma↔Swift component mapping
+- **[Design System](DESIGN_SYSTEM.md)** - Color tokens, typography, spacing, radius, shadow, Figma↔Swift component mapping, and the Figma handoff (Ready for dev / Completed)
 - **[App Architecture](IOS_APP_ARCHITECTURE.md)** - How the app is structured and how data flows
   - MVVM pattern and ViewModels
   - Authentication and navigation, including guest browsing and the sign-up sheet
