@@ -6,6 +6,15 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Figma handoff uses Dev Mode statuses
+
+### Build only what's marked Ready for dev
+**Decision:** a view or component is built only from a Figma node marked **Ready for dev**, and the node is marked **Completed** when its PR merges. Views are marked per screen frame, components per component set. Agents read the status but can't set it, so the designer sets both.
+**Why:** a status on the node says which designs are final without a separate tracker, and Figma flags **Changed** when a finished design is edited, so drift from the code shows up in the file.
+**Detail:** [Design System: Design Handoff](DESIGN_SYSTEM.md#design-handoff)
+
+---
+
 ## 2026-12 · Automated deploys and migrations (epic [#540](https://github.com/danicajiao/cove/issues/540))
 
 ### Deploys run migrations, and drops ship a release later
