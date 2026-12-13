@@ -132,8 +132,8 @@ Services drop the `-svc` suffix. The pod, K8s Service, and image name are all th
 |---|---|---|
 | `cove-api` | BFF gateway — validates Firebase token, routes to backend services | Phase 1 (deployed) |
 | `cove-media` | Image upload (`POST /images`), signed-URL serving (`GET /images/{filename}/url`), normalization to WebP, content-addressed storage in Garage | Phase 2 (deployed) |
-| `cove-catalog` | Categories, items (with sale prices), signals, `GET /discovery` endpoint. Owns the `catalog` schema | Phase 3 (split out in #413) |
-| `cove-directory` | Businesses, places, market vendors and cities: `GET /businesses/{id}` (`GET /producers/{id}` is a deprecated alias), `GET /places/{id}`, and for Home `GET /places` (nearby places), `GET /businesses` (businesses with at least one signal) and `GET /cities/nearest` (the header photo). Owns the `directory` schema | Split out of `cove-item` in #413; businesses in #459; Home lists and cities in #499 |
+| `cove-catalog` | Categories, items (with sale prices), signals, `GET /discovery`, `GET /items/{id}` and `GET /items?business_id=` (a business's items). Owns the `catalog` schema | Phase 3 (split out in #413) |
+| `cove-directory` | Businesses, places, market vendors and cities: `GET /businesses/{id}` (`GET /producers/{id}` is a deprecated alias), `GET /places/{id}` (with the operator's other locations), and for Home `GET /places` (nearby places), `GET /businesses` (businesses with at least one signal) and `GET /cities/nearest` (the header photo). Owns the `directory` schema | Split out of `cove-item` in #413; businesses in #459; Home lists and cities in #499 |
 | `cove-user` | User profiles (including guest profiles), interests, `GET /recommendations/categories`, `POST /users/me/activity`. The same binary runs `cove-user cleanup-guests` | Phase 3 (complete) |
 
 In Kubernetes, each service runs as a `Deployment` in `cove-staging` or `cove-prod`, with a matching `Service` of the same name. `cove-user` also has a daily `CronJob` that runs `cleanup-guests` (see [Guest identity](#guest-identity)).

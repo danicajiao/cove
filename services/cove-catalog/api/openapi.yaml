@@ -5,8 +5,8 @@ info:
   version: "0.1.0"
   description: |
     Catalog and discovery for the Cove platform.
-    Handles category browsing, item detail, and the core
-    trust+proximity+relevance discovery query. Business and place detail
+    Handles category browsing, item detail, a business's items, and the
+    core trust+proximity+relevance discovery query. Business and place detail
     are served by cove-directory.
 
     Authentication: this service does NOT validate Firebase tokens directly.
@@ -158,6 +158,59 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /items:
+    get:
+      operationId: listItems
+      summary: List a business's items
+      description: |
+        The items a business makes, newest first, for "More from
+        {business}" on the item view. Only active items of an active maker
+        are listed. The fallback business "Other" has no page, so it has no
+        items here, and a business that doesn't exist has none either. To
+        leave out the item being viewed, ask for one more than you show.
+        business_id is required today; other filters may join it later.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: business_id
+          in: query
+          required: true
+          description: The maker's UUID.
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          description: Most results to return, 1 to 50. Defaults to 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: The business's items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemsResponse"
+        "400":
+          description: business_id missing or not a UUID, or limit out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or empty X-Cove-Uid header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /items/{id}:
     get:
       operationId: getItem
@@ -165,9 +218,12 @@ paths:
       description: |
         Returns full item detail including: all fields, trust signals
         (the item's own, its maker's, and those of the businesses that
-        operate the places that carry it, each business once), all places that
-        carry the item, and signed imgproxy URLs for all five image variants
-        across all media rows.
+        operate the places that carry it, each business once), every place that
+        carries the item as a PlaceSummary, and signed imgproxy URLs for all
+        five image variants across all media rows.
+
+        With lat and lon, each place has its distance and the nearest comes
+        first; without them, places are ordered by name.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -181,6 +237,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: lat
+          in: query
+          required: false
+          description: Latitude in decimal degrees (-90 to 90). Optional; send with lon.
+          schema:
+            type: number
+            format: double
+        - name: lon
+          in: query
+          required: false
+          description: Longitude in decimal degrees (-180 to 180). Optional; send with lat.
+          schema:
+            type: number
+            format: double
       responses:
         "200":
           description: Item detail
@@ -188,6 +258,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ItemDetail"
+        "400":
+          description: Only one of lat and lon, or a coordinate out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -353,7 +429,7 @@ components:
           example: Onyx Coffee Lab
 
     PlaceRef:
-      description: A place named inside another entity, such as a place that sells an item.
+      description: A place named inside another entity, such as a place that sells a discovery result.
       required: [id, name, type]
       properties:
         id:
@@ -395,6 +471,49 @@ components:
           description: The item's primary photo. Absent without one.
           $ref: "#/components/schemas/ImageVariants"
 
+    PlaceSummary:
+      description: |
+        A place in a list or on a card (the Place Card). Every list of places
+        returns this shape, extended with context fields where the list needs
+        them.
+      required: [id, name, type, signals]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: South Pearl Street Market
+        type:
+          $ref: "#/components/schemas/PlaceType"
+        kind:
+          type: string
+          description: A label that overrides the type's label, such as "Vintage & Bar". Absent when the type's label is used.
+        city:
+          type: string
+          example: Denver
+        state:
+          type: string
+          example: CO
+        description:
+          type: string
+        image:
+          description: The place's primary photo. Absent without one.
+          $ref: "#/components/schemas/ImageVariants"
+        operated_by:
+          description: |
+            The business that operates this place. Null when the operator has
+            no page (it is inactive, or it is the fallback business "Other").
+            Always sent. It is left out of `required` and written as a plain
+            `$ref` because swift-openapi-generator drops a `oneOf` with a
+            `null` branch; an optional property decodes `null` as absent.
+          $ref: "#/components/schemas/BusinessRef"
+        signals:
+          type: array
+          description: The operator's signals. A place has no signals of its own. Empty when `operated_by` is null.
+          items:
+            $ref: "#/components/schemas/Signal"
+
     ItemDetail:
       description: An item's page. Every ItemSummary field, plus what the page shows.
       allOf:
@@ -418,7 +537,10 @@ components:
                 $ref: "#/components/schemas/Signal"
             places:
               type: array
-              description: The places that sell the item ("Sold at").
+              description: |
+                Every active place with an active listing of the item ("Sold
+                at"). With a location, nearest first, and places without one
+                (online stores) last; without, by name.
               items:
                 $ref: "#/components/schemas/ItemPlace"
             media:
@@ -428,7 +550,21 @@ components:
                 $ref: "#/components/schemas/ItemMedia"
 
     ItemPlace:
-      description: A place that sells an item, on the item's page.
+      description: A place that has an item, on the item's page.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - properties:
+            listing_url:
+              type: string
+              format: uri
+              description: The item's page on the place's own site. Absent without one.
+            distance_m:
+              type: number
+              description: Distance in metres from the requested point. Absent without a location, and for a place without one (an online store).
+              example: 1234.5
+
+    DiscoveryPlace:
+      description: A place that sells a discovery result.
       allOf:
         - $ref: "#/components/schemas/PlaceRef"
         - properties:
@@ -438,7 +574,7 @@ components:
               description: The item's page on the place's own site. Absent without one.
             distance_m:
               type: number
-              description: Distance in metres from the requested point. Only in discovery results with a location.
+              description: Distance in metres from the requested point. Only with a location.
               example: 1234.5
 
     # ── Discovery ────────────────────────────────────────────────────────────
@@ -453,12 +589,21 @@ components:
           properties:
             nearest_place:
               description: The place the item ranked best at, which weighs the place operator's trust and, with a location, the distance.
-              $ref: "#/components/schemas/ItemPlace"
+              $ref: "#/components/schemas/DiscoveryPlace"
             places:
               type: array
               description: Every active place that sells the item ("Sold at"), nearest first when a location is given.
               items:
-                $ref: "#/components/schemas/ItemPlace"
+                $ref: "#/components/schemas/DiscoveryPlace"
+
+    ItemsResponse:
+      description: A list of items (GET /items).
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemSummary"
 
     DiscoveryResponse:
       required: [results]

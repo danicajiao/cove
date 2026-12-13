@@ -252,7 +252,11 @@ paths:
       description: |
         Returns place detail including: location, the business that operates
         it, that business's trust signals, the list of items sold at this
-        place, and the businesses that sell here (`vendors`).
+        place, the businesses that sell here (`vendors`), and the operator's
+        other places (`other_locations`).
+
+        With lat and lon, each other location has its distance and the
+        nearest comes first; without them, they're ordered by name.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -266,6 +270,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: lat
+          in: query
+          required: false
+          description: Latitude in decimal degrees (-90 to 90). Optional; send with lon.
+          schema:
+            type: number
+            format: double
+        - name: lon
+          in: query
+          required: false
+          description: Longitude in decimal degrees (-180 to 180). Optional; send with lat.
+          schema:
+            type: number
+            format: double
       responses:
         "200":
           description: Place detail
@@ -273,6 +291,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PlaceDetail"
+        "400":
+          description: Only one of lat and lon, or a coordinate out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -621,6 +645,28 @@ components:
                 "Other" or an inactive business.
               items:
                 $ref: "#/components/schemas/PlaceVendor"
+            other_locations:
+              type: array
+              description: |
+                The other active places this place's operator runs ("Other
+                {business} locations"), never this place. With a location,
+                nearest first, and places without one (online stores) last;
+                without, by name. Empty when `operated_by` is null or the
+                operator runs only this place. Always sent. It is left out of
+                `required` so the generated Swift initializer for PlaceDetail
+                keeps its signature.
+              items:
+                $ref: "#/components/schemas/OtherLocation"
+
+    OtherLocation:
+      description: Another place run by a place's operator, on the place's page.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - properties:
+            distance_m:
+              type: number
+              description: Distance in metres from the requested point. Absent without a location, and for a place without one (an online store).
+              example: 1234.5
 
     PlaceItem:
       description: An item available at a place, on the place's page.

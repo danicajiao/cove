@@ -187,6 +187,7 @@ func setupFixture(t *testing.T, db *pgxpool.Pool) fixture {
 func getJSON(t *testing.T, d *Deps, target string, v any) {
 	t.Helper()
 	r := chi.NewRouter()
+	r.Get("/items", d.ItemsHandler)
 	r.Get("/items/{id}", d.ItemHandler)
 	r.Get("/discovery", d.DiscoveryHandler)
 	rec := httptest.NewRecorder()
@@ -291,8 +292,8 @@ func TestDiscoveryTrust_ResolvesFromBusinesses(t *testing.T) {
 
 	var body struct {
 		Results []struct {
-			ID           string    `json:"id"`
-			NearestPlace itemPlace `json:"nearest_place"`
+			ID           string         `json:"id"`
+			NearestPlace discoveryPlace `json:"nearest_place"`
 		} `json:"results"`
 	}
 	getJSON(t, d, "/discovery?q="+url.QueryEscape(f.token), &body)

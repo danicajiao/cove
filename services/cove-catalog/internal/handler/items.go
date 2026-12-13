@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -22,14 +23,32 @@ type itemDetail struct {
 	Media       []ItemMedia     `json:"media"`
 }
 
-// ItemHandler handles GET /items/{id}.
+// itemPlace is a place that has an item, on the item's page (the spec's
+// ItemPlace): the shared PlaceSummary plus the listing there and, with a
+// location, the distance.
+type itemPlace struct {
+	entity.PlaceSummary
+	ListingURL *string `json:"listing_url,omitempty"`
+	// DistanceM is set only when the request has a location and the place
+	// has one (online stores don't).
+	DistanceM *float64 `json:"distance_m,omitempty"`
+}
+
+// ItemHandler handles GET /items/{id}?lat=&lon=.
 // Returns full item detail: signals (item + maker + operators of the places
-// that have it), all
-// places, and signed imgproxy URLs for all five media variants.
+// that have it), every place that has it as a PlaceSummary, and signed
+// imgproxy URLs for all five media variants. lat and lon are optional and go
+// together: with them, each place has distance_m and the nearest comes first;
+// without them, places are ordered by name.
 func (d *Deps) ItemHandler(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if id == "" {
 		writeError(w, http.StatusBadRequest, "missing item id")
+		return
+	}
+	lat, lon, ok := parseLocation(r.URL.Query())
+	if !ok {
+		writeError(w, http.StatusBadRequest, errLocation)
 		return
 	}
 
@@ -135,33 +154,10 @@ ORDER BY weight DESC, name`
 	}
 
 	// ── Places ─────────────────────────────────────────────────────────────
-	const placesSQL = `
-SELECT pl.id::text, pl.name, pl.type, a.listing_url
-FROM catalog.availability a
-JOIN directory.places     pl ON pl.id = a.place_id
-WHERE a.item_id = $1 AND a.is_active AND pl.is_active
-ORDER BY pl.name`
-
-	plRows, err := d.DB.Query(r.Context(), placesSQL, id)
+	places, err := d.itemPlaces(r.Context(), id, lat, lon)
 	if err != nil {
 		log.Printf("ERROR places query item=%s: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "places query failed")
-		return
-	}
-	defer plRows.Close()
-
-	var places []itemPlace
-	for plRows.Next() {
-		var pl itemPlace
-		if err := plRows.Scan(&pl.ID, &pl.Name, &pl.Type, &pl.ListingURL); err != nil {
-			log.Printf("ERROR places scan item=%s: %v", id, err)
-			writeError(w, http.StatusInternalServerError, "places scan failed")
-			return
-		}
-		places = append(places, pl)
-	}
-	if err := plRows.Err(); err != nil {
-		writeError(w, http.StatusInternalServerError, "places iteration failed")
 		return
 	}
 
@@ -210,4 +206,106 @@ ORDER  BY sort_order`
 	}
 
 	writeJSON(w, http.StatusOK, detail)
+}
+
+// itemPlacesSQL selects the active places with an active listing of the item
+// ($1), as PlaceSummary columns plus the listing URL and the distance from
+// the point ($2 lat, $3 lon). A NULL point makes every distance NULL, so
+// without a location the order falls through to the name. Online stores have
+// no location, so they come last with one.
+//
+// It reads catalog.availability: the catalog.item_places view in
+// docs/ITEM_AVAILABILITY.md, which adds house-made items at every place their
+// maker runs, waits on item kinds (items.kind and at_every_location), which
+// aren't in the schema yet. Switch this to the view when they are.
+const itemPlacesSQL = `
+SELECT ` + entity.PlaceColumns + `,
+       a.listing_url,
+       ST_Distance(pl.location, ST_Point($3, $2)::geography) AS distance_m
+FROM   catalog.availability a
+JOIN   directory.places     pl ON pl.id = a.place_id
+` + entity.PlaceJoins + `
+WHERE  a.item_id = $1 AND a.is_active AND ` + entity.PlaceListed + `
+ORDER  BY distance_m NULLS LAST, pl.name, pl.id`
+
+// itemPlaces returns the places that have an item, nearest first with a
+// location and by name without, each with its operator's signals.
+func (d *Deps) itemPlaces(ctx context.Context, itemID string, lat, lon *float64) ([]itemPlace, error) {
+	rows, err := d.DB.Query(ctx, itemPlacesSQL, itemID, lat, lon)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	type placeRow struct {
+		row        entity.PlaceRow
+		listingURL *string
+		distanceM  *float64
+	}
+	var found []placeRow
+	for rows.Next() {
+		var sc entity.PlaceScan
+		var p placeRow
+		if err := rows.Scan(append(sc.Dest(), &p.listingURL, &p.distanceM)...); err != nil {
+			return nil, err
+		}
+		p.row = sc.Row()
+		found = append(found, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, nil
+	}
+
+	placeRows := make([]entity.PlaceRow, len(found))
+	for i, p := range found {
+		placeRows[i] = p.row
+	}
+	summaries, err := d.placeSummaries(ctx, placeRows)
+	if err != nil {
+		return nil, err
+	}
+	places := make([]itemPlace, len(found))
+	for i, p := range found {
+		places[i] = itemPlace{PlaceSummary: summaries[i], ListingURL: p.listingURL, DistanceM: p.distanceM}
+	}
+	return places, nil
+}
+
+// placeSummaries builds the PlaceSummary of each row, with its operator's
+// signals, fetched in one query (as cove-directory does).
+func (d *Deps) placeSummaries(ctx context.Context, rows []entity.PlaceRow) ([]entity.PlaceSummary, error) {
+	var operators []string
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if op := r.Operator(); op != "" && !seen[op] {
+			seen[op] = true
+			operators = append(operators, op)
+		}
+	}
+	signals := map[string][]Signal{}
+	if len(operators) > 0 {
+		sigRows, err := d.DB.Query(ctx, entity.SignalsByBusinessQuery, operators)
+		if err != nil {
+			return nil, err
+		}
+		defer sigRows.Close()
+		for sigRows.Next() {
+			var sc entity.SignalScan
+			if err := sigRows.Scan(sc.Dest()...); err != nil {
+				return nil, err
+			}
+			signals[sc.BusinessID] = append(signals[sc.BusinessID], sc.Signal)
+		}
+		if err := sigRows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]entity.PlaceSummary, len(rows))
+	for i, r := range rows {
+		out[i] = r.Summary(d.Signer, signals)
+	}
+	return out, nil
 }
