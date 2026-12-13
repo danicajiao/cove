@@ -46,7 +46,7 @@ Do this before any file writes. The branch name is how the dependency gate hook 
 
 > **Design issues only.** If the issue has no design surface — no `ui/ux` label or Figma URL (e.g. networking, repositories, view-model logic) — skip this section and implement directly from the acceptance criteria and existing codebase patterns.
 
-**First, check the node's Dev Mode status** (requires Figma MCP with `use_figma`): `(await figma.getNodeByIdAsync('<node-id>')).devStatus` returns `null`, `{ type: 'READY_FOR_DEV' }` or `{ type: 'COMPLETED' }`. If it's `null`, the design isn't final: stop and report it instead of implementing. You can't set the status; the user does it in Figma. See `docs/DESIGN_SYSTEM.md` "Design Handoff".
+**First, check the node's Dev Mode status** (requires Figma MCP with `use_figma`): read the node's `devStatus`, walking up to the nearest parent that has one (a component set is marked through its documentation frame); it's `{ type: 'READY_FOR_DEV' }` or `{ type: 'COMPLETED' }`. If nothing up to the page is marked, the design isn't final: stop and report it instead of implementing. You can't set the status; the user does it in Figma. See `docs/DESIGN_SYSTEM.md` "Design Handoff".
 
 Then call these in parallel (requires Figma MCP):
 

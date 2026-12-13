@@ -62,7 +62,7 @@ Edits that don't set Changed: updating a library component that the node uses, c
 ### Where to mark
 
 - **Views:** mark each screen frame inside its section on the Views page (e.g. `Home View` inside the Home section), not the section. Variants of a screen (`Onboarding - Username · Error`) get their own status.
-- **Components:** mark the component set, or the component when it has no variants. Where the Components page wraps a component in a documentation frame (`Place Card`, `Buttons`), mark that frame.
+- **Components:** mark the component set, or the component when it has no variants. Figma only offers a status on top-level frames, sections and frames directly inside a section, so where the Components page wraps a component in a documentation frame (`Place Card`, `Buttons`), mark that frame. Agents read a node's status from the nearest marked parent, so the component set counts as marked through it.
 - **Business, place and item views:** the **Mango Tree Coffee** section on the Views page is the main design for these screens; mark its frames. The other demo-business sections (Bonfire Burritos, Garage Sale Vintage, Denver Plant Club, Onyx Coffee Lab, Jarman and Co, Patagonia) show the same screens with different data, as references. Leave them unmarked, except a frame that shows a state Mango Tree doesn't, such as a market place view with vendors.
 - Groups and text layers can't carry a status.
 - Issues for UI work link to the exact node that carries the status (`?node-id=` in the Figma URL).
@@ -81,8 +81,12 @@ The Figma Plugin API can **read** a node's status but **not set it**: setting `d
 
 - **Agents read** the status with `use_figma`:
   ```js
-  const node = await figma.getNodeByIdAsync('<node-id>');
-  return node.devStatus; // null, { type: 'READY_FOR_DEV' } or { type: 'COMPLETED' }, sometimes with a description
+  // The status of the node, or of the nearest parent that has one: a component set
+  // inside a documentation frame is marked through that frame.
+  let node = await figma.getNodeByIdAsync('<node-id>');
+  while (node && node.type !== 'PAGE' && !node.devStatus) node = node.parent;
+  return node && node.devStatus ? { marked: node.name, status: node.devStatus } : null;
+  // status: { type: 'READY_FOR_DEV' } or { type: 'COMPLETED' }, sometimes with a description
   ```
   How Changed appears through the API hasn't been checked yet.
 - **The designer sets** every status in Figma. After a UI PR merges, the agent lists the nodes to mark Completed instead of marking them.

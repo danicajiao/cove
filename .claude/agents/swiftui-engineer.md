@@ -53,12 +53,16 @@ Do this before any file writes. The branch name is how the dependency gate hook 
 **First, check the node's Dev Mode status.** Read it with `use_figma`:
 
 ```js
-const node = await figma.getNodeByIdAsync('<node-id>');
-return node.devStatus; // null, { type: 'READY_FOR_DEV' } or { type: 'COMPLETED' }
+// The status of the node, or of the nearest parent that has one: a component set
+// inside a documentation frame is marked through that frame.
+let node = await figma.getNodeByIdAsync('<node-id>');
+while (node && node.type !== 'PAGE' && !node.devStatus) node = node.parent;
+return node && node.devStatus ? { marked: node.name, status: node.devStatus } : null;
+// status: { type: 'READY_FOR_DEV' } or { type: 'COMPLETED' }, sometimes with a description
 ```
 
 - `READY_FOR_DEV` or `COMPLETED`: go ahead.
-- `null`: the design isn't final. Stop, and report that the node isn't marked Ready for dev instead of implementing it. Don't build from an unmarked design.
+- `null` (nothing up to the page is marked): the design isn't final. Stop, and report that the node isn't marked Ready for dev instead of implementing it. Don't build from an unmarked design.
 - You can't set the status (the Plugin API is read-only for it). Never try to mark a node Ready for dev or Completed. See `docs/DESIGN_SYSTEM.md` "Design Handoff".
 
 Then call these in parallel:

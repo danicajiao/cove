@@ -434,7 +434,7 @@ The `github-project-planner` agent should wire these after creating sub-issues, 
 
 UI work is built from Figma nodes marked **Ready for dev** in Dev Mode (see `docs/DESIGN_SYSTEM.md` "Design Handoff").
 
-- **Before building a design**, read the status of the node the issue links to with `use_figma` (`(await figma.getNodeByIdAsync(id)).devStatus`). If it's `null`, the design isn't final: stop and tell the user instead of building it. `READY_FOR_DEV` or `COMPLETED` is fine to build from
+- **Before building a design**, read the status of the node the issue links to with `use_figma`: its `devStatus`, or the nearest parent's when it has none (a component set is marked through its documentation frame; snippet in `docs/DESIGN_SYSTEM.md` "Design Handoff"). If nothing up to the page is marked, the design isn't final: stop and tell the user instead of building it. `READY_FOR_DEV` or `COMPLETED` is fine to build from
 - **Agents can't set statuses.** The Plugin API is read-only for `devStatus`. Never try to mark a node yourself; the user does it in Figma
 - **After a UI PR merges**, the post-merge AC comment lists the Figma nodes (name and URL) for the user to mark **Completed**
 
