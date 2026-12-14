@@ -7,46 +7,31 @@
 
 import SwiftUI
 
+/// Five stars filled up to `rating` (whole stars), matching the Figma Star
+/// Rating: 16 pt stars 4 pt apart, `brand/amber` when filled and
+/// `fills/quinary` when not.
 struct Rating: View {
-    @State var rating: Int
-
-    var label = ""
-
+    let rating: Int
     var maximumRating = 5
 
-    var offImage: Image?
-    var onImage = Image(systemName: "star.fill")
-
-    var offColor = Color.gray
-    var onColor = Color.Colors.Feedback.star
-
     var body: some View {
-        HStack(spacing: 0) {
-            if label.isEmpty == false {
-                Text(label)
-            }
-
+        HStack(spacing: Spacing.xs) {
             ForEach(1 ... maximumRating, id: \.self) { number in
-                image(for: number)
-                    .foregroundStyle(number > rating ? offColor : onColor)
-//                    .onTapGesture {
-//                        rating = number
-//                    }
+                Image(systemName: "star.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 16, height: 16)
+                    .foregroundStyle(number > rating ? Color.Colors.Fills.quinary : Color.Colors.Brand.amber)
             }
         }
-    }
-
-    func image(for number: Int) -> Image {
-        if number > rating {
-            offImage ?? onImage
-        } else {
-            onImage
-        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(rating) out of \(maximumRating) stars")
     }
 }
 
-struct Rating_Previews: PreviewProvider {
-    static var previews: some View {
+#Preview {
+    VStack(spacing: Spacing.md) {
         Rating(rating: 4)
+        Rating(rating: 2)
     }
 }

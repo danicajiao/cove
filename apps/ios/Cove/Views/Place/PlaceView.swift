@@ -100,7 +100,7 @@ private struct PlaceContent: View {
 
             LazyVGrid(columns: columns, spacing: Spacing.lg) {
                 ForEach(items.prefix(Self.itemLimit), id: \.id) { item in
-                    ItemCard(item: item)
+                    ItemCard(item: item, fromPlaceId: place.value1.id)
                 }
             }
         }

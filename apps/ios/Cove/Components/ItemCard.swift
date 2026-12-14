@@ -17,6 +17,9 @@ private struct RGBAComponents {
 /// "Other"), and the price or sale price. Opens the item view.
 struct ItemCard: View {
     let item: DiscoveryItem
+    /// The place whose page lists this card, so the item view opens in the
+    /// place layout. `nil` everywhere else.
+    var fromPlaceId: String?
 
     @State private var uiImage: UIImage?
     /// True once loading finished without a photo: the item has none, or it failed to load.
@@ -25,7 +28,7 @@ struct ItemCard: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            NavigationLink(value: Path.item(id: item.id)) {
+            NavigationLink(value: Path.item(id: item.id, fromPlaceId: fromPlaceId)) {
                 cardContent
             }
             .buttonStyle(PlainButtonStyle())
