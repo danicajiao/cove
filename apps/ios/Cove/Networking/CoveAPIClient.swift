@@ -139,19 +139,48 @@ final class CoveAPIClient: @unchecked Sendable {
     /// `value2`): description, trust signals, places, and signed imgproxy URLs
     /// for all five image variants across every media row.
     ///
-    /// - Parameter id: Item UUID string.
-    /// - Returns: `ItemDetail` with pre-signed media URLs.
+    /// - Parameters:
+    ///   - id: Item UUID string.
+    ///   - lat: Latitude in decimal degrees. Send with `lon`, or neither.
+    ///   - lon: Longitude in decimal degrees. Send with `lat`, or neither.
+    /// - Returns: `ItemDetail` with pre-signed media URLs. With a point, each
+    ///   place has its distance and the nearest comes first.
     /// - Throws: `CoveAPIError.unexpectedStatus(404)` when the item is not found
-    ///   or inactive, `CoveAPIError.unexpectedStatus(401)` for auth failures.
-    func item(id: String) async throws -> Components.Schemas.ItemDetail {
-        let response = try await client.getItem(path: .init(id: id))
+    ///   or inactive, `CoveAPIError.unexpectedStatus(400)` for only one of
+    ///   `lat` and `lon` or one out of range, `CoveAPIError.unexpectedStatus(401)`
+    ///   for auth failures.
+    func item(id: String, lat: Double? = nil, lon: Double? = nil) async throws -> Components.Schemas.ItemDetail {
+        let response = try await client.getItem(path: .init(id: id), query: .init(lat: lat, lon: lon))
         switch response {
         case let .ok(okResult):
             return try okResult.body.json
+        case .badRequest:
+            throw CoveAPIError.unexpectedStatus(400)
         case .unauthorized:
             throw CoveAPIError.unexpectedStatus(401)
         case .notFound:
             throw CoveAPIError.unexpectedStatus(404)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+
+    /// Lists a business's items from `GET /items?business_id=`, newest first,
+    /// for "More from {business}" on the item view. The fallback business
+    /// "Other" and a business that doesn't exist have none.
+    ///
+    /// - Parameters:
+    ///   - businessId: The maker's UUID.
+    ///   - limit: Most results to return (1–50). When `nil` the gateway returns 10.
+    func items(businessId: String, limit: Int? = nil) async throws -> [Components.Schemas.ItemSummary] {
+        let response = try await client.listItems(query: .init(business_id: businessId, limit: limit))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json.items
+        case .badRequest:
+            throw CoveAPIError.unexpectedStatus(400)
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
         case let .undocumented(statusCode, _):
             throw CoveAPIError.unexpectedStatus(statusCode)
         }

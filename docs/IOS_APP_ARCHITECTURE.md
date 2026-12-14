@@ -142,7 +142,8 @@ Today only favoriting uses the sheet. `LikeButton` calls `requireAccount(.favori
 enum Path: Hashable {
     case login
     case signup
-    case item(id: String)
+    /// fromPlaceId: the place the item was opened from (the place layout); nil elsewhere.
+    case item(id: String, fromPlaceId: String? = nil)
     case place(id: String)
     case business(id: String)
     /// Discovery results scoped to a category subtree (ltree path + display name).
@@ -181,7 +182,14 @@ Serves `HomeView`, which matches the Figma Home view: a header over the covering
 A section that is empty or fails shows "No … yet" instead of a spinner. Previews use `PreviewHomeRepository` (`Networking/Repositories/Preview/PreviewDirectoryRepositories.swift`), which returns the Figma data.
 
 ### ItemDetailViewModel
-Serves `ItemDetailView`. Initialized with an `itemId`, it loads the item's page (`GET /items/{id}`, an `ItemDetail`) and then up to 5 similar items. It publishes `detail`, and `item` is its `ItemSummary` as a `DiscoveryItem`; the description and "Where to find it" places come from the detail's `value2`. Also manages `detailSelection` — the currently active tab, Description or About.
+Serves `ItemDetailView`, which matches the Figma item views. Initialized with an `itemId` and, when the item was opened from a place view, that place's `fromPlaceId` (`Path.item(id:fromPlaceId:)`; `ItemCard(item:fromPlaceId:)` passes it). `ItemDetailView` calls `fetch()` from `.task`: it locates the person the way Home does (`LocationProvider`, or `HomeLocation.fallback`), loads `GET /items/{id}` with `lat`/`lon` so each place has its distance, nearest first, then loads at once the maker (`GET /businesses/{id}`, for its website and whether it runs any places), the maker's items (`GET /items?business_id=&limit=5`), the origin place (`GET /places/{id}`, for its items) and the category tree (`GET /categories`, for the header's "Parent · Category").
+
+It works out each row, up to `rowLimit` (4), and the view hides a row with nothing in it:
+
+- **From a place:** `viewingFrom` (that place only), `moreAtThisLocation` (the place's other items), `alsoAvailableAt` (every other place with the item).
+- **From anywhere else:** `makerLocations` (places with the item that the maker operates), `moreFromMaker` (its other items), `alsoAvailableAt` (places the maker doesn't operate). With an unknown maker, or one that runs no places, the first two are empty and every place is under Also available at.
+
+Above the rows: a photo carousel from `media`, the Item Header with `priceNote`, and Rating & Reviews with mock values. More details shows the Verification Section with mock content (#475) and the maker's website. Previews use `PreviewItemRepository` and `PreviewMakerRepository` (`Networking/Repositories/Preview/PreviewCatalogRepositories.swift`).
 
 ### FavoritesViewModel
 Serves `FavoritesView`. Fetches the current user's favorites through `FavoritesRepository` (`CoveAPIFavoritesRepository`). `GET /users/me/favorites` returns each item's `ItemSummary`, most recently favorited first, so no per-item fetch is needed. Publishes `favorites: [DiscoveryItem]` and `isLoading`.
@@ -389,10 +397,10 @@ Categories are data, served by `GET /categories`.
 
 ```
 1. User taps ItemCard
-2. NavigationLink(value: Path.item(id:)) fires
-3. TabNavigationStack routes to ItemDetailView(itemId:)
-4. ViewModel init → async fetch: item + details + similar items
-5. UI renders with Description / About tabs
+2. NavigationLink(value: Path.item(id:fromPlaceId:)) fires (fromPlaceId only from a place view)
+3. TabNavigationStack routes to ItemDetailView(itemId:fromPlaceId:)
+4. .task → fetch: location, then the item with distances, then maker, maker's items, origin place, categories
+5. UI renders the place layout or the maker layout
 ```
 
 ### Place and Business Pages

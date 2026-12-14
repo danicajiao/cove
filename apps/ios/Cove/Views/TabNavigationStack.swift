@@ -15,8 +15,8 @@ struct TabNavigationStack<Content: View>: View {
             content
                 .navigationDestination(for: Path.self) { path in
                     switch path {
-                    case let .item(id):
-                        ItemDetailView(itemId: id)
+                    case let .item(id, fromPlaceId):
+                        ItemDetailView(itemId: id, fromPlaceId: fromPlaceId)
                     case let .place(id):
                         PlaceView(placeId: id)
                     case let .business(id):
