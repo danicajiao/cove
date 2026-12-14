@@ -198,7 +198,7 @@ This workflow only tests and builds. Deploying the images is [`cd-services.yml`]
 **Test database.** The jobs with `db: true` in the matrix start a `postgis/postgis:17-3.5` service container on port 5433 (Postgres 17 and PostGIS 3.5, like cove-db; 5433 keeps it clear of the `cove-migrate` smoke test). A step sets it up as the CNPG bootstrap sets up cove-db: the `app` owner, the `cove_catalog`, `cove_directory` and `cove_user` roles, and the `postgis` and `ltree` extensions. It makes two databases:
 
 - `cove`, migrated with `scripts/migrate-fresh.sh`, for tests that add and remove their own rows: `COVE_CATALOG_TEST_DATABASE_URL`, `COVE_DIRECTORY_TEST_DATABASE_URL` and `COVE_USER_MIGRATED_TEST_DATABASE_URL`
-- `cove_scratch`, left empty, for cove-user tests that create and drop schemas: `COVE_USER_TEST_DATABASE_URL`
+- `cove_scratch`, left empty, for cove-user tests that create and drop schemas and roles: `COVE_USER_TEST_DATABASE_URL`, as the `postgres` superuser (creating a role needs it)
 
 Without these variables the database tests skip, so they run only here unless you set them. To run them locally, start the same image (for example `docker run -d -p 5433:5432 -e POSTGRES_PASSWORD=postgres postgis/postgis:17-3.5`), repeat the setup step from `ci-services.yml`, and export the variables. Never point them at a shared database: some tests drop schemas or change the fallback business. `-p 1` runs one package at a time, because tests in different packages create and drop the same schemas on `cove_scratch`.
 

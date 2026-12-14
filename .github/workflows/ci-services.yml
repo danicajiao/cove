@@ -134,7 +134,9 @@ jobs:
       # owner, the service roles the migrations grant to, the extensions):
       # - cove, with every service migrated, for tests that add and remove
       #   their own rows;
-      # - cove_scratch, left empty, for tests that create and drop schemas.
+      # - cove_scratch, left empty, for tests that create and drop schemas and
+      #   roles. Those connect as postgres, since only a superuser (or a
+      #   CREATEROLE role) may run CREATE ROLE, even for a role that exists.
       - name: Create the test databases
         if: matrix.db
         env:
@@ -168,7 +170,7 @@ jobs:
           COVE_CATALOG_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://app:app@localhost:5433/cove?sslmode=disable' || '' }}
           COVE_DIRECTORY_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://app:app@localhost:5433/cove?sslmode=disable' || '' }}
           COVE_USER_MIGRATED_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://app:app@localhost:5433/cove?sslmode=disable' || '' }}
-          COVE_USER_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://app:app@localhost:5433/cove_scratch?sslmode=disable' || '' }}
+          COVE_USER_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://postgres:postgres@localhost:5433/cove_scratch?sslmode=disable' || '' }}
         run: go test -p 1 ./...
 
       - name: Run vet
