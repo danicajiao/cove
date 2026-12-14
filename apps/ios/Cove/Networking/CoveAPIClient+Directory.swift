@@ -58,14 +58,21 @@ extension CoveAPIClient {
 
     /// Fetches place detail from `GET /places/{id}`.
     ///
-    /// Returns location, trust signals, and items sold at this place.
+    /// Returns location, trust signals, the items sold at this place, its
+    /// vendors and the operator's other places. With a point, each other
+    /// location has its distance and the nearest comes first.
     ///
-    /// - Parameter id: Place UUID string.
-    func place(id: String) async throws -> Components.Schemas.PlaceDetail {
-        let response = try await client.getPlace(path: .init(id: id))
+    /// - Parameters:
+    ///   - id: Place UUID string.
+    ///   - lat: Latitude in decimal degrees. Send with `lon`, or neither.
+    ///   - lon: Longitude in decimal degrees. Send with `lat`, or neither.
+    func place(id: String, lat: Double? = nil, lon: Double? = nil) async throws -> Components.Schemas.PlaceDetail {
+        let response = try await client.getPlace(path: .init(id: id), query: .init(lat: lat, lon: lon))
         switch response {
         case let .ok(okResult):
             return try okResult.body.json
+        case .badRequest:
+            throw CoveAPIError.unexpectedStatus(400)
         case .unauthorized:
             throw CoveAPIError.unexpectedStatus(401)
         case .notFound:

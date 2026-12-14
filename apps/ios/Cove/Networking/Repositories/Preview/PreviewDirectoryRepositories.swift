@@ -14,6 +14,8 @@
             static let jarman = "f1000001-c0ff-0000-0000-000000000005"
             static let mangoTree = "f1000001-c0ff-0000-0000-000000000006"
             static let bonfire = "f1000001-c0ff-0000-0000-000000000007"
+            static let mangoTreeEnglewood = "f2000001-cafe-0000-0000-000000000006"
+            static let mangoTreeLittleton = "f2000001-cafe-0000-0000-000000000007"
         }
 
         static let coloradoGrown = Components.Schemas.Signal(
@@ -68,6 +70,54 @@
             state: "CO",
             description: "Burrito maker selling at South Pearl Street Market on Sundays.",
             signals: []
+        )
+
+        static let mangoTreeEnglewoodSummary = Components.Schemas.PlaceSummary(
+            id: IDs.mangoTreeEnglewood,
+            name: "Mango Tree Coffee",
+            _type: .cafe,
+            city: "Englewood",
+            state: "CO",
+            description: "Café and roastery on South Broadway in Englewood.",
+            operated_by: .init(id: IDs.mangoTree, name: "Mango Tree Coffee"),
+            signals: []
+        )
+
+        static let mangoTreeLittletonSummary = Components.Schemas.PlaceSummary(
+            id: IDs.mangoTreeLittleton,
+            name: "Mango Tree Coffee",
+            _type: .cafe,
+            city: "Littleton",
+            state: "CO",
+            description: "Café on South Prince Street in downtown Littleton.",
+            operated_by: .init(id: IDs.mangoTree, name: "Mango Tree Coffee"),
+            signals: []
+        )
+
+        /// Mango Tree's Englewood café, with Littleton as its other location
+        /// at the Figma mock-up's distance (9.6 mi from Denver Union Station).
+        static let mangoTreeEnglewood = Components.Schemas.PlaceDetail(
+            value1: mangoTreeEnglewoodSummary,
+            value2: .init(
+                address: "3498 S Broadway",
+                website_url: "https://mangotreecoffee.org",
+                items: [],
+                vendors: [],
+                other_locations: [.init(value1: mangoTreeLittletonSummary, value2: .init(distance_m: 15450))]
+            )
+        )
+
+        /// Mango Tree's Littleton café, with Englewood as its other location
+        /// at the Figma mock-up's distance (6.9 mi).
+        static let mangoTreeLittleton = Components.Schemas.PlaceDetail(
+            value1: mangoTreeLittletonSummary,
+            value2: .init(
+                address: "5624 S Prince St",
+                website_url: "https://mangotreecoffee.org",
+                items: [],
+                vendors: [],
+                other_locations: [.init(value1: mangoTreeEnglewoodSummary, value2: .init(distance_m: 11100))]
+            )
         )
 
         /// A category UUID for the sample items, so favoriting them records one.
@@ -130,9 +180,13 @@
 
     /// `PlaceRepository` that serves `PreviewDirectory` data.
     struct PreviewPlaceRepository: PlaceRepository {
-        func fetchPlace(id: String) async throws -> Components.Schemas.PlaceDetail {
-            guard id == PreviewDirectory.IDs.southPearl else { throw RepositoryError.notFound }
-            return PreviewDirectory.southPearl
+        func fetchPlace(id: String, lat _: Double?, lon _: Double?) async throws -> Components.Schemas.PlaceDetail {
+            switch id {
+            case PreviewDirectory.IDs.southPearl: PreviewDirectory.southPearl
+            case PreviewDirectory.IDs.mangoTreeEnglewood: PreviewDirectory.mangoTreeEnglewood
+            case PreviewDirectory.IDs.mangoTreeLittleton: PreviewDirectory.mangoTreeLittleton
+            default: throw RepositoryError.notFound
+            }
         }
     }
 

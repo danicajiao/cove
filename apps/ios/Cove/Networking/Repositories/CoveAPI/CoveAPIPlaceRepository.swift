@@ -13,9 +13,9 @@ final class CoveAPIPlaceRepository: PlaceRepository {
         self.api = api
     }
 
-    func fetchPlace(id: String) async throws -> Components.Schemas.PlaceDetail {
+    func fetchPlace(id: String, lat: Double?, lon: Double?) async throws -> Components.Schemas.PlaceDetail {
         do {
-            return try await api.place(id: id)
+            return try await api.place(id: id, lat: lat, lon: lon)
         } catch CoveAPIError.unexpectedStatus(404) {
             throw RepositoryError.notFound
         }
