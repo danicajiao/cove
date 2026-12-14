@@ -553,12 +553,6 @@ paths:
 
         With lat and lon, each other location has its distance and the
         nearest comes first; without them, they're ordered by name.
-
-        Only one of lat and lon, or a coordinate out of range, returns 400
-        with an ErrorResponse. The 400 isn't listed under responses yet: a new
-        response adds a case to the generated Swift output enum, and the
-        app's exhaustive switches don't handle it yet (#572 and #574 add it).
-        Until then the app reads it as an undocumented status.
       parameters:
         - name: id
           in: path
@@ -588,6 +582,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PlaceDetail"
+        "400":
+          description: Only one of lat and lon, or a coordinate out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Unauthorized — Firebase token missing or invalid.
           content:
