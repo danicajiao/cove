@@ -40,6 +40,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # golang-migrate, for the test database. Keep in step with ci-migrations.yml.
+  MIGRATE_VERSION: 4.19.1
+  MIGRATE_SHA256: 2ac648fbd1b127b69ab5a7b33cf96212178f71e22379fc50573630c6f4c7ce18
+
 jobs:
   services:
     name: ${{ matrix.service }}
@@ -61,18 +66,37 @@ jobs:
           - service: cove-catalog
             context: .
             file: services/cove-catalog/Dockerfile
+            db: true
           - service: cove-directory
             context: .
             file: services/cove-directory/Dockerfile
+            db: true
           - service: cove-user
             context: .
             file: services/cove-user/Dockerfile
+            db: true
           # Not a Go service: no tests, but a smoke test runs the image
           # against an empty PostGIS database.
           - service: cove-migrate
             context: .
             file: deploy/cove-migrate/Dockerfile
             migrate: true
+
+    # A test database for the services whose tests use one (matrix.db). An
+    # empty image starts no container. PostGIS on Postgres 17, like cove-db.
+    # Port 5433, so it can't clash with the cove-migrate smoke test's 5432.
+    services:
+      postgres:
+        image: ${{ matrix.db && 'postgis/postgis:17-3.5' || '' }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     permissions:
       contents: read
@@ -97,10 +121,57 @@ jobs:
         if: matrix.libvips
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvips-dev
 
+      - name: Install golang-migrate
+        if: matrix.db
+        run: |
+          curl -fsSL -o migrate.tar.gz "https://github.com/golang-migrate/migrate/releases/download/v${MIGRATE_VERSION}/migrate.linux-amd64.tar.gz"
+          echo "${MIGRATE_SHA256}  migrate.tar.gz" | sha256sum -c -
+          tar -xzf migrate.tar.gz migrate
+          sudo mv migrate /usr/local/bin/migrate
+          rm migrate.tar.gz
+
+      # Two databases, set up as the CNPG bootstrap sets up cove-db (the app
+      # owner, the service roles the migrations grant to, the extensions):
+      # - cove, with every service migrated, for tests that add and remove
+      #   their own rows;
+      # - cove_scratch, left empty, for tests that create and drop schemas and
+      #   roles. Those connect as postgres, since only a superuser (or a
+      #   CREATEROLE role) may run CREATE ROLE, even for a role that exists.
+      - name: Create the test databases
+        if: matrix.db
+        env:
+          PGHOST: localhost
+          PGPORT: 5433
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          psql -v ON_ERROR_STOP=1 -q <<'SQL'
+          CREATE ROLE app LOGIN PASSWORD 'app';
+          CREATE ROLE cove_catalog;
+          CREATE ROLE cove_directory;
+          CREATE ROLE cove_user;
+          CREATE DATABASE cove OWNER app;
+          CREATE DATABASE cove_scratch OWNER app;
+          \c cove
+          CREATE EXTENSION postgis;
+          CREATE EXTENSION ltree;
+          \c cove_scratch
+          CREATE EXTENSION postgis;
+          CREATE EXTENSION ltree;
+          SQL
+          scripts/migrate-fresh.sh "postgres://app:app@localhost:5433/cove?sslmode=disable"
+
+      # -p 1 runs one package at a time: tests on cove_scratch in different
+      # packages create and drop the same schemas.
       - name: Run tests
         if: ${{ !matrix.migrate }}
         working-directory: services/${{ matrix.service }}
-        run: go test ./...
+        env:
+          COVE_CATALOG_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://app:app@localhost:5433/cove?sslmode=disable' || '' }}
+          COVE_DIRECTORY_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://app:app@localhost:5433/cove?sslmode=disable' || '' }}
+          COVE_USER_MIGRATED_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://app:app@localhost:5433/cove?sslmode=disable' || '' }}
+          COVE_USER_TEST_DATABASE_URL: ${{ matrix.db && 'postgres://postgres:postgres@localhost:5433/cove_scratch?sslmode=disable' || '' }}
+        run: go test -p 1 ./...
 
       - name: Run vet
         if: ${{ !matrix.migrate }}

@@ -190,9 +190,17 @@ This workflow only tests and builds. Deploying the images is [`cd-services.yml`]
 **`services`** runs once per image (`cove-api`, `cove-media`, `cove-catalog`, `cove-directory`, `cove-user`, `cove-migrate`), with `fail-fast: false` so one broken service doesn't hide the others. Each entry sets the Docker context and Dockerfile (`cove-api` builds from its own folder, the others from the repo root so the shared `packages/` modules are in the context) and whether to install libvips (`cove-media`). Each run:
 
 1. Sets up Go (version from `go.mod`)
-2. Runs `go test ./...` and `go vet ./...`
-3. **On pushes and manual runs:** authenticates to GCP via Workload Identity Federation, then builds and pushes the image to Google Artifact Registry (GAR) as `sha-<full-commit-sha>`. If that tag already exists (a re-run of the same commit), it skips the build and push. Pushes set `provenance: false`, so each build is one image manifest rather than an index plus an untagged image and attestation
-4. **On PRs:** builds only (no push), to check the Dockerfile and that the service compiles
+2. **`cove-catalog`, `cove-directory` and `cove-user` only:** starts a test database (see below)
+3. Runs `go test -p 1 ./...` and `go vet ./...`
+4. **On pushes and manual runs:** authenticates to GCP via Workload Identity Federation, then builds and pushes the image to Google Artifact Registry (GAR) as `sha-<full-commit-sha>`. If that tag already exists (a re-run of the same commit), it skips the build and push. Pushes set `provenance: false`, so each build is one image manifest rather than an index plus an untagged image and attestation
+5. **On PRs:** builds only (no push), to check the Dockerfile and that the service compiles
+
+**Test database.** The jobs with `db: true` in the matrix start a `postgis/postgis:17-3.5` service container on port 5433 (Postgres 17 and PostGIS 3.5, like cove-db; 5433 keeps it clear of the `cove-migrate` smoke test). A step sets it up as the CNPG bootstrap sets up cove-db: the `app` owner, the `cove_catalog`, `cove_directory` and `cove_user` roles, and the `postgis` and `ltree` extensions. It makes two databases:
+
+- `cove`, migrated with `scripts/migrate-fresh.sh`, for tests that add and remove their own rows: `COVE_CATALOG_TEST_DATABASE_URL`, `COVE_DIRECTORY_TEST_DATABASE_URL` and `COVE_USER_MIGRATED_TEST_DATABASE_URL`
+- `cove_scratch`, left empty, for cove-user tests that create and drop schemas and roles: `COVE_USER_TEST_DATABASE_URL`, as the `postgres` superuser (creating a role needs it)
+
+Without these variables the database tests skip, so they run only here unless you set them. To run them locally, start the same image (for example `docker run -d -p 5433:5432 -e POSTGRES_PASSWORD=postgres postgis/postgis:17-3.5`), repeat the setup step from `ci-services.yml`, and export the variables. Never point them at a shared database: some tests drop schemas or change the fallback business. `-p 1` runs one package at a time, because tests in different packages create and drop the same schemas on `cove_scratch`.
 
 The matrix also builds **`cove-migrate`** (`deploy/cove-migrate/Dockerfile`): golang-migrate, `psql`, every service's migrations, `scripts/migration-order`, `scripts/migrate-fresh.sh`, `scripts/seed.sh` and `seeds/`. It has no Go tests. Instead, a smoke test (`deploy/cove-migrate/smoke-test.sh`) runs the image twice against an empty PostGIS database: the first run must take every service to its newest migration, the second must change nothing. It then checks the `seed` command: it refuses without `COVE_SEED_ENV`, applies the repo's seeds twice, and with test files mounted it is idempotent and rolls back a failing file. A change to migrations, `seeds/`, `scripts/migration-order`, `scripts/migrate-fresh.sh`, `scripts/seed.sh` or `deploy/cove-migrate/` runs this workflow.
 
