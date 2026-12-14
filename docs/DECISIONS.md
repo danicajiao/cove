@@ -6,6 +6,20 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Item view matches Figma (epic [#569](https://github.com/danicajiao/cove/issues/569))
+
+### A business's items come from `GET /items?business_id=`
+**Decision:** "More from {business}" reads `GET /items?business_id={id}&limit=N`, a list route on cove-catalog that returns `ItemSummary`s newest first. `GET /businesses/{id}` doesn't embed the business's items.
+**Why:** items belong to cove-catalog. The item view needs only the items, not the business page's places and vendors, which `GET /businesses/{id}` loads in four more queries. A list route can take more filters and paging later without changing a page-shaped response.
+**Detail:** [Data Model: Entity shapes](DATA_MODEL.md#entity-shapes) · [#570](https://github.com/danicajiao/cove/issues/570)
+
+### An item's places are Summaries; discovery keeps Refs
+**Decision:** `GET /items/{id}` returns each place as `ItemPlace`, a `PlaceSummary` with `listing_url` and, when the request has `lat`/`lon`, `distance_m`, nearest first. Discovery's places stay `PlaceRef`s, now named `DiscoveryPlace`. `GET /places/{id}` adds `other_locations`, the operator's other places.
+**Why:** the item view shows its places as compact place cards, which need the Summary. Keeping the name `ItemPlace` for the item's places keeps the app's Swift compiling; no screen shows discovery's places as cards, so they stay small.
+**Detail:** [Data Model: Entity shapes](DATA_MODEL.md#entity-shapes) · [#570](https://github.com/danicajiao/cove/issues/570)
+
+---
+
 ## 2026-12 · Figma handoff uses Dev Mode statuses
 
 ### Build only what's marked Ready for dev

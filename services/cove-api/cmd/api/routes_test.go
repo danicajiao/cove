@@ -47,6 +47,7 @@ func TestRegisterProtectedRoutes_RoutesToUpstream(t *testing.T) {
 		{"/businesses", "cove-directory"},
 		{"/cities/nearest", "cove-directory"},
 		{"/items/item-1", "cove-catalog"},
+		{"/items", "cove-catalog"},
 		{"/discovery", "cove-catalog"},
 		{"/users/me/follows", "cove-user"},
 		{"/images", "cove-media"},
@@ -85,7 +86,7 @@ func TestRegisterProtectedRoutes_RequiresToken(t *testing.T) {
 		media: upstream.URL, catalog: upstream.URL, directory: upstream.URL, user: upstream.URL,
 	})
 
-	for _, path := range []string{"/businesses/biz-1", "/producers/biz-1", "/businesses", "/places", "/cities/nearest"} {
+	for _, path := range []string{"/businesses/biz-1", "/producers/biz-1", "/businesses", "/places", "/cities/nearest", "/items"} {
 		rr := httptest.NewRecorder()
 		r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
 		if rr.Code != http.StatusUnauthorized {
@@ -95,8 +96,8 @@ func TestRegisterProtectedRoutes_RequiresToken(t *testing.T) {
 }
 
 // TestRegisterProtectedRoutes_HomeRoutesForGuests checks guests reach the Home
-// routes with their query strings, and that an upstream 404 (no city covers
-// the location) comes back unchanged.
+// and item view routes with their query strings, and that an upstream 404 (no
+// city covers the location) comes back unchanged.
 func TestRegisterProtectedRoutes_HomeRoutesForGuests(t *testing.T) {
 	type hit struct{ uri, guest string }
 	var got hit
@@ -123,6 +124,10 @@ func TestRegisterProtectedRoutes_HomeRoutesForGuests(t *testing.T) {
 		{"/places?lat=39.68&lon=-104.98&limit=5", http.StatusOK},
 		{"/businesses?lat=39.68&lon=-104.98", http.StatusOK},
 		{"/cities/nearest?lat=47.6&lon=-122.3", http.StatusNotFound},
+		// The item view's routes, with their query strings.
+		{"/items/item-1?lat=39.68&lon=-104.98", http.StatusOK},
+		{"/items?business_id=biz-1&limit=5", http.StatusOK},
+		{"/places/place-1?lat=39.68&lon=-104.98", http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.uri, func(t *testing.T) {

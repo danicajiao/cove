@@ -21,6 +21,18 @@ type placeDetail struct {
 	WebsiteURL *string       `json:"website_url,omitempty"`
 	Items      []placeItem   `json:"items"`
 	Vendors    []placeVendor `json:"vendors"`
+	// OtherLocations are the other places the operator runs ("Other
+	// {business} locations"). Always sent; empty when the operator has no
+	// page or runs only this place.
+	OtherLocations []otherLocation `json:"other_locations"`
+}
+
+// otherLocation is another place run by a place's operator (the spec's
+// OtherLocation): the shared PlaceSummary plus, with a location, its
+// distance.
+type otherLocation struct {
+	entity.PlaceSummary
+	DistanceM *float64 `json:"distance_m,omitempty"`
 }
 
 // placeVendor is a business that sells at a place without operating it (the
@@ -39,18 +51,26 @@ type placeItem struct {
 	ListingURL *string `json:"listing_url,omitempty"`
 }
 
-// PlaceHandler handles GET /places/{id}.
+// PlaceHandler handles GET /places/{id}?lat=&lon=.
 // Returns the place with its operator, the operator's signals (a place shows
-// its operator's signals, no more and no fewer), the items available there and
-// the businesses that sell there (see placeVendors).
+// its operator's signals, no more and no fewer), the items available there,
+// the businesses that sell there (see placeVendors) and the operator's other
+// places (other_locations).
 // An operator without a page (inactive, or the fallback business Other) is
-// hidden: operated_by is null and signals are empty.
+// hidden: operated_by is null, signals are empty and so are other_locations.
 // That matches BusinessHandler, which returns 404 for both.
+// lat and lon are optional and go together: with them, each other location
+// has distance_m and the nearest comes first; without them, they're by name.
 func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 	// A malformed ID can't match a place.
 	id, ok := parseID(chi.URLParam(r, "id"))
 	if !ok {
 		writeError(w, http.StatusNotFound, "place not found")
+		return
+	}
+	lat, lon, ok := parseLocation(r.URL.Query())
+	if !ok {
+		writeError(w, http.StatusBadRequest, errLocation)
 		return
 	}
 	ctx := r.Context()
@@ -66,13 +86,34 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Other locations need an operator with a page: Other runs every place
+	// whose operator isn't known, and those aren't one business's locations.
+	var locations []LocationRow
+	if op := pl.Operator(); op != "" {
+		locations, err = d.Store.OtherLocations(ctx, id, op, lat, lon)
+		if err != nil {
+			log.Printf("ERROR place other locations id=%s operator=%s: %v", id, op, err)
+			writeError(w, http.StatusInternalServerError, "other locations query failed")
+			return
+		}
+	}
+
 	// The store hides an inactive operator and Other; the summary hides
-	// Other whatever the store returns.
-	summaries, err := d.placeSummaries(ctx, []entity.PlaceRow{pl.PlaceRow})
+	// Other whatever the store returns. One summary call for the place and
+	// its other locations, which share the operator, so its signals load once.
+	placeRows := []entity.PlaceRow{pl.PlaceRow}
+	for _, l := range locations {
+		placeRows = append(placeRows, l.PlaceRow)
+	}
+	summaries, err := d.placeSummaries(ctx, placeRows)
 	if err != nil {
 		log.Printf("ERROR place signals id=%s operator=%s: %v", id, pl.OperatorID, err)
 		writeError(w, http.StatusInternalServerError, "signals query failed")
 		return
+	}
+	others := make([]otherLocation, len(locations))
+	for i, l := range locations {
+		others[i] = otherLocation{PlaceSummary: summaries[i+1], DistanceM: l.DistanceM}
 	}
 
 	rows, err := d.Store.PlaceItems(ctx, id)
@@ -95,11 +136,12 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, placeDetail{
-		PlaceSummary: summaries[0],
-		Address:      pl.Address,
-		WebsiteURL:   pl.WebsiteURL,
-		Items:        nonNil(items),
-		Vendors:      nonNil(vendors),
+		PlaceSummary:   summaries[0],
+		Address:        pl.Address,
+		WebsiteURL:     pl.WebsiteURL,
+		Items:          nonNil(items),
+		Vendors:        nonNil(vendors),
+		OtherLocations: others,
 	})
 }
 

@@ -16,16 +16,17 @@ import (
 type discoveryItem struct {
 	entity.ItemSummary
 	// NearestPlace is the place the item ranked best at.
-	NearestPlace itemPlace `json:"nearest_place"`
+	NearestPlace discoveryPlace `json:"nearest_place"`
 	// Places are all the active places that sell the item ("Sold at").
-	Places []itemPlace `json:"places"`
+	Places []discoveryPlace `json:"places"`
 }
 
-// itemPlace is a place that sells an item (the spec's ItemPlace).
-type itemPlace struct {
+// discoveryPlace is a place that sells a discovery result (the spec's
+// DiscoveryPlace). The item's page returns its places as itemPlace instead.
+type discoveryPlace struct {
 	entity.PlaceRef
 	ListingURL *string `json:"listing_url,omitempty"`
-	// DistanceM is set only in discovery results with a location.
+	// DistanceM is set only with a location.
 	DistanceM *float64 `json:"distance_m,omitempty"`
 }
 
@@ -89,7 +90,7 @@ func (d *Deps) DiscoveryHandler(w http.ResponseWriter, r *http.Request) {
 
 	type rawRow struct {
 		item    entity.ItemRow
-		nearest itemPlace
+		nearest discoveryPlace
 	}
 
 	var raws []rawRow
@@ -285,9 +286,9 @@ LIMIT %s`,
 	return sql, args
 }
 
-// fetchPlacesForItems returns a map of itemID string → []itemPlace
+// fetchPlacesForItems returns a map of itemID string → []discoveryPlace
 // for all active places stocking any of the given items.
-func fetchPlacesForItems(ctx context.Context, d *Deps, itemIDs []string, lat, lon *float64) (map[string][]itemPlace, error) {
+func fetchPlacesForItems(ctx context.Context, d *Deps, itemIDs []string, lat, lon *float64) (map[string][]discoveryPlace, error) {
 	if len(itemIDs) == 0 {
 		return nil, nil
 	}
@@ -324,10 +325,10 @@ ORDER BY a.item_id, distance_m NULLS LAST`, distanceExpr)
 	}
 	defer rows.Close()
 
-	result := make(map[string][]itemPlace)
+	result := make(map[string][]discoveryPlace)
 	for rows.Next() {
 		var itemID string
-		var pl itemPlace
+		var pl discoveryPlace
 		if err := rows.Scan(&itemID, &pl.ID, &pl.Name, &pl.Type, &pl.ListingURL, &pl.DistanceM); err != nil {
 			return nil, err
 		}
