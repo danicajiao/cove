@@ -126,7 +126,7 @@ class ItemDetailViewModel: ObservableObject {
     private func fetchOriginPlace() async {
         guard let fromPlaceId else { return }
         do {
-            originPlace = try await placeRepository.fetchPlace(id: fromPlaceId)
+            originPlace = try await placeRepository.fetchPlace(id: fromPlaceId, lat: nil, lon: nil)
         } catch {
             print("⚠️ origin place fetch failed: \(error)")
         }
