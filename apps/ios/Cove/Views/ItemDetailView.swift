@@ -6,265 +6,366 @@
 
 import SwiftUI
 
-/// A preference key to store a view's rect
-struct ViewSizeKey: PreferenceKey {
-    typealias Value = CGSize
-    static var defaultValue = CGSize.zero
-    static func reduce(value: inout Value, nextValue: () -> Value) {}
-}
-
+/// An item's page, matching the Figma item views (Mango Tree Coffee, from a
+/// business and from a place): a photo carousel, the Item Header, Rating &
+/// Reviews, rows of places and items, and More details.
+///
+/// Opened from a place (`fromPlaceId`), the rows are Viewing from, More at
+/// this location and Also available at. From anywhere else they're {Maker}
+/// locations, More from {maker} and Also available at. A row with nothing in
+/// it is hidden with its header. `ItemDetailViewModel` works out what each
+/// row lists.
 struct ItemDetailView: View {
-    @EnvironmentObject private var appState: AppState
-    @StateObject var viewModel: ItemDetailViewModel
+    @StateObject private var viewModel: ItemDetailViewModel
 
-    let itemId: String
-
-    @State private var uiImage: UIImage?
-    @State private var hasNoImage = false
-    @State private var averageColor: Color = .Colors.Backgrounds.primary
-
-    init(itemId: String) {
-        self.itemId = itemId
-        _viewModel = StateObject(wrappedValue: ItemDetailViewModel(itemId: itemId))
+    init(
+        itemId: String,
+        fromPlaceId: String? = nil,
+        itemRepository: ItemRepository = CoveAPIItemRepository(),
+        placeRepository: PlaceRepository = CoveAPIPlaceRepository(),
+        businessRepository: BusinessRepository = CoveAPIBusinessRepository(),
+        locate: (@MainActor () async -> HomeLocation)? = nil
+    ) {
+        _viewModel = StateObject(wrappedValue: ItemDetailViewModel(
+            itemId: itemId,
+            fromPlaceId: fromPlaceId,
+            itemRepository: itemRepository,
+            placeRepository: placeRepository,
+            businessRepository: businessRepository,
+            locate: locate
+        ))
     }
 
     var body: some View {
         Group {
-            if let item = viewModel.item, let detail = viewModel.detail {
-                // Item loaded, display the details
-                ItemDetailContent(
-                    item: item,
-                    places: detail.value2.places,
-                    viewModel: viewModel,
-                    uiImage: $uiImage,
-                    hasNoImage: $hasNoImage,
-                    averageColor: $averageColor
-                )
+            if let item = viewModel.item {
+                ItemDetailContent(item: item, viewModel: viewModel)
             } else {
-                // Loading state
-                VStack {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle())
-                    Text("Loading item...")
-                        .font(.caption)
-                        .foregroundColor(.gray)
-                        .padding(.top, Spacing.sm)
+                DetailLoadState(isLoading: viewModel.isLoading || viewModel.errorMessage == nil, errorMessage: viewModel.errorMessage) {
+                    await viewModel.fetch(forceRefresh: true)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .navigationBarHidden(true)
+        .task { await viewModel.fetch() }
     }
 }
 
-/// Extracted content view to handle the item display
 private struct ItemDetailContent: View {
     let item: DiscoveryItem
-    /// Places that sell the item, for the "Where to find it" section.
-    let places: [Components.Schemas.ItemPlace]
     @ObservedObject var viewModel: ItemDetailViewModel
-    @Binding var uiImage: UIImage?
-    /// True once loading finished without a photo: the item has none, or it failed to load.
-    @Binding var hasNoImage: Bool
-    @Binding var averageColor: Color
 
-    @EnvironmentObject private var appState: AppState
-
-    // MARK: - Image fetch
-
-    private func fetchImage() async {
-        guard let url = item.image?.url(forTargetPointSize: 300) else { return }
-        await loadImage(from: url)
-    }
-
-    private func loadImage(from url: URL) async {
-        do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            if let image = UIImage(data: data) {
-                uiImage = image
-                if let uiColor = image.averageColor {
-                    averageColor = Color(uiColor)
-                }
-            }
-        } catch {
-            print("Error loading image: \(error.localizedDescription)")
-        }
-    }
+    /// The carousel's height; the content sheet overlaps its bottom by `Radius.xl`.
+    private static let photoHeight: CGFloat = 340
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                if let uiImage {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxHeight: 300)
-                        .background(
-                            Color.Colors.Brand.blue
-                                .padding(.top, -1000)
-                        )
-                } else if hasNoImage || item.image == nil {
-                    ItemImagePlaceholder(symbolSize: 56)
-                        .frame(height: 300)
+        ZStack(alignment: .top) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ItemPhotoCarousel(urls: photoURLs)
+                        .frame(height: Self.photoHeight)
                         .background(Color.Colors.Fills.quinary.padding(.top, -1000))
-                } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .task {
-                            await fetchImage()
-                            if uiImage == nil, !Task.isCancelled { hasNoImage = true }
-                        }
-                        .background(
-                            Color.Colors.Brand.blue
-                                .padding(.top, -1000)
-                        )
-                }
 
-                VStack(spacing: Spacing.xl) {
-                    VStack(spacing: Spacing.lg) {
-                        VStack(spacing: 0) {
-                            Text(item.name)
-                                .textStyle(.headingSM)
-                                .foregroundStyle(Color.Colors.Text.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Text(item.madeBy)
-                                .textStyle(.bodyMD)
-                                .foregroundStyle(Color.Colors.Text.tertiary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            // Whole dollars, like ItemCard. On sale: the Figma
-                            // Item Header Price=Sale, the sale price in
-                            // brand/sage with the old price in the note.
-                            Group {
-                                if let salePrice = item.salePrice {
-                                    HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
-                                        Text("$\(Int(salePrice))")
-                                            .textStyle(.bodyLG)
-                                            .foregroundStyle(Color.Colors.Brand.sage)
-                                        Text("On sale · was $\(Int(item.price))")
-                                            .textStyle(.caption)
-                                            .foregroundStyle(Color.Colors.Text.tertiary)
-                                    }
-                                } else {
-                                    Text("$\(Int(item.price))")
-                                        .textStyle(.bodyLG)
-                                        .foregroundStyle(Color.Colors.Brand.accent)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, Spacing.sm)
-                        }
-
-                        NavigationLink(destination: Text("Item Reviews!")) {
-                            HStack {
-                                VStack(alignment: .leading, spacing: Spacing.sm) {
-                                    HStack(spacing: Spacing.md) {
-                                        Rating(rating: 4)
-                                        Text("4.3")
-                                            .textStyle(.caption)
-                                            .foregroundStyle(Color.Colors.Text.tertiary)
-                                    }
-                                    Text("22 Reviews \(Image(systemName: "chevron.right"))")
-                                        .textStyle(.caption)
-                                        .foregroundStyle(Color.Colors.Text.tertiary)
-                                }
-
-                                Spacer()
-
-                                Circle()
-                                    .frame(width: 35, height: 35)
-                                    .foregroundStyle(Color.Colors.Fills.inverse)
-                                    .overlay {
-                                        Circle()
-                                            .frame(width: 30, height: 30)
-                                    }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Spacing.lg)
-                            .background(Color.Colors.Fills.inverse)
-                            .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).stroke(Color.Colors.Strokes.primary, lineWidth: 1))
-                        }
-                        .buttonStyle(PlainButtonStyle())
-
-                        ItemDetailTabs(viewModel: viewModel)
-                    }
-                    .padding(.horizontal, Spacing.xl)
-
-                    if !places.isEmpty {
-                        Rectangle()
-                            .frame(height: 3)
-                            .foregroundStyle(Color.Colors.Fills.quinary)
-
-                        VStack(spacing: Spacing.lg) {
-                            SectionHeader(title: "Where to find it")
-
-                            VStack(spacing: Spacing.md) {
-                                ForEach(places, id: \.value1.id) { place in
-                                    NavigationLink(value: Path.place(id: place.value1.id)) {
-                                        PlaceRow(place: place)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
+                    VStack(spacing: Spacing.xl) {
+                        VStack(spacing: Spacing.md) {
+                            header
+                            RatingReviews()
                         }
                         .padding(.horizontal, Spacing.xl)
+
+                        sections
+
+                        SectionRule()
+                        moreDetails
                     }
-
-                    Rectangle()
-                        .frame(height: 3)
-                        .foregroundStyle(Color.Colors.Fills.quinary)
-
-                    VStack(spacing: Spacing.lg) {
-                        SectionHeader(title: "Similar to this", navigationText: nil)
-
-                        ScrollView(.horizontal) {
-                            HStack(spacing: Spacing.md) {
-                                ForEach(viewModel.similarItems, id: \.id) { item in
-                                    ItemCard(item: item)
-                                }
-                            }
-                        }
-                        .scrollClipDisabled()
-                    }
-                    .padding(.horizontal, Spacing.xl)
+                    .padding(.top, Spacing.xxxl)
+                    .padding(.bottom, Spacing.xl)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        UnevenRoundedRectangle(topLeadingRadius: Radius.xl, topTrailingRadius: Radius.xl, style: .continuous)
+                            .fill(Color.Colors.Fills.inverse)
+                            .padding(.bottom, -1000)
+                    )
+                    .padding(.top, -Radius.xl)
                 }
-                .padding(.top, Spacing.xxxl)
-                .padding(.bottom, Spacing.xl)
-                .background(
-                    Color.Colors.Fills.inverse
-                        .padding(.bottom, -1000)
-                )
             }
-        }
-        .overlay(alignment: .top) {
+            .ignoresSafeArea(edges: .top)
+
             HStack {
                 BackButton()
                 Spacer()
+                ShareButton(text: item.name)
             }
             .padding(.horizontal, Spacing.xl)
         }
+        .background(Color.Colors.Fills.inverse.ignoresSafeArea())
+        .navigationBarHidden(true)
     }
-}
 
-/// One place in the "Where to find it" list: name and place type.
-private struct PlaceRow: View {
-    let place: Components.Schemas.ItemPlace
+    // MARK: - Header
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text(place.value1.name)
-                .font(Font.custom("Lato-Bold", size: 16))
+    /// Every photo in `media`, or the item's primary photo when the gallery is empty.
+    private var photoURLs: [URL] {
+        let gallery = viewModel.media.compactMap { $0.url(forTargetPointSize: 402) }
+        if !gallery.isEmpty { return gallery }
+        return [item.image?.url(forTargetPointSize: 402)].compactMap(\.self)
+    }
+
+    private var header: some View {
+        ItemHeader(
+            name: item.name,
+            // Mock until verification data exists (#475), like the Verification Section.
+            badge: .businessVerified,
+            business: item.madeBy,
+            businessId: item.business?.id,
+            category: viewModel.categoryPath,
+            price: "$\(Int(item.salePrice ?? item.price))",
+            isOnSale: item.salePrice != nil,
+            priceNote: viewModel.priceNote,
+            description: viewModel.detail?.value2.description
+        )
+    }
+
+    // MARK: - Sections
+
+    @ViewBuilder
+    private var sections: some View {
+        if let fromPlaceId = viewModel.fromPlaceId {
+            placeSection(title: "Viewing from", places: [viewModel.viewingFrom].compactMap(\.self), link: nil)
+            itemSection(title: "More at this location", items: viewModel.moreAtThisLocation, fromPlaceId: fromPlaceId)
+            placeSection(title: "Also available at", places: viewModel.alsoAvailableAt)
+        } else {
+            placeSection(title: "\(item.madeBy) locations", places: viewModel.makerLocations)
+            itemSection(title: "More from \(item.madeBy)", items: viewModel.moreFromMaker)
+            placeSection(title: "Also available at", places: viewModel.alsoAvailableAt)
+        }
+    }
+
+    /// A row of compact place cards after a rule, or nothing without places.
+    /// One place fills the width; more are 320 pt wide so the next one peeks in.
+    @ViewBuilder
+    private func placeSection(title: String, places: [Components.Schemas.ItemPlace], link: String? = "Map") -> some View {
+        if !places.isEmpty {
+            SectionRule()
+            VStack(spacing: Spacing.lg) {
+                SectionHeader(title: title, navigationText: link)
+                    .padding(.horizontal, Spacing.xl)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Spacing.md) {
+                        ForEach(places, id: \.value1.id) { place in
+                            PlaceCard(place: place.value1, distanceM: place.value2.distance_m)
+                                .containerRelativeFrame(.horizontal) { width, _ in
+                                    let full = width - Spacing.xl * 2
+                                    return places.count == 1 ? full : min(320, full)
+                                }
+                        }
+                    }
+                    .padding(.horizontal, Spacing.xl)
+                }
+                .scrollClipDisabled()
+                .scrollDisabled(places.count < 2)
+            }
+        }
+    }
+
+    /// A row of item cards after a rule, or nothing without items.
+    @ViewBuilder
+    private func itemSection(title: String, items: [DiscoveryItem], fromPlaceId: String? = nil) -> some View {
+        if !items.isEmpty {
+            SectionRule()
+            VStack(spacing: Spacing.lg) {
+                SectionHeader(title: title)
+                    .padding(.horizontal, Spacing.xl)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: Spacing.md) {
+                        ForEach(items) { item in
+                            ItemCard(item: item, fromPlaceId: fromPlaceId)
+                                .frame(width: 175)
+                        }
+                    }
+                    .padding(.horizontal, Spacing.xl)
+                }
+                .scrollClipDisabled()
+            }
+        }
+    }
+
+    // MARK: - More details
+
+    private var moreDetails: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("More details")
+                .textStyle(.bodyLG)
                 .foregroundStyle(Color.Colors.Text.primary)
-            Text(place.value1._type.label)
-                .textStyle(.bodySM)
-                .foregroundStyle(Color.Colors.Text.tertiary)
+
+            // Mock content until verification data exists (#475).
+            if let maker = item.business?.name {
+                VerificationSection(
+                    detail: "Listed by \(maker) · Nov 2026",
+                    prompt: "\(maker) manages this listing. See something out of date?"
+                )
+            } else {
+                VerificationSection(detail: "Listed on Cove · Nov 2026", prompt: "See something out of date?")
+            }
+
+            if let website = MoreDetailsSection.Row.website(viewModel.makerWebsite), let url = website.url {
+                Rectangle()
+                    .fill(Color.Colors.Fills.quinary)
+                    .frame(height: 1)
+
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text("Business website")
+                        .textStyle(.bodySM)
+                        .foregroundStyle(Color.Colors.Text.tertiary)
+                    Link(destination: url) {
+                        Text(website.value)
+                            .textStyle(.bodyMD)
+                            .foregroundStyle(Color.Colors.Brand.accent)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 14)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Spacing.lg)
-        .background(Color.Colors.Fills.inverse)
-        .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous).stroke(Color.Colors.Strokes.primary, lineWidth: 1))
+        .padding(.horizontal, Spacing.xl)
     }
 }
+
+/// The item's photos, paged sideways, with page dots (Figma Indicator) when
+/// there's more than one. Without photos it shows the item placeholder.
+private struct ItemPhotoCarousel: View {
+    let urls: [URL]
+
+    @State private var page = 0
+
+    var body: some View {
+        Group {
+            if urls.isEmpty {
+                ItemImagePlaceholder(symbolSize: 56)
+            } else {
+                TabView(selection: $page) {
+                    ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
+                        ItemPhoto(url: url)
+                            .tag(index)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if urls.count > 1 {
+                PageDots(count: urls.count, current: page)
+                    // 12 pt above the content sheet, which overlaps the photo by 16 pt.
+                    .padding(.bottom, Radius.xl + Spacing.md)
+            }
+        }
+    }
+}
+
+/// One photo, filling its page. While loading it's `fills/quinary`; if it
+/// fails, the item placeholder.
+private struct ItemPhoto: View {
+    let url: URL
+
+    var body: some View {
+        Color.Colors.Fills.quinary
+            .overlay {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case let .success(image):
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    case .failure:
+                        ItemImagePlaceholder(symbolSize: 56)
+                    default:
+                        ProgressView()
+                    }
+                }
+            }
+            .clipped()
+            .accessibilityHidden(true)
+    }
+}
+
+/// 4 pt dots 4 pt apart: the current page in `fills/primary`, the others at 20%.
+private struct PageDots: View {
+    let count: Int
+    let current: Int
+
+    var body: some View {
+        HStack(spacing: Spacing.xs) {
+            ForEach(0 ..< count, id: \.self) { index in
+                Circle()
+                    .fill(Color.Colors.Fills.primary)
+                    .opacity(index == current ? 1 : 0.2)
+                    .frame(width: 4, height: 4)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Photo \(current + 1) of \(count)")
+    }
+}
+
+private extension Components.Schemas.ItemMedia {
+    /// The smallest variant at least `size` points wide on this screen, like
+    /// `ImageVariants.url(forTargetPointSize:)`, up to `xl`.
+    func url(forTargetPointSize size: CGFloat, scale: CGFloat = UITraitCollection.current.displayScale) -> URL? {
+        let target = size * scale
+        let candidate: String = switch target {
+        case ..<300: thumb
+        case ..<600: sm
+        case ..<1200: md
+        case ..<2400: lg
+        default: xl
+        }
+        return URL(string: candidate)
+    }
+}
+
+#if DEBUG
+    #Preview("From a business") {
+        TabNavigationStack {
+            ItemDetailView(
+                itemId: PreviewCatalog.IDs.mafafas,
+                itemRepository: PreviewItemRepository(),
+                placeRepository: PreviewPlaceRepository(),
+                businessRepository: PreviewMakerRepository(),
+                locate: { .fallback }
+            )
+        }
+        .environmentObject(AppState())
+        .environmentObject(FavoritesStore())
+    }
+
+    #Preview("From a place") {
+        TabNavigationStack {
+            ItemDetailView(
+                itemId: PreviewCatalog.IDs.mafafas,
+                fromPlaceId: PreviewDirectory.IDs.southPearl,
+                itemRepository: PreviewItemRepository(),
+                placeRepository: PreviewPlaceRepository(),
+                businessRepository: PreviewMakerRepository(),
+                locate: { .fallback }
+            )
+        }
+        .environmentObject(AppState())
+        .environmentObject(FavoritesStore())
+    }
+
+    #Preview("Unknown maker") {
+        TabNavigationStack {
+            ItemDetailView(
+                itemId: PreviewCatalog.IDs.cami,
+                itemRepository: PreviewItemRepository(),
+                placeRepository: PreviewPlaceRepository(),
+                businessRepository: PreviewMakerRepository(),
+                locate: { .fallback }
+            )
+        }
+        .environmentObject(AppState())
+        .environmentObject(FavoritesStore())
+    }
+#endif
