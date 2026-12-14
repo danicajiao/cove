@@ -76,6 +76,7 @@ func main() {
 		r.Use(uidMiddleware)
 		r.Get("/discovery", deps.DiscoveryHandler)
 		r.Get("/categories", deps.CategoriesHandler)
+		r.Get("/items", deps.ItemsHandler)
 		r.Get("/items/{id}", deps.ItemHandler)
 	})
 

@@ -26,6 +26,12 @@ type Store interface {
 	// the operator is inactive or is the fallback business Other, since
 	// neither has a page.
 	Place(ctx context.Context, id string) (PlaceDetailRow, error)
+	// OtherLocations returns the other active places the operator
+	// (operatorID) runs, leaving out the place itself (placeID). With a
+	// location (lat and lon both set) each has its distance and the nearest
+	// comes first, places without a location (online stores) last; otherwise
+	// they're ordered by name.
+	OtherLocations(ctx context.Context, placeID, operatorID string, lat, lon *float64) ([]LocationRow, error)
 	// PlaceItems returns the items available at a place, by name: active
 	// listings of active items whose maker is active (entity.ItemListed).
 	PlaceItems(ctx context.Context, placeID string) ([]PlaceItemRow, error)
@@ -61,6 +67,14 @@ type Store interface {
 type NearbyPlaceRow struct {
 	entity.PlaceRow
 	DistanceM float64
+}
+
+// LocationRow is one of an operator's places, with its distance from the
+// requested point; DistanceM is nil without a location, or when the place
+// has none.
+type LocationRow struct {
+	entity.PlaceRow
+	DistanceM *float64
 }
 
 // SellsAtRow is a place where a business is a vendor, with its "sells at"
@@ -207,6 +221,37 @@ WHERE pl.id = $1 AND ` + entity.PlaceListed
 	}
 	p.PlaceRow = sc.Row()
 	return p, nil
+}
+
+// OtherLocations implements Store.
+func (s *PGStore) OtherLocations(ctx context.Context, placeID, operatorID string, lat, lon *float64) ([]LocationRow, error) {
+	// A NULL point makes every distance NULL, so without a location the
+	// order falls through to the name.
+	q := `
+SELECT ` + entity.PlaceColumns + `,
+       ST_Distance(pl.location, ST_Point($4, $3)::geography) AS distance_m
+FROM   directory.places pl
+` + entity.PlaceJoins + `
+WHERE  pl.operated_by = $2 AND pl.id <> $1 AND ` + entity.PlaceListed + `
+ORDER  BY distance_m NULLS LAST, pl.name, pl.id`
+
+	rows, err := s.DB.Query(ctx, q, placeID, operatorID, lat, lon)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var places []LocationRow
+	for rows.Next() {
+		var sc entity.PlaceScan
+		var p LocationRow
+		if err := rows.Scan(append(sc.Dest(), &p.DistanceM)...); err != nil {
+			return nil, err
+		}
+		p.PlaceRow = sc.Row()
+		places = append(places, p)
+	}
+	return places, rows.Err()
 }
 
 // PlaceItems implements Store.

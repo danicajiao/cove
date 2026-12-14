@@ -78,15 +78,10 @@ func (d *Deps) NearbyPlacesHandler(w http.ResponseWriter, r *http.Request) {
 // otherwise by name. lat and lon go together.
 func (d *Deps) FeaturedBusinessesHandler(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	var lat, lon *float64
-	if q.Get("lat") != "" || q.Get("lon") != "" {
-		la, okLat := parseCoord(q.Get("lat"), 90)
-		lo, okLon := parseCoord(q.Get("lon"), 180)
-		if !okLat || !okLon {
-			writeError(w, http.StatusBadRequest, "lat and lon go together: lat within ±90, lon within ±180")
-			return
-		}
-		lat, lon = &la, &lo
+	lat, lon, ok := parseLocation(q)
+	if !ok {
+		writeError(w, http.StatusBadRequest, errLocation)
+		return
 	}
 	limit, ok := parseLimit(q.Get("limit"))
 	if !ok {

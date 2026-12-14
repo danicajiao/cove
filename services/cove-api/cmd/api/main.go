@@ -98,10 +98,12 @@ func registerProtectedRoutes(r chi.Router, verifier covauth.TokenVerifier, u ups
 		r.Handle("/images", mediaHandler)
 		r.Handle("/images/*", mediaHandler)
 
-		// cove-catalog: discovery, category tree, item detail.
+		// cove-catalog: discovery, category tree, the item list (a business's
+		// items) and item detail. chi's "/items/*" doesn't match "/items".
 		catalogHandler := uidProxy("cove-catalog", u.catalog)
 		r.Handle("/discovery", catalogHandler)
 		r.Handle("/categories", catalogHandler)
+		r.Handle("/items", catalogHandler)
 		r.Handle("/items/*", catalogHandler)
 
 		// cove-directory: business and place detail, the Home lists and the
