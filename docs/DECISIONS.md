@@ -6,6 +6,25 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Verification levels (epic [#470](https://github.com/danicajiao/cove/issues/470))
+
+### Account age is settled when a confirmation is made
+**Decision:** each row in `directory.confirmations` keeps a copy of the account's `profile.users.created_at`, and a confirmation counts only if the account was at least 7 days old when it confirmed. Confirming again later, once the account is old enough, makes it count. The rule lives in the `directory.independent_confirmations` view, which cove-catalog reads for items.
+**Why:** `directory` can't join `profile.users` in a view, because cove-directory migrates before cove-user and the table doesn't exist yet on an empty database. Judging age at the time of confirming also stops a new account from confirming at once and counting a week later.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#472](https://github.com/danicajiao/cove/issues/472)
+
+### Upheld reports are rows, and only later confirmations count
+**Decision:** `directory.upheld_reports` holds one row per upheld report against a business, place or item. Only confirmations made after a page's latest upheld report count, so the page stays Community added until 3 people confirm it again. A report against a business also resets what its places count toward the business, but not the places' own levels.
+**Why:** a table keeps the history and covers items without touching `catalog`. Confirmations from before a report confirmed facts the report found wrong.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#472](https://github.com/danicajiao/cove/issues/472)
+
+### cove-directory stores item confirmations and checks the item when writing
+**Decision:** `POST /items/{id}/confirmations` lives in cove-directory with the other confirm routes. `confirmations.item_id` is a plain uuid, and the insert selects the item from `catalog.items`, so an unknown or unlisted item stores nothing and returns 404.
+**Why:** `directory` has no foreign keys into other schemas, and cove-directory already reads `catalog.items`. One service owns every confirmation.
+**Detail:** [#472](https://github.com/danicajiao/cove/issues/472)
+
+---
+
 ## 2026-12 · Item view matches Figma (epic [#569](https://github.com/danicajiao/cove/issues/569))
 
 ### The item view's sections follow where it was opened

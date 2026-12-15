@@ -25,6 +25,8 @@ type placeDetail struct {
 	// {business} locations"). Always sent; empty when the operator has no
 	// page or runs only this place.
 	OtherLocations []otherLocation `json:"other_locations"`
+	// Verification is always sent.
+	Verification Verification `json:"verification"`
 }
 
 // otherLocation is another place run by a place's operator (the spec's
@@ -54,8 +56,8 @@ type placeItem struct {
 // PlaceHandler handles GET /places/{id}?lat=&lon=.
 // Returns the place with its operator, the operator's signals (a place shows
 // its operator's signals, no more and no fewer), the items available there,
-// the businesses that sell there (see placeVendors) and the operator's other
-// places (other_locations).
+// the businesses that sell there (see placeVendors), the operator's other
+// places (other_locations) and the place's verification for the caller.
 // An operator without a page (inactive, or the fallback business Other) is
 // hidden: operated_by is null, signals are empty and so are other_locations.
 // That matches BusinessHandler, which returns 404 for both.
@@ -135,6 +137,13 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	verification, err := d.placeVerification(ctx, id, r.Header.Get("X-Cove-Uid"))
+	if err != nil {
+		log.Printf("ERROR place verification id=%s: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "verification query failed")
+		return
+	}
+
 	writeJSON(w, http.StatusOK, placeDetail{
 		PlaceSummary:   summaries[0],
 		Address:        pl.Address,
@@ -142,6 +151,7 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 		Items:          nonNil(items),
 		Vendors:        nonNil(vendors),
 		OtherLocations: others,
+		Verification:   verification,
 	})
 }
 
