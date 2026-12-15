@@ -125,9 +125,8 @@ func signedIn() map[string]string {
 	return map[string]string{"X-Cove-Uid": authUID, "X-Cove-Guest": "false"}
 }
 
-// TestPageLevel covers every page. For a business, Count is the distinct
-// people across its own page and its places (the database tests check how
-// SQL builds it), so the level follows the count it shows.
+// TestPageLevel covers every page: businesses, places and items follow the
+// same rule on their own confirmations.
 func TestPageLevel(t *testing.T) {
 	for _, tc := range []struct {
 		name string

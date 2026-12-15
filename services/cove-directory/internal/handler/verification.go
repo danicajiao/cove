@@ -36,8 +36,8 @@ func confirmationsSince(now time.Time) time.Time {
 type Verification struct {
 	Level string `json:"level"`
 	// ConfirmationCount is the number of confirmations that count toward the
-	// level: independent, in the last 6 months and after the latest upheld
-	// report. For a business, the distinct people across it and its places.
+	// level: independent, in the last 6 months and after the page's latest
+	// upheld report. Every page counts only its own.
 	ConfirmationCount int `json:"confirmation_count"`
 	// LastConfirmedAt is the most recent of those; nil when there are none.
 	LastConfirmedAt *time.Time `json:"last_confirmed_at,omitempty"`
@@ -49,12 +49,9 @@ type Verification struct {
 // VerificationRow is what the store reads for a page. Count and
 // LastConfirmedAt cover only the confirmations that count: independent
 // (directory.independent_confirmations), confirmed since the window's start
-// and after the latest upheld report that applies.
-//
-// For a place or an item that's its own page. For a business it's the
-// distinct people who confirmed the business or any of its active places: a
-// report upheld against the business resets all of them, and one against a
-// place resets that place's. ConfirmedByMe covers the page itself.
+// and after the page's latest upheld report. Every page counts only its own
+// confirmations: a business's places don't count toward it, and it doesn't
+// count toward them.
 type VerificationRow struct {
 	// Claimed: a business is claimed; a place or its operator is; an item's
 	// maker is.
@@ -65,9 +62,8 @@ type VerificationRow struct {
 }
 
 // pageLevel is the level of any page: Business verified when claimed,
-// Community verified at 3 counted confirmations. A business uses the same
-// rule on its count across its own page and its places, so its level always
-// matches the count it shows ("Confirmed by 3 people" means verified).
+// Community verified at 3 counted confirmations. The level always matches
+// the count the page shows ("Confirmed by 3 people" means verified).
 func pageLevel(v VerificationRow) string {
 	switch {
 	case v.Claimed:

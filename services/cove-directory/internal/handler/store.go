@@ -71,8 +71,7 @@ type Store interface {
 	// listed (entity.ItemListed) or doesn't exist.
 	Confirm(ctx context.Context, kind PageKind, pageID string, caller CallerRow) error
 	// BusinessVerification reads what a business's level is computed from,
-	// counting confirmations made at or after since: the distinct people who
-	// confirmed the business or any of its active places.
+	// counting confirmations of its own page made at or after since.
 	BusinessVerification(ctx context.Context, businessID, authUID string, since time.Time) (VerificationRow, error)
 	// PlaceVerification reads what a place's level is computed from.
 	PlaceVerification(ctx context.Context, placeID, authUID string, since time.Time) (VerificationRow, error)

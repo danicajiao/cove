@@ -94,8 +94,9 @@ func (s *PGStore) Confirm(ctx context.Context, kind PageKind, pageID string, cal
 	return nil
 }
 
-// pageVerificationSQL reads a place's or an item's verification: $1 the
-// page, $2 the caller's auth UID, $3 the window's start. column is the
+// pageVerificationSQL reads a page's verification: $1 the page, $2 the
+// caller's auth UID, $3 the window's start. Every page counts only its own
+// confirmations, after its own latest upheld report. column is the
 // confirmation column for the page; claimed and from give whether it's
 // claimed and the rows that decide it.
 func pageVerificationSQL(column, claimed, from string) string {
@@ -159,50 +160,12 @@ func (s *PGStore) pageVerification(ctx context.Context, q, id, authUID string, s
 	return v, nil
 }
 
-// businessVerificationSQL reads a business's verification: $1 the business,
-// $2 the caller's auth UID, $3 the window's start. It counts the distinct
-// people who confirmed the business or any of the active places it operates,
-// so one person confirming two places counts once. A confirmation of the
-// business counts only after the latest report upheld against the business;
-// one of a place, only after the latest report upheld against the business
-// or that place.
-const businessVerificationSQL = `
-WITH business_report AS (
-    SELECT max(upheld_at) AS at
-    FROM   directory.upheld_reports
-    WHERE  business_id = $1
-),
-places AS (
-    SELECT pl.id,
-           greatest(br.at, (
-               SELECT max(r.upheld_at) FROM directory.upheld_reports r WHERE r.place_id = pl.id
-           )) AS report_at
-    FROM   directory.places pl, business_report br
-    WHERE  pl.operated_by = $1 AND pl.is_active
-),
-counted AS (
-    SELECT c.user_id, c.confirmed_at
-    FROM   directory.independent_confirmations c
-    JOIN   places p ON p.id = c.place_id
-    WHERE  c.confirmed_at >= $3
-      AND  (p.report_at IS NULL OR c.confirmed_at > p.report_at)
-    UNION ALL
-    SELECT c.user_id, c.confirmed_at
-    FROM   directory.independent_confirmations c, business_report br
-    WHERE  c.business_id = $1 AND c.confirmed_at >= $3
-      AND  (br.at IS NULL OR c.confirmed_at > br.at)
-)
-SELECT b.claimed_at IS NOT NULL,
-       (SELECT count(DISTINCT user_id) FROM counted),
-       (SELECT max(confirmed_at) FROM counted),
-       EXISTS (
-           SELECT 1
-           FROM   directory.confirmations c
-           JOIN   profile.users u ON u.id = c.user_id
-           WHERE  c.business_id = $1 AND u.auth_uid = $2
-       )
+// A business is claimed when its own page is. It counts only its own
+// confirmations: its places' don't count toward it.
+var businessVerificationSQL = pageVerificationSQL("business_id",
+	`b.claimed_at IS NOT NULL`, `
 FROM   directory.businesses b
-WHERE  b.id = $1`
+WHERE  b.id = $1`)
 
 // BusinessVerification implements Store.
 func (s *PGStore) BusinessVerification(ctx context.Context, businessID, authUID string, since time.Time) (VerificationRow, error) {

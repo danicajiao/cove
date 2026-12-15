@@ -94,8 +94,9 @@ WHERE  confirmed_at >= account_created_at + interval '7 days';
 -- ── Upheld reports ──────────────────────────────────────────────────────────
 -- A report Cove upheld against a page. Only confirmations made after a page's
 -- latest upheld report count, so the page falls back to Community added until
--- 3 people confirm it again. A report against a business also resets what its
--- places add to the business.
+-- 3 people confirm it again. Each page counts only its own confirmations and
+-- reports: a report against a business resets the business page, and one
+-- against a place resets that place.
 CREATE TABLE directory.upheld_reports (
     id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     business_id uuid        REFERENCES directory.businesses(id) ON DELETE CASCADE,

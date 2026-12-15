@@ -3,7 +3,7 @@ package handler
 // Database tests for confirmations and the verification rules SQL applies
 // (migration 000015_confirmations): one row per person per page, the
 // independent_confirmations view (account age), the 6-month window, upheld
-// reports, claims and a business's count across its places. Like the vendor
+// reports, claims, and each page counting only its own. Like the vendor
 // tests they need a Postgres with every service migrated (cove-user too, for
 // profile.users), skip unless COVE_DIRECTORY_TEST_DATABASE_URL is set, and
 // remove the rows they add.
@@ -334,8 +334,8 @@ func TestPGStore_ClaimedPlace(t *testing.T) {
 	}
 }
 
-// A business is Community verified at 3 distinct people who confirmed it or
-// any of its active places, and its level always matches its count.
+// wantBusiness checks a business's count and level. A business counts only
+// its own confirmations, so its level always matches its count.
 func (f *confirmFixture) wantBusiness(t *testing.T, label, business string, count int, level string) {
 	t.Helper()
 	v := f.businessRow(t, business)
@@ -346,111 +346,83 @@ func (f *confirmFixture) wantBusiness(t *testing.T, label, business string, coun
 
 func TestPGStore_BusinessThreeOnItsOwnPage(t *testing.T) {
 	f := newConfirmFixture(t)
-	// A business with places, confirmed only on its own page.
+	// A business with places, confirmed on its own page.
 	for _, user := range f.old[:2] {
 		f.confirmAt(t, user, "business_id", f.operator, "1 day")
 	}
 	f.wantBusiness(t, "two on the business page", f.operator, 2, LevelCommunityAdded)
-	f.confirmAt(t, f.old[2], "business_id", f.operator, "1 day")
+	f.confirmAt(t, f.old[2], "business_id", f.operator, "2 months")
 	f.wantBusiness(t, "three on the business page", f.operator, 3, LevelCommunityVerified)
-	// Its places count only their own confirmations.
-	if v := f.placeRow(t, f.place, ""); v.Count != 0 {
-		t.Errorf("its place: count = %d, want 0", v.Count)
-	}
-}
-
-func TestPGStore_BusinessAcrossItsPlacesAndPage(t *testing.T) {
-	f := newConfirmFixture(t)
-	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
-	f.confirmAt(t, f.old[1], "place_id", f.place2, "2 months")
-	f.wantBusiness(t, "one at each place", f.operator, 2, LevelCommunityAdded)
-	f.confirmAt(t, f.old[2], "business_id", f.operator, "1 week")
-	f.wantBusiness(t, "one at each place and one on the page", f.operator, 3, LevelCommunityVerified)
 	v := f.businessRow(t, f.operator)
 	if v.LastConfirmedAt == nil || time.Since(*v.LastConfirmedAt) > 25*time.Hour {
 		t.Errorf("last_confirmed_at = %v, want a day ago", v.LastConfirmedAt)
 	}
-	// Neither place is verified on its own.
+	// A young account and one older than 6 months don't count.
+	f.exec(t, `UPDATE directory.confirmations SET confirmed_at = now() - interval '7 months' WHERE user_id = $1`, f.old[2])
+	f.confirmAt(t, f.young, "business_id", f.operator, "1 hour")
+	f.wantBusiness(t, "one too old, one too young", f.operator, 2, LevelCommunityAdded)
+}
+
+func TestPGStore_PlaceConfirmationsDontRaiseTheBusiness(t *testing.T) {
+	f := newConfirmFixture(t)
+	// Three people at one place, and one at each of both places: the places
+	// are verified or counted, the business has nothing.
+	for _, user := range f.old[:3] {
+		f.confirmAt(t, user, "place_id", f.place, "1 day")
+	}
+	f.confirmAt(t, f.old[3], "place_id", f.place2, "1 day")
+	if v := f.placeRow(t, f.place, ""); v.Count != 3 || pageLevel(v) != LevelCommunityVerified {
+		t.Errorf("the cafe: %+v, want 3, Community verified", v)
+	}
+	f.wantBusiness(t, "only place confirmations", f.operator, 0, LevelCommunityAdded)
+	// Two on the business page are still two, not five.
+	f.confirmAt(t, f.old[0], "business_id", f.operator, "1 day")
+	f.confirmAt(t, f.old[4], "business_id", f.operator, "1 day")
+	f.wantBusiness(t, "two on its page, more at its places", f.operator, 2, LevelCommunityAdded)
+}
+
+func TestPGStore_BusinessConfirmationsDontRaiseItsPlaces(t *testing.T) {
+	f := newConfirmFixture(t)
+	for _, user := range f.old[:3] {
+		f.confirmAt(t, user, "business_id", f.operator, "1 day")
+	}
+	f.wantBusiness(t, "three on the business page", f.operator, 3, LevelCommunityVerified)
 	for _, place := range []string{f.place, f.place2} {
-		if v := f.placeRow(t, place, ""); v.Count != 1 || pageLevel(v) != LevelCommunityAdded {
-			t.Errorf("place %s: %+v, want 1, Community added", place, v)
+		if v := f.placeRow(t, place, f.old[0]); v.Count != 0 || pageLevel(v) != LevelCommunityAdded || v.ConfirmedByMe {
+			t.Errorf("place %s: %+v, want nothing", place, v)
 		}
 	}
 }
 
-func TestPGStore_BusinessThreeAtOnePlace(t *testing.T) {
+func TestPGStore_BusinessReportResetsOnlyTheBusiness(t *testing.T) {
 	f := newConfirmFixture(t)
 	for _, user := range f.old[:3] {
+		f.confirmAt(t, user, "business_id", f.operator, "1 day")
 		f.confirmAt(t, user, "place_id", f.place, "1 day")
 	}
-	f.wantBusiness(t, "three at one place", f.operator, 3, LevelCommunityVerified)
-	// The inactive place doesn't add anyone.
-	f.confirmAt(t, f.old[3], "place_id", f.closed, "1 day")
-	f.wantBusiness(t, "plus one at an inactive place", f.operator, 3, LevelCommunityVerified)
-}
-
-func TestPGStore_BusinessCountsEachPersonOnce(t *testing.T) {
-	f := newConfirmFixture(t)
-	// One person at both places and on the business page, and a second at one
-	// place: two people.
-	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
-	f.confirmAt(t, f.old[0], "place_id", f.place2, "1 day")
-	f.confirmAt(t, f.old[0], "business_id", f.operator, "1 day")
-	f.confirmAt(t, f.old[1], "place_id", f.place2, "1 day")
-	f.wantBusiness(t, "the same person at two places", f.operator, 2, LevelCommunityAdded)
-	// A young account doesn't count toward the business either.
-	f.confirmAt(t, f.young, "place_id", f.place, "1 hour")
-	f.wantBusiness(t, "plus a 2-day-old account", f.operator, 2, LevelCommunityAdded)
-}
-
-func TestPGStore_BusinessReportResetsItsPlaces(t *testing.T) {
-	f := newConfirmFixture(t)
-	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
-	f.confirmAt(t, f.old[1], "place_id", f.place2, "1 day")
-	f.confirmAt(t, f.old[2], "business_id", f.operator, "1 day")
 	f.wantBusiness(t, "before the report", f.operator, 3, LevelCommunityVerified)
 
-	// A report upheld against the business resets what came before it,
-	// from its own page and its places.
+	// A report upheld against the business resets the business page only.
 	f.exec(t, `INSERT INTO directory.upheld_reports (business_id, upheld_at) VALUES ($1, now() - interval '1 hour')`, f.operator)
 	f.wantBusiness(t, "after a report on the business", f.operator, 0, LevelCommunityAdded)
-	// The places keep their own confirmations.
-	if v := f.placeRow(t, f.place, ""); v.Count != 1 {
-		t.Errorf("place after a report on the business: count = %d, want 1", v.Count)
+	if v := f.placeRow(t, f.place, ""); v.Count != 3 || pageLevel(v) != LevelCommunityVerified {
+		t.Errorf("its place after a report on the business: %+v, want 3, Community verified", v)
 	}
-	// Only confirmations after the report count again, wherever they're made.
-	f.confirmAt(t, f.old[3], "place_id", f.place, "1 minute")
-	f.confirmAt(t, f.old[4], "business_id", f.operator, "1 minute")
-	f.wantBusiness(t, "two after the report", f.operator, 2, LevelCommunityAdded)
-}
+	// Only confirmations after the report count again.
+	f.confirmAt(t, f.old[3], "business_id", f.operator, "1 minute")
+	f.wantBusiness(t, "one after the report", f.operator, 1, LevelCommunityAdded)
 
-func TestPGStore_PlaceReportResetsOnlyThatPlace(t *testing.T) {
-	f := newConfirmFixture(t)
-	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
-	f.confirmAt(t, f.old[1], "place_id", f.place, "1 day")
-	f.confirmAt(t, f.old[2], "place_id", f.place2, "1 day")
-	f.confirmAt(t, f.old[3], "business_id", f.operator, "1 day")
-	f.wantBusiness(t, "before the report", f.operator, 4, LevelCommunityVerified)
-
-	// A report upheld against the cafe drops its two people, for the cafe and
-	// for the business; the bar and the business page still count.
-	f.exec(t, `INSERT INTO directory.upheld_reports (place_id, upheld_at) VALUES ($1, now() - interval '1 hour')`, f.place)
-	f.wantBusiness(t, "after a report on the cafe", f.operator, 2, LevelCommunityAdded)
+	// A report upheld against the place resets the place only.
+	f.exec(t, `INSERT INTO directory.upheld_reports (place_id, upheld_at) VALUES ($1, now())`, f.place)
 	if v := f.placeRow(t, f.place, ""); v.Count != 0 {
 		t.Errorf("the reported place: count = %d, want 0", v.Count)
 	}
-	if v := f.placeRow(t, f.place2, ""); v.Count != 1 {
-		t.Errorf("the other place: count = %d, want 1", v.Count)
-	}
-	// Someone who confirmed the cafe before the report and the bar too still
-	// counts, through the bar.
-	f.confirmAt(t, f.old[0], "place_id", f.place2, "1 day")
-	f.wantBusiness(t, "a reported cafe confirmer also at the bar", f.operator, 3, LevelCommunityVerified)
+	f.wantBusiness(t, "after a report on its place", f.operator, 1, LevelCommunityAdded)
 }
 
 func TestPGStore_BusinessWithoutPlaces(t *testing.T) {
 	f := newConfirmFixture(t)
-	// The same rule with only its own page.
+	// A business with no places follows the same rule.
 	f.confirmAt(t, f.old[0], "business_id", f.solo, "1 day")
 	f.confirmAt(t, f.old[1], "business_id", f.solo, "1 day")
 	f.confirmAt(t, f.young, "business_id", f.solo, "1 hour")
