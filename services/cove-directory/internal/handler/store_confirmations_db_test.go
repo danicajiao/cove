@@ -20,7 +20,7 @@ import (
 
 // confirmFixture is a business with two active places and an inactive one, a
 // business with no places that makes an item, and people: old accounts and
-// one 2 days old.
+// one 2 days old. The old accounts predate every backdated confirmation.
 type confirmFixture struct {
 	db  *pgxpool.Pool
 	ctx context.Context
@@ -77,7 +77,7 @@ func newConfirmFixture(t *testing.T) *confirmFixture {
 
 	for _, id := range f.old {
 		f.authUIDs[id] = "confirm-test-" + id
-		f.exec(t, `INSERT INTO profile.users (id, auth_uid, created_at) VALUES ($1, $2, now() - interval '30 days')`,
+		f.exec(t, `INSERT INTO profile.users (id, auth_uid, created_at) VALUES ($1, $2, now() - interval '2 years')`,
 			id, f.authUIDs[id])
 	}
 	f.authUIDs[f.young] = "confirm-test-" + f.young
