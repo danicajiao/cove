@@ -247,9 +247,15 @@ Every business, place and item page shows one of three levels, in its header bad
 
 What each page confirms:
 
-- **A place:** it exists and is open, and its address and hours. Each place counts its own confirmations, since they're facts about one address, so two locations of the same business can sit at different levels.
-- **A business:** it's real and what it does. Confirming any of its places says that too, so a business is community verified at 3 distinct people who confirmed it or any of its places. A person who confirmed two of its places counts once. A business with no places, such as a maker who sells only through others, follows the same rule with only its own page. Its detail line shows that count, so "Confirmed by 3 people" always means verified. A report upheld against the business resets what its places add to it; one against a place resets only that place's confirmations, for the place and for the business.
-- **An item:** its name, price and maker, from people who bought or saw it. Whether it's at a given place is the place card's availability line ([Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)).
+- **A business:** its own facts: its description, website, Based in, and its list of locations (that these places are run by it).
+- **A place:** its own facts: it exists and is open, its address and hours, and that this business runs it.
+- **An item:** its details: name, price and maker, from people who bought or saw it.
+
+Every page counts only its own confirmations, after its own latest upheld report. Confirming a place doesn't raise its business, and confirming a business doesn't raise its places, so two locations of the same business can sit at different levels from each other and from the business. A business with no places, such as a maker who sells only through others, follows the same rule as one with places. A report resets only the page it was upheld against. Each page's detail line shows its own count, so "Confirmed by 3 people" always means verified.
+
+The link between a business and a place it runs is checked from both sides: the business's list of locations on the business page, and who runs it on the place page. Each answer counts toward its own page.
+
+Whether an item is at a given place is separate: it's the availability line on each place card ([Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)), not part of confirming the place.
 
 What the Verification section asks for:
 

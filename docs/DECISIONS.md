@@ -8,9 +8,9 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ## 2026-12 · Verification levels (epic [#470](https://github.com/danicajiao/cove/issues/470))
 
-### A business is verified at 3 people across its page and its places
-**Decision:** a business is Community verified at 3 distinct people who confirmed it or any of its active places, counting only independent confirmations from the last 6 months made after the latest upheld report that applies. A business with no places follows the same rule with only its own page. A claim still makes it Business verified. The level always matches `confirmation_count`, so "Confirmed by 3 people" always means verified.
-**Why:** a business page confirms that it's real and what it does, and confirming any of its places says that too. A level that matches the count shown can't contradict itself, as an earlier draft did ("Confirmed by 4 people" but still Community added, because no single place had 3).
+### Every page counts only its own confirmations
+**Decision:** a business, place or item is Community verified at 3 independent confirmations of its own page, from the last 6 months and after its own latest upheld report. A business's places' confirmations don't count toward it, and its confirmations don't count toward its places; a business with places and one without follow the same rule. A claim still makes a page Business verified. A business's `confirmation_count` is its own page's count, so the level still matches the count shown. The link between a business and the places it runs is checked from both sides: confirming a business confirms its list of locations, confirming a place confirms who runs it, and each counts toward its own page.
+**Why:** what you confirm is what gets verified. A business page vouches for the business's own facts (its description, website, Based in and locations) and a place for its own (that it exists and is open, its address and hours), so confirming a place's hours shouldn't verify a business's website or description. The level still matches the count shown, so "Confirmed by 3 people" always means verified.
 **Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#472](https://github.com/danicajiao/cove/issues/472)
 
 ### Account age is settled when a confirmation is made
@@ -19,7 +19,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#472](https://github.com/danicajiao/cove/issues/472)
 
 ### Upheld reports are rows, and only later confirmations count
-**Decision:** `directory.upheld_reports` holds one row per upheld report against a business, place or item. Only confirmations made after a page's latest upheld report count, so the page stays Community added until 3 people confirm it again. A report against a business also resets what its places add to the business, but not the places' own levels. A report against a place resets only that place's confirmations, for the place and for its business's count.
+**Decision:** `directory.upheld_reports` holds one row per upheld report against a business, place or item. Only confirmations made after a page's latest upheld report count, so the page stays Community added until 3 people confirm it again. A report resets only the page it was upheld against: one against a business leaves its places alone, and one against a place leaves its business alone.
 **Why:** confirmations from before a report vouched for facts that turned out wrong, so they can't vouch for the corrected page. A table keeps the history and covers items without touching `catalog`.
 **Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#472](https://github.com/danicajiao/cove/issues/472)
 
