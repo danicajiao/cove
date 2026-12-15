@@ -56,7 +56,7 @@ func (f *fakeStore) Confirm(_ context.Context, kind PageKind, pageID string, cal
 	return nil
 }
 
-func (f *fakeStore) BusinessVerification(_ context.Context, id, _ string, since time.Time) (BusinessVerificationRow, error) {
+func (f *fakeStore) BusinessVerification(_ context.Context, id, _ string, since time.Time) (VerificationRow, error) {
 	f.verifySince = since
 	return f.bizVerifications[id], f.err
 }
@@ -90,8 +90,8 @@ func newConfirmStore() *fakeStore {
 		cafeID: {Count: 3, LastConfirmedAt: &last, ConfirmedByMe: true},
 		itemID: {Count: 1, LastConfirmedAt: &last, ConfirmedByMe: true},
 	}
-	s.bizVerifications = map[string]BusinessVerificationRow{
-		mangoID: {VerificationRow: VerificationRow{Claimed: true, Count: 4, LastConfirmedAt: &last}, HasPlaces: true},
+	s.bizVerifications = map[string]VerificationRow{
+		mangoID: {Claimed: true, Count: 4, LastConfirmedAt: &last},
 	}
 	return s
 }
@@ -125,7 +125,10 @@ func signedIn() map[string]string {
 	return map[string]string{"X-Cove-Uid": authUID, "X-Cove-Guest": "false"}
 }
 
-func TestPlaceLevel(t *testing.T) {
+// TestPageLevel covers every page. For a business, Count is the distinct
+// people across its own page and its places (the database tests check how
+// SQL builds it), so the level follows the count it shows.
+func TestPageLevel(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		row  VerificationRow
@@ -138,34 +141,19 @@ func TestPlaceLevel(t *testing.T) {
 		{"claimed without confirmations", VerificationRow{Claimed: true}, LevelBusinessVerified},
 		{"claimed with confirmations", VerificationRow{Claimed: true, Count: 5}, LevelBusinessVerified},
 	} {
-		if got := placeLevel(tc.row); got != tc.want {
-			t.Errorf("%s: placeLevel = %s, want %s", tc.name, got, tc.want)
+		if got := pageLevel(tc.row); got != tc.want {
+			t.Errorf("%s: pageLevel = %s, want %s", tc.name, got, tc.want)
 		}
 	}
 }
 
-func TestBusinessLevel(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		row  BusinessVerificationRow
-		want string
-	}{
-		{"claimed", BusinessVerificationRow{VerificationRow: VerificationRow{Claimed: true}}, LevelBusinessVerified},
-		{"claimed, with a verified place", BusinessVerificationRow{
-			VerificationRow: VerificationRow{Claimed: true}, HasPlaces: true, BestPlaceCount: 3,
-		}, LevelBusinessVerified},
-		{"a place is verified", BusinessVerificationRow{HasPlaces: true, BestPlaceCount: 3}, LevelCommunityVerified},
-		{"no place is verified", BusinessVerificationRow{HasPlaces: true, BestPlaceCount: 2}, LevelCommunityAdded},
-		// With places, only a verified place verifies the business.
-		{"places, own confirmations only", BusinessVerificationRow{
-			VerificationRow: VerificationRow{Count: 5}, HasPlaces: true, OwnCount: 5, BestPlaceCount: 1,
-		}, LevelCommunityAdded},
-		{"no places, three of its own", BusinessVerificationRow{OwnCount: 3}, LevelCommunityVerified},
-		{"no places, two of its own", BusinessVerificationRow{OwnCount: 2}, LevelCommunityAdded},
-		{"nothing", BusinessVerificationRow{}, LevelCommunityAdded},
-	} {
-		if got := businessLevel(tc.row); got != tc.want {
-			t.Errorf("%s: businessLevel = %s, want %s", tc.name, got, tc.want)
+// The level always matches the count: whatever the count, Community verified
+// exactly when it reaches 3, so "Confirmed by 3 people" always means verified.
+func TestPageLevel_MatchesCount(t *testing.T) {
+	for n := range 10 {
+		got := pageLevel(VerificationRow{Count: n})
+		if verified := got == LevelCommunityVerified; verified != (n >= confirmationsToVerify) {
+			t.Errorf("count %d: level %s", n, got)
 		}
 	}
 }

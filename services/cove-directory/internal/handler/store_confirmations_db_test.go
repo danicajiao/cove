@@ -114,7 +114,7 @@ func (f *confirmFixture) placeRow(t *testing.T, place, asUser string) Verificati
 	return v
 }
 
-func (f *confirmFixture) businessRow(t *testing.T, business string) BusinessVerificationRow {
+func (f *confirmFixture) businessRow(t *testing.T, business string) VerificationRow {
 	t.Helper()
 	v, err := NewPGStore(f.db).BusinessVerification(f.ctx, business, "", since())
 	if err != nil {
@@ -223,13 +223,13 @@ func TestPGStore_PlaceReachesCommunityVerified(t *testing.T) {
 	for i, user := range f.old[:2] {
 		f.confirmAt(t, user, "place_id", f.place, []string{"1 day", "3 months"}[i])
 	}
-	if v := f.placeRow(t, f.place, f.old[3]); v.Count != 2 || placeLevel(v) != LevelCommunityAdded || v.ConfirmedByMe {
+	if v := f.placeRow(t, f.place, f.old[3]); v.Count != 2 || pageLevel(v) != LevelCommunityAdded || v.ConfirmedByMe {
 		t.Errorf("two confirmations: %+v, want 2, Community added, not by me", v)
 	}
 
 	f.confirmAt(t, f.old[2], "place_id", f.place, "5 months")
 	v := f.placeRow(t, f.place, f.old[0])
-	if v.Count != 3 || placeLevel(v) != LevelCommunityVerified || !v.ConfirmedByMe || v.Claimed {
+	if v.Count != 3 || pageLevel(v) != LevelCommunityVerified || !v.ConfirmedByMe || v.Claimed {
 		t.Errorf("three confirmations: %+v, want 3, Community verified, by me", v)
 	}
 	if v.LastConfirmedAt == nil || time.Since(*v.LastConfirmedAt) > 25*time.Hour || time.Since(*v.LastConfirmedAt) < 23*time.Hour {
@@ -246,7 +246,7 @@ func TestPGStore_YoungAccountsDontCount(t *testing.T) {
 	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
 	f.confirmAt(t, f.old[1], "place_id", f.place, "1 day")
 	f.confirmAt(t, f.young, "place_id", f.place, "1 hour")
-	if v := f.placeRow(t, f.place, f.young); v.Count != 2 || placeLevel(v) != LevelCommunityAdded || !v.ConfirmedByMe {
+	if v := f.placeRow(t, f.place, f.young); v.Count != 2 || pageLevel(v) != LevelCommunityAdded || !v.ConfirmedByMe {
 		t.Errorf("with a 2-day-old account: %+v, want 2 counted, Community added, by me", v)
 	}
 
@@ -259,7 +259,7 @@ func TestPGStore_YoungAccountsDontCount(t *testing.T) {
 	}
 	// Confirming again at 10 days old counts.
 	f.exec(t, `UPDATE directory.confirmations SET confirmed_at = now() WHERE user_id = $1`, f.young)
-	if v := f.placeRow(t, f.place, f.young); v.Count != 3 || placeLevel(v) != LevelCommunityVerified {
+	if v := f.placeRow(t, f.place, f.young); v.Count != 3 || pageLevel(v) != LevelCommunityVerified {
 		t.Errorf("confirmed again at 10 days old: %+v, want 3, Community verified", v)
 	}
 
@@ -279,7 +279,7 @@ func TestPGStore_PlaceFallsBack(t *testing.T) {
 	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
 	f.confirmAt(t, f.old[1], "place_id", f.place, "2 months")
 	f.confirmAt(t, f.old[2], "place_id", f.place, "7 months")
-	if v := f.placeRow(t, f.place, ""); v.Count != 2 || placeLevel(v) != LevelCommunityAdded {
+	if v := f.placeRow(t, f.place, ""); v.Count != 2 || pageLevel(v) != LevelCommunityAdded {
 		t.Errorf("one older than 6 months: %+v, want 2, Community added", v)
 	}
 
@@ -291,11 +291,11 @@ func TestPGStore_PlaceFallsBack(t *testing.T) {
 
 	// Three recent confirmations, then an upheld report: back to Community added.
 	f.exec(t, `UPDATE directory.confirmations SET confirmed_at = now() - interval '1 month' WHERE place_id = $1`, f.place)
-	if v := f.placeRow(t, f.place, ""); placeLevel(v) != LevelCommunityVerified {
+	if v := f.placeRow(t, f.place, ""); pageLevel(v) != LevelCommunityVerified {
 		t.Fatalf("three recent: %+v, want Community verified", v)
 	}
 	f.exec(t, `INSERT INTO directory.upheld_reports (place_id, reason, upheld_at) VALUES ($1, 'closed', now() - interval '1 week')`, f.place)
-	if v := f.placeRow(t, f.place, ""); v.Count != 0 || placeLevel(v) != LevelCommunityAdded {
+	if v := f.placeRow(t, f.place, ""); v.Count != 0 || pageLevel(v) != LevelCommunityAdded {
 		t.Errorf("after an upheld report: %+v, want 0, Community added", v)
 	}
 	// Only confirmations after the report count again.
@@ -317,10 +317,10 @@ func TestPGStore_ClaimedPlace(t *testing.T) {
 	}
 	// Its operator's claim makes the place Business verified.
 	f.exec(t, `UPDATE directory.businesses SET claimed_at = now() WHERE id = $1`, f.operator)
-	if v := f.placeRow(t, f.place, ""); !v.Claimed || placeLevel(v) != LevelBusinessVerified {
+	if v := f.placeRow(t, f.place, ""); !v.Claimed || pageLevel(v) != LevelBusinessVerified {
 		t.Errorf("operator claimed: %+v, want Business verified", v)
 	}
-	if v := f.businessRow(t, f.operator); !v.Claimed || businessLevel(v) != LevelBusinessVerified {
+	if v := f.businessRow(t, f.operator); !v.Claimed || pageLevel(v) != LevelBusinessVerified {
 		t.Errorf("claimed business: %+v, want Business verified", v)
 	}
 	// So does the place's own claim.
@@ -334,51 +334,133 @@ func TestPGStore_ClaimedPlace(t *testing.T) {
 	}
 }
 
-func TestPGStore_BusinessWithPlaces(t *testing.T) {
+// A business is Community verified at 3 distinct people who confirmed it or
+// any of its active places, and its level always matches its count.
+func (f *confirmFixture) wantBusiness(t *testing.T, label, business string, count int, level string) {
+	t.Helper()
+	v := f.businessRow(t, business)
+	if v.Count != count || pageLevel(v) != level {
+		t.Errorf("%s: %+v (%s), want %d, %s", label, v, pageLevel(v), count, level)
+	}
+}
+
+func TestPGStore_BusinessThreeOnItsOwnPage(t *testing.T) {
 	f := newConfirmFixture(t)
-	// Two people on the cafe, one of them also on the bar and the business,
-	// and a third only on the business.
+	// A business with places, confirmed only on its own page.
+	for _, user := range f.old[:2] {
+		f.confirmAt(t, user, "business_id", f.operator, "1 day")
+	}
+	f.wantBusiness(t, "two on the business page", f.operator, 2, LevelCommunityAdded)
+	f.confirmAt(t, f.old[2], "business_id", f.operator, "1 day")
+	f.wantBusiness(t, "three on the business page", f.operator, 3, LevelCommunityVerified)
+	// Its places count only their own confirmations.
+	if v := f.placeRow(t, f.place, ""); v.Count != 0 {
+		t.Errorf("its place: count = %d, want 0", v.Count)
+	}
+}
+
+func TestPGStore_BusinessAcrossItsPlacesAndPage(t *testing.T) {
+	f := newConfirmFixture(t)
 	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
-	f.confirmAt(t, f.old[1], "place_id", f.place, "1 day")
+	f.confirmAt(t, f.old[1], "place_id", f.place2, "2 months")
+	f.wantBusiness(t, "one at each place", f.operator, 2, LevelCommunityAdded)
+	f.confirmAt(t, f.old[2], "business_id", f.operator, "1 week")
+	f.wantBusiness(t, "one at each place and one on the page", f.operator, 3, LevelCommunityVerified)
+	v := f.businessRow(t, f.operator)
+	if v.LastConfirmedAt == nil || time.Since(*v.LastConfirmedAt) > 25*time.Hour {
+		t.Errorf("last_confirmed_at = %v, want a day ago", v.LastConfirmedAt)
+	}
+	// Neither place is verified on its own.
+	for _, place := range []string{f.place, f.place2} {
+		if v := f.placeRow(t, place, ""); v.Count != 1 || pageLevel(v) != LevelCommunityAdded {
+			t.Errorf("place %s: %+v, want 1, Community added", place, v)
+		}
+	}
+}
+
+func TestPGStore_BusinessThreeAtOnePlace(t *testing.T) {
+	f := newConfirmFixture(t)
+	for _, user := range f.old[:3] {
+		f.confirmAt(t, user, "place_id", f.place, "1 day")
+	}
+	f.wantBusiness(t, "three at one place", f.operator, 3, LevelCommunityVerified)
+	// The inactive place doesn't add anyone.
+	f.confirmAt(t, f.old[3], "place_id", f.closed, "1 day")
+	f.wantBusiness(t, "plus one at an inactive place", f.operator, 3, LevelCommunityVerified)
+}
+
+func TestPGStore_BusinessCountsEachPersonOnce(t *testing.T) {
+	f := newConfirmFixture(t)
+	// One person at both places and on the business page, and a second at one
+	// place: two people.
+	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
 	f.confirmAt(t, f.old[0], "place_id", f.place2, "1 day")
 	f.confirmAt(t, f.old[0], "business_id", f.operator, "1 day")
+	f.confirmAt(t, f.old[1], "place_id", f.place2, "1 day")
+	f.wantBusiness(t, "the same person at two places", f.operator, 2, LevelCommunityAdded)
+	// A young account doesn't count toward the business either.
+	f.confirmAt(t, f.young, "place_id", f.place, "1 hour")
+	f.wantBusiness(t, "plus a 2-day-old account", f.operator, 2, LevelCommunityAdded)
+}
+
+func TestPGStore_BusinessReportResetsItsPlaces(t *testing.T) {
+	f := newConfirmFixture(t)
+	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
+	f.confirmAt(t, f.old[1], "place_id", f.place2, "1 day")
 	f.confirmAt(t, f.old[2], "business_id", f.operator, "1 day")
-	f.confirmAt(t, f.old[3], "business_id", f.operator, "1 day")
-	// The inactive place doesn't count.
-	f.confirmAt(t, f.old[4], "place_id", f.closed, "1 day")
+	f.wantBusiness(t, "before the report", f.operator, 3, LevelCommunityVerified)
 
-	v := f.businessRow(t, f.operator)
-	if !v.HasPlaces || v.Count != 4 || v.OwnCount != 3 || v.BestPlaceCount != 2 || businessLevel(v) != LevelCommunityAdded {
-		t.Errorf("no verified place: %+v, want 4 distinct people, 3 own, best place 2, Community added", v)
-	}
-
-	// A third confirmation verifies the cafe, and so the business.
-	f.confirmAt(t, f.old[2], "place_id", f.place, "1 day")
-	v = f.businessRow(t, f.operator)
-	if v.Count != 4 || v.BestPlaceCount != 3 || businessLevel(v) != LevelCommunityVerified {
-		t.Errorf("a verified place: %+v, want 4 people, best place 3, Community verified", v)
-	}
-
-	// A report upheld against the business resets what came before it.
+	// A report upheld against the business resets what came before it,
+	// from its own page and its places.
 	f.exec(t, `INSERT INTO directory.upheld_reports (business_id, upheld_at) VALUES ($1, now() - interval '1 hour')`, f.operator)
-	v = f.businessRow(t, f.operator)
-	if v.Count != 0 || v.BestPlaceCount != 0 || businessLevel(v) != LevelCommunityAdded {
-		t.Errorf("after a report on the business: %+v, want nothing counted", v)
+	f.wantBusiness(t, "after a report on the business", f.operator, 0, LevelCommunityAdded)
+	// The places keep their own confirmations.
+	if v := f.placeRow(t, f.place, ""); v.Count != 1 {
+		t.Errorf("place after a report on the business: count = %d, want 1", v.Count)
 	}
+	// Only confirmations after the report count again, wherever they're made.
+	f.confirmAt(t, f.old[3], "place_id", f.place, "1 minute")
+	f.confirmAt(t, f.old[4], "business_id", f.operator, "1 minute")
+	f.wantBusiness(t, "two after the report", f.operator, 2, LevelCommunityAdded)
+}
+
+func TestPGStore_PlaceReportResetsOnlyThatPlace(t *testing.T) {
+	f := newConfirmFixture(t)
+	f.confirmAt(t, f.old[0], "place_id", f.place, "1 day")
+	f.confirmAt(t, f.old[1], "place_id", f.place, "1 day")
+	f.confirmAt(t, f.old[2], "place_id", f.place2, "1 day")
+	f.confirmAt(t, f.old[3], "business_id", f.operator, "1 day")
+	f.wantBusiness(t, "before the report", f.operator, 4, LevelCommunityVerified)
+
+	// A report upheld against the cafe drops its two people, for the cafe and
+	// for the business; the bar and the business page still count.
+	f.exec(t, `INSERT INTO directory.upheld_reports (place_id, upheld_at) VALUES ($1, now() - interval '1 hour')`, f.place)
+	f.wantBusiness(t, "after a report on the cafe", f.operator, 2, LevelCommunityAdded)
+	if v := f.placeRow(t, f.place, ""); v.Count != 0 {
+		t.Errorf("the reported place: count = %d, want 0", v.Count)
+	}
+	if v := f.placeRow(t, f.place2, ""); v.Count != 1 {
+		t.Errorf("the other place: count = %d, want 1", v.Count)
+	}
+	// Someone who confirmed the cafe before the report and the bar too still
+	// counts, through the bar.
+	f.confirmAt(t, f.old[0], "place_id", f.place2, "1 day")
+	f.wantBusiness(t, "a reported cafe confirmer also at the bar", f.operator, 3, LevelCommunityVerified)
 }
 
 func TestPGStore_BusinessWithoutPlaces(t *testing.T) {
 	f := newConfirmFixture(t)
+	// The same rule with only its own page.
 	f.confirmAt(t, f.old[0], "business_id", f.solo, "1 day")
 	f.confirmAt(t, f.old[1], "business_id", f.solo, "1 day")
 	f.confirmAt(t, f.young, "business_id", f.solo, "1 hour")
-	v := f.businessRow(t, f.solo)
-	if v.HasPlaces || v.OwnCount != 2 || v.Count != 2 || businessLevel(v) != LevelCommunityAdded {
-		t.Errorf("two of its own: %+v, want 2, Community added", v)
-	}
+	f.wantBusiness(t, "two of its own and a young account", f.solo, 2, LevelCommunityAdded)
 	f.confirmAt(t, f.old[2], "business_id", f.solo, "1 day")
-	if v := f.businessRow(t, f.solo); v.OwnCount != 3 || businessLevel(v) != LevelCommunityVerified {
-		t.Errorf("three of its own: %+v, want Community verified", v)
+	f.wantBusiness(t, "three of its own", f.solo, 3, LevelCommunityVerified)
+	// Claimed still wins.
+	f.exec(t, `UPDATE directory.businesses SET claimed_at = now() WHERE id = $1`, f.solo)
+	if v := f.businessRow(t, f.solo); !v.Claimed || pageLevel(v) != LevelBusinessVerified {
+		t.Errorf("claimed: %+v, want Business verified", v)
 	}
 	if _, err := NewPGStore(f.db).BusinessVerification(f.ctx, newTestUUID(t), "", since()); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown business err = %v, want ErrNotFound", err)
@@ -395,12 +477,12 @@ func TestPGStore_ItemVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Count != 3 || !v.ConfirmedByMe || placeLevel(v) != LevelCommunityVerified {
+	if v.Count != 3 || !v.ConfirmedByMe || pageLevel(v) != LevelCommunityVerified {
 		t.Errorf("item: %+v, want 3, by me, Community verified", v)
 	}
 	// An item is claimed through its maker.
 	f.exec(t, `UPDATE directory.businesses SET claimed_at = now() WHERE id = $1`, f.solo)
-	if v, _ := store.ItemVerification(f.ctx, f.item, "", since()); !v.Claimed || placeLevel(v) != LevelBusinessVerified {
+	if v, _ := store.ItemVerification(f.ctx, f.item, "", since()); !v.Claimed || pageLevel(v) != LevelBusinessVerified {
 		t.Errorf("maker claimed: %+v, want Business verified", v)
 	}
 	f.exec(t, `INSERT INTO directory.upheld_reports (item_id, upheld_at) VALUES ($1, now())`, f.item)

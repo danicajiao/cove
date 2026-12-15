@@ -160,9 +160,12 @@ func (s *PGStore) pageVerification(ctx context.Context, q, id, authUID string, s
 }
 
 // businessVerificationSQL reads a business's verification: $1 the business,
-// $2 the caller's auth UID, $3 the window's start. Its places are the active
-// places it operates. A confirmation of a place counts toward the business
-// only after the latest report upheld against either.
+// $2 the caller's auth UID, $3 the window's start. It counts the distinct
+// people who confirmed the business or any of the active places it operates,
+// so one person confirming two places counts once. A confirmation of the
+// business counts only after the latest report upheld against the business;
+// one of a place, only after the latest report upheld against the business
+// or that place.
 const businessVerificationSQL = `
 WITH business_report AS (
     SELECT max(upheld_at) AS at
@@ -178,13 +181,13 @@ places AS (
     WHERE  pl.operated_by = $1 AND pl.is_active
 ),
 counted AS (
-    SELECT c.user_id, c.place_id, c.confirmed_at
+    SELECT c.user_id, c.confirmed_at
     FROM   directory.independent_confirmations c
     JOIN   places p ON p.id = c.place_id
     WHERE  c.confirmed_at >= $3
       AND  (p.report_at IS NULL OR c.confirmed_at > p.report_at)
     UNION ALL
-    SELECT c.user_id, NULL, c.confirmed_at
+    SELECT c.user_id, c.confirmed_at
     FROM   directory.independent_confirmations c, business_report br
     WHERE  c.business_id = $1 AND c.confirmed_at >= $3
       AND  (br.at IS NULL OR c.confirmed_at > br.at)
@@ -197,27 +200,11 @@ SELECT b.claimed_at IS NOT NULL,
            FROM   directory.confirmations c
            JOIN   profile.users u ON u.id = c.user_id
            WHERE  c.business_id = $1 AND u.auth_uid = $2
-       ),
-       EXISTS (SELECT 1 FROM places),
-       (SELECT count(*) FROM counted WHERE place_id IS NULL),
-       (SELECT coalesce(max(n), 0) FROM (
-            SELECT count(*) AS n FROM counted WHERE place_id IS NOT NULL GROUP BY place_id
-        ) per_place)
+       )
 FROM   directory.businesses b
 WHERE  b.id = $1`
 
 // BusinessVerification implements Store.
-func (s *PGStore) BusinessVerification(ctx context.Context, businessID, authUID string, since time.Time) (BusinessVerificationRow, error) {
-	var v BusinessVerificationRow
-	err := s.DB.QueryRow(ctx, businessVerificationSQL, businessID, authUID, since).Scan(
-		&v.Claimed, &v.Count, &v.LastConfirmedAt, &v.ConfirmedByMe,
-		&v.HasPlaces, &v.OwnCount, &v.BestPlaceCount,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return BusinessVerificationRow{}, ErrNotFound
-	}
-	if err != nil {
-		return BusinessVerificationRow{}, err
-	}
-	return v, nil
+func (s *PGStore) BusinessVerification(ctx context.Context, businessID, authUID string, since time.Time) (VerificationRow, error) {
+	return s.pageVerification(ctx, businessVerificationSQL, businessID, authUID, since)
 }

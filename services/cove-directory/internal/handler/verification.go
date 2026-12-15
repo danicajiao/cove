@@ -46,55 +46,33 @@ type Verification struct {
 	ConfirmedByMe bool `json:"confirmed_by_me"`
 }
 
-// VerificationRow is what the store reads for a place or an item. Count and
+// VerificationRow is what the store reads for a page. Count and
 // LastConfirmedAt cover only the confirmations that count: independent
 // (directory.independent_confirmations), confirmed since the window's start
-// and after the page's latest upheld report.
+// and after the latest upheld report that applies.
+//
+// For a place or an item that's its own page. For a business it's the
+// distinct people who confirmed the business or any of its active places: a
+// report upheld against the business resets all of them, and one against a
+// place resets that place's. ConfirmedByMe covers the page itself.
 type VerificationRow struct {
-	// Claimed: a place or its operator is claimed; an item's maker is.
+	// Claimed: a business is claimed; a place or its operator is; an item's
+	// maker is.
 	Claimed         bool
 	Count           int
 	LastConfirmedAt *time.Time
 	ConfirmedByMe   bool
 }
 
-// BusinessVerificationRow is what the store reads for a business. Count is
-// the distinct people across the business and its active places, and
-// ConfirmedByMe covers the business's own page.
-type BusinessVerificationRow struct {
-	VerificationRow
-	// HasPlaces is true when the business operates an active place.
-	HasPlaces bool
-	// OwnCount counts confirmations of the business's own page.
-	OwnCount int
-	// BestPlaceCount is the highest count among its active places. A report
-	// upheld against the business also resets what its places count here.
-	BestPlaceCount int
-}
-
-// placeLevel is the level of a place, or of an item: Business verified when
-// claimed, Community verified at 3 counted confirmations.
-func placeLevel(v VerificationRow) string {
+// pageLevel is the level of any page: Business verified when claimed,
+// Community verified at 3 counted confirmations. A business uses the same
+// rule on its count across its own page and its places, so its level always
+// matches the count it shows ("Confirmed by 3 people" means verified).
+func pageLevel(v VerificationRow) string {
 	switch {
 	case v.Claimed:
 		return LevelBusinessVerified
 	case v.Count >= confirmationsToVerify:
-		return LevelCommunityVerified
-	default:
-		return LevelCommunityAdded
-	}
-}
-
-// businessLevel is the level of a business: Business verified when claimed.
-// Otherwise a business with places is Community verified once any of its
-// places is, and one with no places needs 3 confirmations of its own.
-func businessLevel(v BusinessVerificationRow) string {
-	switch {
-	case v.Claimed:
-		return LevelBusinessVerified
-	case v.HasPlaces && v.BestPlaceCount >= confirmationsToVerify:
-		return LevelCommunityVerified
-	case !v.HasPlaces && v.OwnCount >= confirmationsToVerify:
 		return LevelCommunityVerified
 	default:
 		return LevelCommunityAdded
@@ -117,7 +95,7 @@ func (d *Deps) businessVerification(ctx context.Context, id, authUID string) (Ve
 	if err != nil {
 		return Verification{}, err
 	}
-	return row.verification(businessLevel(row)), nil
+	return row.verification(pageLevel(row)), nil
 }
 
 // placeVerification reads and computes a place's verification for the caller.
@@ -126,7 +104,7 @@ func (d *Deps) placeVerification(ctx context.Context, id, authUID string) (Verif
 	if err != nil {
 		return Verification{}, err
 	}
-	return row.verification(placeLevel(row)), nil
+	return row.verification(pageLevel(row)), nil
 }
 
 // itemVerification reads and computes an item's verification for the caller.
@@ -136,7 +114,7 @@ func (d *Deps) itemVerification(ctx context.Context, id, authUID string) (Verifi
 	if err != nil {
 		return Verification{}, err
 	}
-	return row.verification(placeLevel(row)), nil
+	return row.verification(pageLevel(row)), nil
 }
 
 // AccountRequiredMiddleware rejects guests with 403 account_required, as

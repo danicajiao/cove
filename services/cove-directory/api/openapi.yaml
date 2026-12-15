@@ -148,7 +148,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /businesss/{id}/confirmations:
+  /businesses/{id}/confirmations:
     post:
       operationId: confirmBusiness
       summary: Confirm a business's details
@@ -158,8 +158,9 @@ paths:
         person per business: confirming again moves its date and doesn't raise
         the count. Guests can't confirm: they get 403 account_required.
 
-        A business with places is Community verified once any of its places
-        is; a business with no places needs 3 confirmations of its own.
+        A business is Community verified at 3 distinct people who confirmed
+        it or any of its active places, so its level always matches its
+        confirmation_count.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -670,15 +671,18 @@ components:
           description: |
             business_verified: the page is claimed (a place: it or its
             operator; an item: its maker). community_verified: at least 3
-            counted confirmations; a business with places, once any of its
-            places is. community_added: otherwise.
+            counted confirmations (a business: 3 distinct people across it
+            and its places). community_added: otherwise.
           enum: [community_added, community_verified, business_verified]
           example: community_verified
         confirmation_count:
           type: integer
           description: |
             The counted confirmations ("Confirmed by 3 people"). For a
-            business, the distinct people across it and its places.
+            business, the distinct people who confirmed it or any of its
+            active places; a report upheld against the business resets them
+            all, and one against a place resets that place's. The level is
+            community_verified exactly when this reaches 3, unless claimed.
           example: 3
         last_confirmed_at:
           type: string
