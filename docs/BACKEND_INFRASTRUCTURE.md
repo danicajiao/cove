@@ -28,7 +28,7 @@ flowchart TD
     CF --> API["cove-api · K3s pod<br/>cove-staging / cove-prod<br/>validates ID token via Firebase Admin SDK,<br/>routes by path prefix"]
     API -->|"/images/*"| IMG["cove-media"]
     API -->|"/i/*"| IMGPROXY["imgproxy<br/>image transforms"]
-    API -->|"/discovery · /categories · /items/*"| CATALOG["cove-catalog"]
+    API -->|"/discovery · /categories · /items · /items/*"| CATALOG["cove-catalog"]
     API -->|"/businesses · /places · /cities/*<br/>(/producers/* deprecated alias)"| DIRECTORY["cove-directory"]
     API -->|"/users/* · /recommendations/*"| USER["cove-user"]
 ```
