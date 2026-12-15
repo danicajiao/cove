@@ -38,7 +38,7 @@ Welcome to the documentation for the Cove iOS app.
 - **[Data Model](DATA_MODEL.md)** - The canonical data model: business/place/item entities, market vendors, the trust signal system, composite scoring, geospatial discovery, schemas, and the discovery query
 - **[Architecture Map](architecture-map/README.md)** - Interactive map you build locally with `docs/architecture-map/generate.sh`: the app, gateway routes, each service's endpoints and the tables they read and write, with columns, keys and seed rows
 - **[Decisions](DECISIONS.md)** - Why the model and architecture are the way they are: a short, dated record of decisions with links to the docs, issues and PRs that hold the detail
-- **[Item Availability](ITEM_AVAILABILITY.md)** - Planned, not built: item kinds (goods, house-made, one of a kind), chain menus, secondhand items, brands and unknown makers, the place list on Item Details, and visit lists. [Interactive version](ITEM_AVAILABILITY.html) (open in a browser)
+- **[Item Availability](ITEM_AVAILABILITY.md)** - Mostly planned: item kinds (goods, house-made, one of a kind), chain menus, secondhand items, brands and unknown makers, and visit lists. The place list on Item Details says which of the item view's rows are built (epic #569) and which are still planned. [Interactive version](ITEM_AVAILABILITY.html) (open in a browser)
 - **[Homelab Layout for Cove](HOMELAB_COVE_LAYOUT.md)** - Where Cove's backend services, the migrate and seed Jobs, and platform operators live in the [`homelab`](https://github.com/danicajiao/homelab) repo
 
 ### Backend Reference
@@ -83,7 +83,7 @@ Welcome to the documentation for the Cove iOS app.
 → Read [Data Model](DATA_MODEL.md) for the entities and schemas, then [Postgres Primer](POSTGRES_PRIMER.md) for Postgres mechanics
 
 ### I'm working on Item Details, item kinds, or where an item is sold
-→ Read [Data Model](DATA_MODEL.md) for the entities, then [Item Availability](ITEM_AVAILABILITY.md)
+→ Read [Data Model](DATA_MODEL.md) for the entities, then [Item Availability](ITEM_AVAILABILITY.md). [App Architecture](IOS_APP_ARCHITECTURE.md#itemdetailviewmodel) has how `ItemDetailView` builds its rows
 
 ### I'm working on image uploads, serving, or anything imgproxy-related
 → Read [Media Architecture](MEDIA_ARCHITECTURE.md)

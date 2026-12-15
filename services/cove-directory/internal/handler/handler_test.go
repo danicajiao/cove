@@ -34,7 +34,13 @@ type fakeStore struct {
 	cities     []CityRow                    // NearestCity returns the first
 	nearby     []NearbyPlaceRow             // NearbyPlaces returns these
 	featured   []FeaturedBusinessRow        // FeaturedBusinesses returns these
+	locations  map[string][]LocationRow     // by operator ID, in the store's order
 	err        error                        // returned by every call when set
+
+	// The arguments of the last OtherLocations call; locCalls counts calls.
+	locPlace, locOperator string
+	locLat, locLon        *float64
+	locCalls              int
 
 	// cityLat and cityLon record the last NearestCity call.
 	cityLat, cityLon float64
@@ -111,6 +117,20 @@ func (f *fakeStore) Place(_ context.Context, id string) (PlaceDetailRow, error) 
 		return PlaceDetailRow{}, ErrNotFound
 	}
 	return p, nil
+}
+
+// OtherLocations returns the operator's places but the given one, keeping
+// their order, as the store's contract says.
+func (f *fakeStore) OtherLocations(_ context.Context, placeID, operatorID string, lat, lon *float64) ([]LocationRow, error) {
+	f.locCalls++
+	f.locPlace, f.locOperator, f.locLat, f.locLon = placeID, operatorID, lat, lon
+	var out []LocationRow
+	for _, l := range f.locations[operatorID] {
+		if l.ID != placeID {
+			out = append(out, l)
+		}
+	}
+	return out, f.err
 }
 
 func (f *fakeStore) PlaceItems(_ context.Context, id string) ([]PlaceItemRow, error) {
@@ -459,7 +479,10 @@ func TestHandlers_MalformedIDIsNotFound(t *testing.T) {
 
 func TestPlaceHandler_HiddenOperator(t *testing.T) {
 	for name, id := range map[string]string{"inactive operator": hiddenOp, "operated by Other": otherOp} {
-		rec := serve(t, newTestStore(), "/places/"+id)
+		store := newTestStore()
+		// Other runs many places; none of them are this place's other locations.
+		store.locations = map[string][]LocationRow{otherID: {{PlaceRow: entity.PlaceRow{ID: cafeID, Name: "Should not show", Type: "cafe"}}}}
+		rec := serve(t, store, "/places/"+id)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d, want 200: %s", name, rec.Code, rec.Body)
 		}
@@ -467,11 +490,14 @@ func TestPlaceHandler_HiddenOperator(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		want := map[string]string{"operated_by": "null", "signals": "[]", "items": "[]", "vendors": "[]"}
+		want := map[string]string{"operated_by": "null", "signals": "[]", "items": "[]", "vendors": "[]", "other_locations": "[]"}
 		for key, v := range want {
 			if string(got[key]) != v {
 				t.Errorf("%s: %s = %s, want %s", name, key, got[key], v)
 			}
+		}
+		if store.locCalls != 0 {
+			t.Errorf("%s: OtherLocations called for an operator without a page", name)
 		}
 	}
 }

@@ -6,6 +6,25 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Item view matches Figma (epic [#569](https://github.com/danicajiao/cove/issues/569))
+
+### The item view's sections follow where it was opened
+**Decision:** opened from a place, the item view shows Viewing from (that place only), More at this location and Also available at (every other place). Opened from anywhere else, business views included, it shows {Maker} locations (the maker's places with the item), More from {maker} and Also available at (the rest), using the item's maker. An unknown maker, or one that runs no places, shows only Also available at. Each row shows up to 4, nearest first, and is hidden when empty. The app passes only a place as the origin (`Path.item(id:fromPlaceId:)`).
+**Why:** it follows the Figma item views. From a place, people want that place first; everywhere else, the maker's own places and other things are the best next step. A business origin would give the same rows as the item's maker, so it isn't passed. Replaces "Available here", "Also nearby", "Find it nearby", "Where to find it" and "Similar to this".
+**Detail:** [Item Availability: The place list on Item Details](ITEM_AVAILABILITY.md#the-place-list-on-item-details) · [#572](https://github.com/danicajiao/cove/issues/572)
+
+### A business's items come from `GET /items?business_id=`
+**Decision:** "More from {business}" reads `GET /items?business_id={id}&limit=N`, a list route on cove-catalog that returns `ItemSummary`s newest first. `GET /businesses/{id}` doesn't embed the business's items.
+**Why:** items belong to cove-catalog. The item view needs only the items, not the business page's places and vendors, which `GET /businesses/{id}` loads in four more queries. A list route can take more filters and paging later without changing a page-shaped response.
+**Detail:** [Data Model: Entity shapes](DATA_MODEL.md#entity-shapes) · [#570](https://github.com/danicajiao/cove/issues/570)
+
+### An item's places are Summaries; discovery keeps Refs
+**Decision:** `GET /items/{id}` returns each place as `ItemPlace`, a `PlaceSummary` with `listing_url` and, when the request has `lat`/`lon`, `distance_m`, nearest first. Discovery's places stay `PlaceRef`s, now named `DiscoveryPlace`. `GET /places/{id}` adds `other_locations`, the operator's other places.
+**Why:** the item view shows its places as compact place cards, which need the Summary. Keeping the name `ItemPlace` for the item's places keeps the app's Swift compiling; no screen shows discovery's places as cards, so they stay small.
+**Detail:** [Data Model: Entity shapes](DATA_MODEL.md#entity-shapes) · [#570](https://github.com/danicajiao/cove/issues/570)
+
+---
+
 ## 2026-12 · Figma handoff uses Dev Mode statuses
 
 ### Build only what's marked Ready for dev
@@ -96,6 +115,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Item Availability: Visit lists](ITEM_AVAILABILITY.md#visit-lists) · [Data Model: Verification levels](DATA_MODEL.md#verification-levels)
 
 ### Item views: generic everywhere except from a place
+**Superseded** by [The item view's sections follow where it was opened](#the-item-views-sections-follow-where-it-was-opened), which keeps the split and renames the sections.
 **Decision:** an item opened from a place's view is tied to that place ("Available here" first, then "More at this location"). Opened from anywhere else, it's the generic view with the nearby place list. "Add to visit list" on an item with several places first asks "Which location?", nearest first.
 **Why:** people coming from a place want that place's details; everyone else wants to find where to get it.
 **Detail:** [Item Availability](ITEM_AVAILABILITY.md) · [#469](https://github.com/danicajiao/cove/pull/469)

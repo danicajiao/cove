@@ -58,7 +58,7 @@ private struct BusinessContent: View {
             if !business.value2.sells_at.isEmpty {
                 SectionRule()
                 placeRow(title: "Also available at", places: business.value2.sells_at.map {
-                    PlaceCard(place: $0.value1, detail: $0.value2.schedule?.nilIfEmpty)
+                    PlaceCard(place: $0.value1)
                 })
             }
 

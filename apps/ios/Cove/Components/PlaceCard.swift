@@ -9,11 +9,15 @@ import SwiftUI
 ///
 /// - `.large`: photo on top with a distance badge, then the meta line, name,
 ///   description and signal chips. Home's "Places near you" row.
-/// - `.compact`: photo on the left, then the meta line and the name. A business
-///   view's "Their locations" and "Also available at" rows.
+/// - `.compact`: photo on the left with the distance badge on it, then the
+///   meta line ("Type · City, ST"), the name and an optional availability
+///   line, and a bookmark button on the trailing side. The place lists on
+///   item views, and a business view's "Their locations" and "Also available
+///   at" rows.
 ///
 /// Without a photo the slot shows the place type's symbol on `fills/quinary`,
-/// never a spinner. The bookmark waits for visit lists (#471), so it's left out.
+/// never a spinner. Without a distance there's no badge. The compact bookmark
+/// does nothing until visit lists ship (#479); the large card leaves it out.
 struct PlaceCard: View {
     enum Size {
         case large
@@ -23,17 +27,26 @@ struct PlaceCard: View {
     let place: Components.Schemas.PlaceSummary
     /// Straight-line distance from the user, in metres. No badge when nil.
     var distanceM: Double?
-    /// Text after the type on the meta line, such as an area or a schedule.
+    /// Text after the type on the meta line. The place's area ("City, ST")
+    /// when nil; the meta line shows only the type when neither is set.
     var detail: String?
     var size: Size = .compact
+    /// The sighting line under the name on compact cards. Leave it nil for
+    /// real places: there's no availability data yet.
+    var availability: AvailabilityLine?
 
     /// The place's `kind` when it has one, e.g. "Vintage & Bar"; otherwise its type's label.
     private var typeLabel: String {
         place.kind ?? place._type.label
     }
 
+    /// What follows the type on the meta line.
+    private var metaDetail: String? {
+        detail?.nilIfEmpty ?? place.area
+    }
+
     private var meta: String {
-        [typeLabel, detail].compactMap(\.self).joined(separator: " · ")
+        [typeLabel, metaDetail].compactMap(\.self).joined(separator: " · ")
     }
 
     var body: some View {
@@ -104,16 +117,16 @@ struct PlaceCard: View {
                 }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(meta)
-                    .textStyle(.caption)
-                    .foregroundStyle(Color.Colors.Text.tertiary)
-                    .lineLimit(1)
+                compactMeta
                 Text(place.name)
                     .textStyle(.headingSM)
                     .foregroundStyle(Color.Colors.Text.primary)
                     .lineLimit(1)
+                availability
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            BookmarkButton()
         }
         .padding(Spacing.md)
         .background(Color.Colors.Fills.senary, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
@@ -122,6 +135,22 @@ struct PlaceCard: View {
                 .strokeBorder(Color.Colors.Strokes.primary, lineWidth: 1)
         }
         .contentShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+    }
+
+    /// "Type · City, ST": the type stays whole and the area truncates.
+    private var compactMeta: some View {
+        HStack(spacing: Spacing.xs) {
+            Text(typeLabel)
+                .layoutPriority(1)
+            if let metaDetail {
+                Text("·")
+                    .accessibilityHidden(true)
+                Text(metaDetail)
+            }
+        }
+        .textStyle(.caption)
+        .foregroundStyle(Color.Colors.Text.tertiary)
+        .lineLimit(1)
     }
 
     // MARK: - Parts
@@ -243,13 +272,39 @@ enum DistanceLabel {
     }
 }
 
+/// A bundled photo from `Preview Content` (development-only, not shipped), as image variants.
+private let previewPhoto: Components.Schemas.ImageVariants? = Bundle.main
+    .url(forResource: "category-preview-food", withExtension: "jpg")
+    .map { .init(width: 390, height: 180, thumb: $0.absoluteString, sm: $0.absoluteString, md: $0.absoluteString) }
+
 #Preview("Compact") {
-    let market = Components.Schemas.PlaceSummary(id: "1", name: "South Pearl Street Market", _type: .market, signals: [])
+    let cafe = Components.Schemas.PlaceSummary(
+        id: "1", name: "Mango Tree Coffee", _type: .cafe, city: "Englewood", state: "CO", image: previewPhoto, signals: []
+    )
+    let cafeWithoutPhoto = Components.Schemas.PlaceSummary(
+        id: "4", name: "Mango Tree Coffee", _type: .cafe, city: "Littleton", state: "CO", signals: []
+    )
+    let market = Components.Schemas.PlaceSummary(
+        id: "2", name: "South Pearl Street Market", _type: .market, city: "Denver", state: "CO", signals: []
+    )
+    let online = Components.Schemas.PlaceSummary(id: "3", name: "Garage Sale Vintage", _type: .online, signals: [])
     NavigationStack {
-        VStack(spacing: Spacing.md) {
-            PlaceCard(place: market)
-            PlaceCard(place: market, distanceM: 1200, detail: "Sundays")
+        ScrollView {
+            VStack(spacing: Spacing.md) {
+                // With a photo.
+                PlaceCard(place: cafe, distanceM: 11100)
+                // Without a photo: the type symbol.
+                PlaceCard(place: cafeWithoutPhoto, distanceM: 15400)
+                // Without a distance: no badge.
+                PlaceCard(place: market)
+                // Without an area: only the type on the meta line.
+                PlaceCard(place: online)
+                // With the availability line.
+                PlaceCard(place: cafeWithoutPhoto, distanceM: 15400, availability: .init(status: .recent, time: "2d ago"))
+                PlaceCard(place: market, distanceM: 7200, availability: .init(status: .stale, time: "5w ago"))
+                PlaceCard(place: cafe, distanceM: 11100, availability: .init(status: .verifiedByOwner, time: "1d ago"))
+            }
+            .padding()
         }
-        .padding()
     }
 }

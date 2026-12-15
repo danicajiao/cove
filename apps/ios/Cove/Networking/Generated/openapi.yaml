@@ -245,6 +245,54 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /items:
+    get:
+      operationId: listItems
+      summary: List a business's items
+      description: |
+        Proxied to cove-catalog. The items a business makes, newest first,
+        for "More from {business}" on the item view. Only active items of an
+        active maker are listed. The fallback business "Other" has no page, so it has no
+        items here, and a business that doesn't exist has none either. To
+        leave out the item being viewed, ask for one more than you show.
+        business_id is required today; other filters may join it later.
+      parameters:
+        - name: business_id
+          in: query
+          required: true
+          description: The maker's UUID.
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          description: Most results to return, 1 to 50. Defaults to 10.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: The business's items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemsResponse"
+        "400":
+          description: business_id missing or not a UUID, or limit out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized — Firebase token missing or invalid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /items/{id}:
     get:
       operationId: getItem
@@ -253,8 +301,14 @@ paths:
         Proxied to cove-catalog. Returns full item detail including: all
         fields, trust signals (the item's own, its maker's, and those of the
         businesses that operate the places that carry it, each business once),
-        all places that carry the item, and signed imgproxy URLs for all five
-        image variants across all media rows.
+        every place that carries the item as a PlaceSummary, and signed
+        imgproxy URLs for all five image variants across all media rows.
+
+        With lat and lon, each place has its distance and the nearest comes
+        first; without them, places are ordered by name.
+
+        Only one of lat and lon, or a coordinate out of range, returns 400
+        with an ErrorResponse.
       parameters:
         - name: id
           in: path
@@ -263,6 +317,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: lat
+          in: query
+          required: false
+          description: Latitude in decimal degrees (-90 to 90). Optional; send with lon.
+          schema:
+            type: number
+            format: double
+        - name: lon
+          in: query
+          required: false
+          description: Longitude in decimal degrees (-180 to 180). Optional; send with lat.
+          schema:
+            type: number
+            format: double
       responses:
         "200":
           description: Item detail
@@ -270,6 +338,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ItemDetail"
+        "400":
+          description: Only one of lat and lon, or a coordinate out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Unauthorized — Firebase token missing or invalid.
           content:
@@ -474,8 +548,11 @@ paths:
       description: |
         Proxied to cove-directory. Returns place detail including: location,
         the business that operates it, that business's trust signals, the
-        list of items sold at this place, and the businesses that sell here
-        (`vendors`).
+        list of items sold at this place, the businesses that sell here
+        (`vendors`), and the operator's other places (`other_locations`).
+
+        With lat and lon, each other location has its distance and the
+        nearest comes first; without them, they're ordered by name.
       parameters:
         - name: id
           in: path
@@ -484,6 +561,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: lat
+          in: query
+          required: false
+          description: Latitude in decimal degrees (-90 to 90). Optional; send with lon.
+          schema:
+            type: number
+            format: double
+        - name: lon
+          in: query
+          required: false
+          description: Longitude in decimal degrees (-180 to 180). Optional; send with lat.
+          schema:
+            type: number
+            format: double
       responses:
         "200":
           description: Place detail
@@ -491,6 +582,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PlaceDetail"
+        "400":
+          description: Only one of lat and lon, or a coordinate out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Unauthorized — Firebase token missing or invalid.
           content:
@@ -1237,7 +1334,7 @@ components:
           example: Onyx Coffee Lab
 
     PlaceRef:
-      description: A place named inside another entity, such as a place that sells an item.
+      description: A place named inside another entity, such as a place that sells a discovery result.
       required: [id, name, type]
       properties:
         id:
@@ -1388,7 +1485,10 @@ components:
                 $ref: "#/components/schemas/Signal"
             places:
               type: array
-              description: The places that sell the item ("Sold at").
+              description: |
+                Every active place with an active listing of the item ("Sold
+                at"). With a location, nearest first, and places without one
+                (online stores) last; without, by name.
               items:
                 $ref: "#/components/schemas/ItemPlace"
             media:
@@ -1398,7 +1498,21 @@ components:
                 $ref: "#/components/schemas/ItemMedia"
 
     ItemPlace:
-      description: A place that sells an item, on the item's page.
+      description: A place that has an item, on the item's page.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - properties:
+            listing_url:
+              type: string
+              format: uri
+              description: The item's page on the place's own site. Absent without one.
+            distance_m:
+              type: number
+              description: Distance in metres from the requested point. Absent without a location, and for a place without one (an online store).
+              example: 1234.5
+
+    DiscoveryPlace:
+      description: A place that sells a discovery result.
       allOf:
         - $ref: "#/components/schemas/PlaceRef"
         - properties:
@@ -1408,7 +1522,7 @@ components:
               description: The item's page on the place's own site. Absent without one.
             distance_m:
               type: number
-              description: Distance in metres from the requested point. Only in discovery results with a location.
+              description: Distance in metres from the requested point. Only with a location.
               example: 1234.5
 
     PlaceDetail:
@@ -1439,6 +1553,28 @@ components:
                 "Other" or an inactive business.
               items:
                 $ref: "#/components/schemas/PlaceVendor"
+            other_locations:
+              type: array
+              description: |
+                The other active places this place's operator runs ("Other
+                {business} locations"), never this place. With a location,
+                nearest first, and places without one (online stores) last;
+                without, by name. Empty when `operated_by` is null or the
+                operator runs only this place. Always sent. It is left out of
+                `required` so the generated Swift initializer for PlaceDetail
+                keeps its signature.
+              items:
+                $ref: "#/components/schemas/OtherLocation"
+
+    OtherLocation:
+      description: Another place run by a place's operator, on the place's page.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - properties:
+            distance_m:
+              type: number
+              description: Distance in metres from the requested point. Absent without a location, and for a place without one (an online store).
+              example: 1234.5
 
     PlaceItem:
       description: An item available at a place, on the place's page.
@@ -1515,12 +1651,21 @@ components:
           properties:
             nearest_place:
               description: The place the item ranked best at, which weighs the place operator's trust and, with a location, the distance.
-              $ref: "#/components/schemas/ItemPlace"
+              $ref: "#/components/schemas/DiscoveryPlace"
             places:
               type: array
               description: Every active place that sells the item ("Sold at"), nearest first when a location is given.
               items:
-                $ref: "#/components/schemas/ItemPlace"
+                $ref: "#/components/schemas/DiscoveryPlace"
+
+    ItemsResponse:
+      description: A list of items (GET /items).
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ItemSummary"
 
     DiscoveryResponse:
       required: [results]

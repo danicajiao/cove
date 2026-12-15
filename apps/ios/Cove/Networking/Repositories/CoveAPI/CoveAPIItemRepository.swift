@@ -8,7 +8,8 @@ import Foundation
 
 /// `ItemRepository` implementation backed by the cove-api gateway.
 ///
-/// Calls `GET /discovery` for list feeds and `GET /items/{id}` for detail.
+/// Calls `GET /discovery` for list feeds, `GET /items/{id}` for detail and
+/// `GET /items?business_id=` for a business's items.
 /// Image URLs arrive pre-signed in the same payload, so views never need to
 /// call the image repository separately for item images.
 final class CoveAPIItemRepository: ItemRepository {
@@ -30,22 +31,19 @@ final class CoveAPIItemRepository: ItemRepository {
         return results.prefix(limit).map { DiscoveryItem(summary: $0.value1) }
     }
 
-    func fetchItem(id: String) async throws -> Components.Schemas.ItemDetail {
+    func fetchItem(id: String, lat: Double?, lon: Double?) async throws -> Components.Schemas.ItemDetail {
         do {
-            return try await api.item(id: id)
+            return try await api.item(id: id, lat: lat, lon: lon)
         } catch CoveAPIError.unexpectedStatus(404) {
             throw RepositoryError.notFound
         }
     }
 
-    /// Returns items from the general discovery feed.
-    ///
-    /// The cove-api discovery endpoint does not yet support UUID-based category
-    /// filtering (it accepts ltree path strings, not UUIDs). Until category
-    /// path lookup is added, this returns top-scored items from the full feed —
-    /// a reasonable fallback for the "similar items" shelf.
-    func fetchSimilarItems(categoryId _: String, limit: Int) async throws -> [DiscoveryItem] {
-        let results = try await api.discovery(limit: limit)
-        return results.prefix(limit).map { DiscoveryItem(summary: $0.value1) }
+    func fetchBusinessItems(businessId: String, limit: Int) async throws -> [DiscoveryItem] {
+        try await api.items(businessId: businessId, limit: limit).map { DiscoveryItem(summary: $0) }
+    }
+
+    func fetchCategories() async throws -> [Components.Schemas.CategoryNode] {
+        try await api.categories()
     }
 }

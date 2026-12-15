@@ -6,19 +6,26 @@
 import SwiftUI
 
 /// A place's page: who runs it, its vendors (for a market), the items
-/// available there, and its website and address. Matches the Figma Place
-/// View (South Pearl Street Market).
+/// available there, the operator's other locations, and its website and
+/// address. Matches the Figma Place View (South Pearl Street Market), and the
+/// Locations row of the Mango Tree Coffee place views.
 struct PlaceView: View {
     @StateObject private var viewModel: PlaceViewModel
 
-    init(placeId: String, placeRepository: PlaceRepository = CoveAPIPlaceRepository()) {
-        _viewModel = StateObject(wrappedValue: PlaceViewModel(placeId: placeId, placeRepository: placeRepository))
+    init(
+        placeId: String,
+        placeRepository: PlaceRepository = CoveAPIPlaceRepository(),
+        locate: (@MainActor () async -> HomeLocation?)? = nil
+    ) {
+        _viewModel = StateObject(
+            wrappedValue: PlaceViewModel(placeId: placeId, placeRepository: placeRepository, locate: locate)
+        )
     }
 
     var body: some View {
         Group {
             if let place = viewModel.place {
-                PlaceContent(place: place, items: viewModel.items)
+                PlaceContent(place: place, items: viewModel.items, otherLocations: viewModel.otherLocations)
             } else {
                 DetailLoadState(isLoading: viewModel.isLoading || viewModel.errorMessage == nil, errorMessage: viewModel.errorMessage) {
                     await viewModel.fetchPlace(forceRefresh: true)
@@ -32,6 +39,7 @@ struct PlaceView: View {
 private struct PlaceContent: View {
     let place: Components.Schemas.PlaceDetail
     let items: [DiscoveryItem]
+    let otherLocations: [Components.Schemas.OtherLocation]
 
     /// "Available here" shows up to four items; "See all" appears when there are more.
     private static let itemLimit = 4
@@ -50,6 +58,11 @@ private struct PlaceContent: View {
             if !items.isEmpty {
                 SectionRule()
                 availableHere
+            }
+
+            if let operatedBy = place.value1.operated_by, !otherLocations.isEmpty {
+                SectionRule()
+                otherLocationsSection(operatorName: operatedBy.name)
             }
 
             if !detailRows.isEmpty {
@@ -87,11 +100,39 @@ private struct PlaceContent: View {
 
             LazyVGrid(columns: columns, spacing: Spacing.lg) {
                 ForEach(items.prefix(Self.itemLimit), id: \.id) { item in
-                    ItemCard(item: item)
+                    ItemCard(item: item, fromPlaceId: place.value1.id)
                 }
             }
         }
         .padding(.horizontal, Spacing.xl)
+    }
+
+    // MARK: - Other locations
+
+    /// "Other {business} locations": the operator's other places as compact
+    /// cards. One place fills the width; more scroll sideways a card at a
+    /// time, each as wide as the section. "Map" does nothing until the map is built.
+    private func otherLocationsSection(operatorName: String) -> some View {
+        VStack(spacing: Spacing.lg) {
+            SectionHeader(title: "Other \(operatorName) locations", navigationText: "Map")
+                .padding(.horizontal, Spacing.xl)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Spacing.md) {
+                    ForEach(otherLocations, id: \.value1.id) { location in
+                        PlaceCard(place: location.value1, distanceM: location.value2.distance_m)
+                            .containerRelativeFrame(.horizontal) { width, _ in
+                                width - Spacing.xl * 2
+                            }
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.horizontal, Spacing.xl)
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabled()
+            .scrollDisabled(otherLocations.count < 2)
+        }
     }
 
     // MARK: - More details
@@ -162,11 +203,44 @@ private struct PlaceHeader: View {
 }
 
 #if DEBUG
-    #Preview("South Pearl Street Market") {
+    /// Previews send no location: the preview repository's distances are fixed.
+    @MainActor
+    private func placePreview(_ placeId: String, repository: PlaceRepository = PreviewPlaceRepository()) -> some View {
         TabNavigationStack {
-            PlaceView(placeId: PreviewDirectory.IDs.southPearl, placeRepository: PreviewPlaceRepository())
+            PlaceView(placeId: placeId, placeRepository: repository, locate: { nil })
         }
         .environmentObject(AppState())
         .environmentObject(FavoritesStore())
+    }
+
+    /// Mango Tree's Englewood café with two more locations, for the scrolling
+    /// row. The Denver café is preview-only; the seed has two Mango Tree places.
+    private struct SeveralLocationsPlaceRepository: PlaceRepository {
+        func fetchPlace(id _: String, lat _: Double?, lon _: Double?) async throws -> Components.Schemas.PlaceDetail {
+            let englewood = PreviewDirectory.mangoTreeEnglewood
+            let denver = Components.Schemas.PlaceSummary(
+                id: "f2000001-cafe-0000-0000-0000000000ff", name: "Mango Tree Coffee", _type: .cafe,
+                city: "Denver", state: "CO", operated_by: englewood.value1.operated_by, signals: []
+            )
+            var details = englewood.value2
+            details.other_locations = [.init(value1: denver, value2: .init(distance_m: 4800))] + (details.other_locations ?? [])
+            return .init(value1: englewood.value1, value2: details)
+        }
+    }
+
+    #Preview("South Pearl Street Market") {
+        placePreview(PreviewDirectory.IDs.southPearl)
+    }
+
+    #Preview("Mango Tree Coffee Englewood") {
+        placePreview(PreviewDirectory.IDs.mangoTreeEnglewood)
+    }
+
+    #Preview("Mango Tree Coffee Littleton") {
+        placePreview(PreviewDirectory.IDs.mangoTreeLittleton)
+    }
+
+    #Preview("Several other locations") {
+        placePreview(PreviewDirectory.IDs.mangoTreeEnglewood, repository: SeveralLocationsPlaceRepository())
     }
 #endif

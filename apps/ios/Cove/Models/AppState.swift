@@ -14,7 +14,10 @@ import SwiftUI
 enum Path: Hashable {
     case login
     case signup
-    case item(id: String)
+    /// An item's page. `fromPlaceId` is the place it was opened from, which
+    /// switches the page to the place layout (Viewing from, More at this
+    /// location); `nil` from anywhere else.
+    case item(id: String, fromPlaceId: String? = nil)
     case place(id: String)
     case business(id: String)
     /// Discovery results scoped to a category subtree. `path` is the ltree path

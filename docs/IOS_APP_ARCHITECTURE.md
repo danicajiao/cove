@@ -41,10 +41,10 @@ apps/ios/Cove/
 │   ├── Account/          # AccountSheetView (the guest sign-up sheet)
 │   ├── Business/         # BusinessView (a business's page)
 │   ├── Onboarding/       # UsernameOnboardingView, InterestOnboardingView
-│   ├── Place/            # PlaceView (a place's page, with a market's vendors)
+│   ├── Place/            # PlaceView (a place's page, with a market's vendors and the operator's other locations)
 │   ├── Profile/          # ProfileHeaderView, StatsRowView, ProfileRowView, GuestPromptCardView
 │   └── ...               # HomeView, FavoritesView, ItemDetailView, ProfileLoadErrorView, auth views
-├── Components/           # Reusable UI components (ItemCard, CategoryCard, PlaceCard, BusinessCard, SignalChip, BusinessLogo, RotatingCityBadge, FilmGrain, DetailScreen, etc.)
+├── Components/           # Reusable UI components (ItemCard, CategoryCard, PlaceCard, BusinessCard, SignalChip, BusinessLogo, ItemHeader, RatingReviews, VerificationSection, ShareButton, BookmarkButton, RotatingCityBadge, FilmGrain, DetailScreen, etc.)
 ├── Networking/           # CoveAPIClient, APIEnvironment, repositories, generated OpenAPI spec
 ├── Styles/               # Custom button styles and shadow modifiers
 ├── Constants/            # Design token constants (Spacing.swift, Radius.swift) and LevelOneCategories
@@ -142,7 +142,8 @@ Today only favoriting uses the sheet. `LikeButton` calls `requireAccount(.favori
 enum Path: Hashable {
     case login
     case signup
-    case item(id: String)
+    /// fromPlaceId: the place the item was opened from (the place layout); nil elsewhere.
+    case item(id: String, fromPlaceId: String? = nil)
     case place(id: String)
     case business(id: String)
     /// Discovery results scoped to a category subtree (ltree path + display name).
@@ -181,13 +182,22 @@ Serves `HomeView`, which matches the Figma Home view: a header over the covering
 A section that is empty or fails shows "No … yet" instead of a spinner. Previews use `PreviewHomeRepository` (`Networking/Repositories/Preview/PreviewDirectoryRepositories.swift`), which returns the Figma data.
 
 ### ItemDetailViewModel
-Serves `ItemDetailView`. Initialized with an `itemId`, it loads the item's page (`GET /items/{id}`, an `ItemDetail`) and then up to 5 similar items. It publishes `detail`, and `item` is its `ItemSummary` as a `DiscoveryItem`; the description and "Where to find it" places come from the detail's `value2`. Also manages `detailSelection` — the currently active tab, Description or About.
+Serves `ItemDetailView`, which matches the Figma item views. Initialized with an `itemId` and, when the item was opened from a place view, that place's `fromPlaceId` (`Path.item(id:fromPlaceId:)`; `ItemCard(item:fromPlaceId:)` passes it). `ItemDetailView` calls `fetch()` from `.task`: it locates the person the way Home does (`LocationProvider`, or `HomeLocation.fallback`), loads `GET /items/{id}` with `lat`/`lon` so each place has its distance, nearest first, then loads at once the maker (`GET /businesses/{id}`, for its website and whether it runs any places), the maker's items (`GET /items?business_id=&limit=5`, only without a `fromPlaceId`), the origin place (`GET /places/{id}`, only with one, for its items) and the category tree (`GET /categories`, for the header's "Parent · Category"). A section whose request fails stays hidden; only a failed item request shows the error state.
+
+It depends on three repositories, each with a `CoveAPI*` default: `ItemRepository` (`fetchItem(id:lat:lon:)`, `fetchBusinessItems(businessId:limit:)`, `fetchCategories()`), `PlaceRepository` (`fetchPlace(id:lat:lon:)`) and `BusinessRepository` (`fetchBusiness(id:)`). `CoveAPIClient` gained `item(id:lat:lon:)`, `items(businessId:limit:)` and `place(id:lat:lon:)` for them.
+
+It works out each row, up to `rowLimit` (4), and the view hides a row with nothing in it:
+
+- **From a place:** `viewingFrom` (that place only), `moreAtThisLocation` (the place's other items), `alsoAvailableAt` (every other place with the item).
+- **From anywhere else:** `makerLocations` (places with the item that the maker operates), `moreFromMaker` (its other items), `alsoAvailableAt` (places the maker doesn't operate). With an unknown maker, or one that runs no places, the first two are empty and every place is under Also available at.
+
+Above the rows: a photo carousel from `media` (the primary photo first, with page dots), the Item Header with `categoryPath` and `priceNote`, and Rating & Reviews with mock values. The header's Verification Badge is a mock Business verified until verification data exists. More details shows the Verification Section with mock content (#475) and the maker's website. The top bar has `BackButton` and `ShareButton`, which shares the item's name. Previews use `PreviewItemRepository` and `PreviewMakerRepository` (`Networking/Repositories/Preview/PreviewCatalogRepositories.swift`) with `PreviewPlaceRepository`. [Item Availability](ITEM_AVAILABILITY.md#the-place-list-on-item-details) has the product rules behind the rows.
 
 ### FavoritesViewModel
 Serves `FavoritesView`. Fetches the current user's favorites through `FavoritesRepository` (`CoveAPIFavoritesRepository`). `GET /users/me/favorites` returns each item's `ItemSummary`, most recently favorited first, so no per-item fetch is needed. Publishes `favorites: [DiscoveryItem]` and `isLoading`.
 
 ### PlaceViewModel
-Serves `PlaceView`. Initialized with a `placeId`, it loads `GET /places/{id}` through `PlaceRepository` (`CoveAPIPlaceRepository`, which calls `CoveAPIClient.place(id:)`) and publishes `place`, `isLoading` and `errorMessage`. The place carries its operator (`operated_by`, absent when the operator has no page), the operator's signals, the items available there and its vendors. `PlaceView` shows "Run by" the operator (linking to `Path.business`), a "Vendors" row of `BusinessCard`s with each vendor's schedule and note, "Available here" as `ItemCard`s, and the address and website.
+Serves `PlaceView`. Initialized with a `placeId`, it locates the person the way Home does (`LocationProvider`, or `HomeLocation.fallback`), then loads `GET /places/{id}` with `lat`/`lon` through `PlaceRepository` (`CoveAPIPlaceRepository.fetchPlace(id:lat:lon:)`, which calls `CoveAPIClient.place(id:lat:lon:)`) and publishes `place`, `isLoading` and `errorMessage`. The place carries its operator (`operated_by`, absent when the operator has no page), the operator's signals, the items available there, its vendors and `other_locations`, the operator's other places with their distances, nearest first. `otherLocations` is empty when the place has no operator. `PlaceView` shows "Run by" the operator (linking to `Path.business`), a "Vendors" row of `BusinessCard`s with each vendor's schedule and note, "Available here" as `ItemCard`s that open the item in its place layout (`fromPlaceId`), "Other {business} locations" as compact `PlaceCard`s (hidden when there are none), and the address and website.
 
 ### BusinessViewModel
 Serves `BusinessView`. Initialized with a `businessId`, it loads `GET /businesses/{id}` through `BusinessRepository` (`CoveAPIBusinessRepository`, which calls `CoveAPIClient.business(id:)`) and publishes `business`, `isLoading` and `errorMessage`. `BusinessView` shows the business's signals, the places it runs under "Their locations" and the places it sells at under "Also available at", each as a `PlaceCard` that links to `Path.place`.
@@ -362,7 +372,7 @@ The app has one model per shared gateway schema, and every card takes its Summar
 
 `DiscoveryItem` (`Models/DiscoveryItem.swift`) wraps an `ItemSummary` and adds display helpers: `madeBy` (the maker's name, or "Other"), `price` and `salePrice` in dollars, and `image`. Every list of items builds it from its Summary: discovery results, place items, favorites, and the item page's `value1`.
 
-Context schemas such as `NearbyPlace`, `PlaceVendor`, `VendorPlace` and `FavoriteItem` are `allOf`s, which swift-openapi-generator splits into `value1` (the Summary) and `value2` (the context fields). Context fields travel beside the Summary, not inside the card model: `PlaceCard` takes `distanceM` and a `detail` line (an area or a schedule), and `BusinessCard` takes a `detail` line (a vendor's schedule and note) that replaces the description. Detail pages (`ItemDetail`, `PlaceDetail`, `BusinessDetail`) split the same way.
+Context schemas such as `NearbyPlace`, `ItemPlace`, `OtherLocation`, `PlaceVendor`, `VendorPlace` and `FavoriteItem` are `allOf`s, which swift-openapi-generator splits into `value1` (the Summary) and `value2` (the context fields). Context fields travel beside the Summary, not inside the card model: `PlaceCard` takes `distanceM`, an optional `detail` line (Home passes the area) and an optional `availability` line (previews only, until there's availability data), and `BusinessCard` takes a `detail` line (a vendor's schedule and note) that replaces the description. Detail pages (`ItemDetail`, `PlaceDetail`, `BusinessDetail`) split the same way.
 
 Categories are data, served by `GET /categories`.
 
@@ -389,10 +399,10 @@ Categories are data, served by `GET /categories`.
 
 ```
 1. User taps ItemCard
-2. NavigationLink(value: Path.item(id:)) fires
-3. TabNavigationStack routes to ItemDetailView(itemId:)
-4. ViewModel init → async fetch: item + details + similar items
-5. UI renders with Description / About tabs
+2. NavigationLink(value: Path.item(id:fromPlaceId:)) fires (fromPlaceId only from a place view's Available here, or the item view's More at this location)
+3. TabNavigationStack routes to ItemDetailView(itemId:fromPlaceId:)
+4. .task → fetch: location, then the item with distances, then maker, maker's items, origin place, categories
+5. UI renders the place layout or the maker layout
 ```
 
 ### Place and Business Pages
@@ -400,10 +410,10 @@ Categories are data, served by `GET /categories`.
 ```
 1. User taps a place card on ItemDetailView, or a Place Card on Home → NavigationLink(value: Path.place(id:)).
    A Business Card on Home goes straight to step 4 via Path.business(id:)
-2. TabNavigationStack routes to PlaceView(placeId:) → PlaceViewModel → GET /places/{id}
+2. TabNavigationStack routes to PlaceView(placeId:) → PlaceViewModel → location → GET /places/{id}?lat=&lon=
 3. User taps "Run by <operator>" or a vendor's BusinessCard → Path.business(id:)
 4. TabNavigationStack routes to BusinessView(businessId:) → BusinessViewModel → GET /businesses/{id}
-5. A PlaceCard under "Their locations" or "Also available at" → Path.place(id:) again
+5. A PlaceCard under "Their locations" or "Also available at" (business view), or "Other {business} locations" (place view) → Path.place(id:) again
 ```
 
 ### Sign Out
@@ -424,7 +434,10 @@ Categories are data, served by `GET /categories`.
 |---------|----------|
 | Browse tab | Placeholder `Text` in `MainView` |
 | Search | `TextField` in `HomeView` is present but not connected |
-| Reviews | `NavigationLink` exists in `ItemDetailView` but no destination |
+| Reviews | `RatingReviews` on `ItemDetailView` shows mock values and its button does nothing |
+| Verification data | The item view's Verification Badge and Verification Section show mock content (#475) |
+| Visit lists | `BookmarkButton` on compact place cards has an empty action (#479); the item view has no bottom bar yet |
+| Section header links | "See all" and "Map" in `SectionHeader` are drawn but open nothing |
 | Profile editing | `ProfileRowView` items are not wired up |
 | Apple Sign-In | `AuthMethod.apple` referenced and the Apple button only logs the tap; sign-in flow not implemented |
 | Follow | `cove-user` follow routes and `AccountPrompt.follow` exist, but there is no follow UI yet |

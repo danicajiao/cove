@@ -16,15 +16,16 @@ protocol ItemRepository {
     func fetchHome(limit: Int) async throws -> [DiscoveryItem]
 
     /// Fetches an item's page from `GET /items/{id}`: its `ItemSummary` in
-    /// `value1`, and its description, places and media in `value2`.
+    /// `value1`, and its description, places and media in `value2`. With a
+    /// point, each place has its distance and the nearest comes first.
     ///
     /// - Throws: `RepositoryError.notFound` when no item exists for the given ID.
-    func fetchItem(id: String) async throws -> Components.Schemas.ItemDetail
+    func fetchItem(id: String, lat: Double?, lon: Double?) async throws -> Components.Schemas.ItemDetail
 
-    /// Fetches items in the same category as `categoryId`, capped at `limit` results.
-    ///
-    /// Used by `ItemDetailViewModel` to populate the "similar items" shelf.
-    /// Results may include the source item itself — callers are responsible for
-    /// filtering it out if needed.
-    func fetchSimilarItems(categoryId: String, limit: Int) async throws -> [DiscoveryItem]
+    /// Fetches up to `limit` of a business's items, newest first, for "More
+    /// from {business}" on the item view. Empty for an unknown business.
+    func fetchBusinessItems(businessId: String, limit: Int) async throws -> [DiscoveryItem]
+
+    /// Fetches the category tree, for an item's category path ("Coffee · Whole Bean").
+    func fetchCategories() async throws -> [Components.Schemas.CategoryNode]
 }
