@@ -19,7 +19,7 @@ This writes `docs/ARCHITECTURE_MAP.html` (gitignored); open it in a browser. Reb
 | Gateway routes | `r.Handle` calls on `uidProxy` handlers in `services/cove-api/cmd/api/main.go` |
 | Endpoints | `r.Get`/`Post`/... in each service's `cmd/*/main.go`, matched to its `api/openapi.yaml` |
 | "In gateway spec" | the same method and path in `services/cove-api/api/openapi.yaml` |
-| "Called by the app" | `client.<operationId>(` calls in `apps/ios/Cove/Networking/CoveAPIClient.swift` |
+| "Called by the app" | `client.<operationId>(` calls in `apps/ios/Cove/Networking/CoveAPIClient.swift` and its extension files (`CoveAPIClient+*.swift`) |
 | Reads and writes | `schema.table` names in the SQL each handler reaches, following calls up to four levels deep. `INSERT INTO`, `UPDATE` and `DELETE FROM` count as writes |
 | Tables, keys, triggers, rows | `schema.sql` run against the throwaway database |
 

@@ -4,7 +4,7 @@
 #
 # Gateway routes come from services/cove-api/cmd/api/main.go, endpoints from
 # each service's router and openapi.yaml, table access from the SQL each
-# handler reaches, and the app's calls from CoveAPIClient.swift. schema.json is
+# handler reaches, and the app's calls from CoveAPIClient*.swift. schema.json is
 # the output of schema.sql run against a database built by build_db.sh.
 require 'yaml'; require 'json'; require 'date'
 root, schema_path, out_path = ARGV
@@ -92,7 +92,9 @@ services = %w[cove-directory cove-catalog cove-user cove-media].map do |svc|
   { name: svc, title: spec[:title], version: spec[:version], eps: eps }
 end
 
-ios = File.read("#{root}/apps/ios/Cove/Networking/CoveAPIClient.swift").scan(/client\.([a-zA-Z_]+)\(/).flatten.uniq.sort
+# CoveAPIClient is split across extension files (CoveAPIClient+Directory.swift, ...).
+ios = Dir.glob("#{root}/apps/ios/Cove/Networking/CoveAPIClient*.swift").sort
+         .flat_map { |f| File.read(f).scan(/client\.([a-zA-Z_]+)\(/).flatten }.uniq.sort
 
 # ── Database ─────────────────────────────────────────────────────────────────
 tables = JSON.parse(File.read(schema_path)).map do |t|
