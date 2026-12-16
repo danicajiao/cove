@@ -3,8 +3,8 @@
 #
 #   docs/architecture-map/generate.sh [out.html]
 #
-# Writes docs/ARCHITECTURE_MAP.html (gitignored) unless given a path. Needs
-# ruby and psql. By default the throwaway database is built on the staging
+# Writes docs/ARCHITECTURE_MAP.html (committed; see README.md) unless given a
+# path. Needs ruby and psql. By default the throwaway database is built on the staging
 # CNPG pod through kubectl; set PSQL=psql and PGHOST/PGPORT/PGUSER to use a
 # Postgres with PostGIS instead (see build_db.sh).
 set -euo pipefail
