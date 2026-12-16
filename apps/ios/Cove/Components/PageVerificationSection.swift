@@ -26,6 +26,7 @@ struct PageVerificationSection<Model: ObservableObject & DetailsConfirming>: Vie
                 isConfirming: viewModel.confirmation.isConfirming,
                 onConfirm: confirm
             )
+            .verificationScrollTarget()
             .alert("Couldn't confirm", isPresented: errorShown) {
                 Button("OK", role: .cancel) {}
             } message: {

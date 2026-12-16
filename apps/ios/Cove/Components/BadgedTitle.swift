@@ -13,15 +13,39 @@ import UIKit
 ///
 /// The badge is drawn inline, as part of the text, so it can follow the last
 /// word. It's the same 24×20 slot as `VerificationBadge`.
+///
+/// On a page that adopts `scrollsToVerification(room:)`, the badge is a button
+/// that scrolls to the Verification block; the name isn't. Because the badge
+/// is part of the text, `BadgeLocator` reads where it was laid out and a
+/// 44 pt button is placed over it. VoiceOver reads the name, then the badge
+/// as a button.
 struct BadgedTitle: View {
     let name: String
     let style: TextStyle
     /// The badge after the name; none when nil.
     var badge: VerificationBadge.Level?
 
+    @Environment(\.scrollToVerification) private var scrollToVerification
+    /// Where the badge sits in the text, once it has been laid out.
+    @State private var badgeFrame: CGRect?
+
     var body: some View {
         Group {
-            if let badge {
+            if let badge, let scrollToVerification {
+                text(with: badge)
+                    .textRenderer(BadgeLocator { frame in
+                        // Read during drawing: store it on the next turn.
+                        Task { @MainActor in
+                            if badgeFrame != frame { badgeFrame = frame }
+                        }
+                    })
+                    .accessibilityLabel(name)
+                    .overlay(alignment: .topLeading) {
+                        if let badgeFrame {
+                            badgeButton(badge, at: badgeFrame, action: scrollToVerification)
+                        }
+                    }
+            } else if let badge {
                 text(with: badge)
                     .accessibilityLabel("\(name), \(badge.label)")
             } else {
@@ -33,6 +57,27 @@ struct BadgedTitle: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// A 44 pt target centered on the badge, which reads as its level.
+    /// `run` is the badge's run, which starts with the gap before it.
+    private func badgeButton(
+        _ badge: VerificationBadge.Level,
+        at run: CGRect,
+        action: ScrollToVerificationAction
+    ) -> some View {
+        let frame = CGRect(x: run.minX + InlineBadge.gap, y: run.minY, width: run.width - InlineBadge.gap, height: run.height)
+        return Button {
+            action()
+        } label: {
+            Color.clear
+                .frame(width: max(frame.width, 44), height: max(frame.height, 44))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .position(x: frame.midX, y: frame.midY)
+        .accessibilityLabel(badge.label)
+        .accessibilityHint("Shows verification details")
+    }
+
     private var nameText: Text {
         Text(name)
             .textStyle(style)
@@ -41,11 +86,32 @@ struct BadgedTitle: View {
 
     private func text(with badge: VerificationBadge.Level) -> Text {
         let badgeText = Text(Image(uiImage: InlineBadge.image(for: badge)))
+            .customAttribute(BadgeRun())
             .foregroundStyle(badge.color)
             .baselineOffset(InlineBadge.baselineOffset(centeringOn: style))
         // No space between them: the image carries the 8 pt gap, so the badge
         // never wraps onto a line by itself.
         return Text("\(nameText)\(badgeText)")
+    }
+}
+
+/// Marks the badge's run in the title so `BadgeLocator` can find it.
+private struct BadgeRun: TextAttribute {}
+
+/// Draws the title unchanged and reports the badge's frame in the text: its
+/// run's width, and the height of its line, on which it's centered.
+private struct BadgeLocator: TextRenderer {
+    let onLocate: (CGRect) -> Void
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            for run in line where run[BadgeRun.self] != nil {
+                let runBounds = run.typographicBounds.rect
+                let lineBounds = line.typographicBounds.rect
+                onLocate(CGRect(x: runBounds.minX, y: lineBounds.minY, width: runBounds.width, height: lineBounds.height))
+            }
+            context.draw(line)
+        }
     }
 }
 

@@ -46,6 +46,7 @@ struct DetailScreen<Content: View>: View {
                 .padding(.top, -Radius.xl)
             }
         }
+        .scrollsToVerification(room: VerificationScroll.roomBelowTopBar)
         .background(Color.Colors.Fills.inverse.ignoresSafeArea())
         .overlay(alignment: .top) {
             HStack {

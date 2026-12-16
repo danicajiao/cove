@@ -60,6 +60,9 @@ private struct ItemDetailContent: View {
     /// The carousel's height; the content sheet overlaps its bottom by `Radius.xl`.
     private static let photoHeight: CGFloat = 340
 
+    /// The top safe area, which the scroll view ignores.
+    @State private var topInset: CGFloat = 0
+
     var body: some View {
         ZStack(alignment: .top) {
             ScrollView {
@@ -92,6 +95,8 @@ private struct ItemDetailContent: View {
                 }
             }
             .ignoresSafeArea(edges: .top)
+            // The scroll view runs under the status bar, so the room includes it.
+            .scrollsToVerification(room: topInset + VerificationScroll.roomBelowTopBar)
 
             HStack {
                 BackButton()
@@ -101,6 +106,7 @@ private struct ItemDetailContent: View {
             .padding(.horizontal, Spacing.xl)
         }
         .background(Color.Colors.Fills.inverse.ignoresSafeArea())
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         .navigationBarHidden(true)
     }
 
