@@ -60,16 +60,11 @@ private enum InlineBadge {
     private static var cache: [VerificationBadge.Level: UIImage] = [:]
 
     /// The level's symbol drawn as `VerificationBadge` draws it (fitted to
-    /// 20×20 in the 24×20 slot), after the gap. A template, so
-    /// `foregroundStyle` colors it.
+    /// the 24×20 slot), after the gap. A template, so `foregroundStyle` colors it.
     static func image(for level: VerificationBadge.Level) -> UIImage {
         if let cached = cache[level] { return cached }
         let renderer = ImageRenderer(content:
-            Image(systemName: level.symbol)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 20, height: 20)
-                .frame(width: slot.width, height: slot.height)
+            VerificationBadge.symbol(for: level)
                 .padding(.leading, gap))
         renderer.scale = UITraitCollection.current.displayScale
         let image = (renderer.uiImage ?? UIImage()).withRenderingMode(.alwaysTemplate)
