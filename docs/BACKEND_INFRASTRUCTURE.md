@@ -1,6 +1,6 @@
 # Backend Infrastructure
 
-> **Status:** Phases 0–3 complete. The cluster is fully bootstrapped and running. `cove-api`, `cove-media`, `cove-catalog`, `cove-directory` and `cove-user` run in `cove-staging` and `cove-prod` behind the Cloudflare Tunnel. Epic #393 renamed `cove-image` to `cove-media` (#414) and split `cove-item` into `cove-catalog` and `cove-directory` (#413), and both environments were cut over in `danicajiao/homelab#73`. Guest browsing (epic #430) adds guest profiles to `cove-user` and the `X-Cove-Guest` header to the gateway; see [Guest identity](#guest-identity). Firebase Storage and Firestore have been retired; all structured data is served from Postgres via the cove-api gateway. Deploys are automated (epic #540): every push build deploys to staging, migrations run in an Argo CD PreSync Job, and prod is promoted through a homelab PR; see [CD - Services](CI_CD_WORKFLOWS.md#5-cd---services-cd-servicesyml) and [Database Migrations](DATABASE_MIGRATIONS.md#how-migrations-deploy).
+> **Status:** Phases 0–3 complete. The cluster is fully bootstrapped and running. `cove-api`, `cove-media`, `cove-catalog`, `cove-directory` and `cove-user` run in `cove-staging` and `cove-prod` behind the Cloudflare Tunnel. Epic #393 renamed `cove-image` to `cove-media` (#414) and split `cove-item` into `cove-catalog` and `cove-directory` (#413), and both environments were cut over in `danicajiao/homelab#73`. Guest browsing (epic #430) adds guest profiles to `cove-user` and the `X-Cove-Guest` header to the gateway; see [Guest identity](#guest-identity). Verification levels (epic #470) add confirmations to `cove-directory` and each page's `verification` to business, place and item detail; see [Data Model: Verification levels](DATA_MODEL.md#verification-levels). Firebase Storage and Firestore have been retired; all structured data is served from Postgres via the cove-api gateway. Deploys are automated (epic #540): every push build deploys to staging, migrations run in an Argo CD PreSync Job, and prod is promoted through a homelab PR; see [CD - Services](CI_CD_WORKFLOWS.md#5-cd---services-cd-servicesyml) and [Database Migrations](DATABASE_MIGRATIONS.md#how-migrations-deploy).
 
 ## Contents
 
@@ -29,7 +29,7 @@ flowchart TD
     API -->|"/images/*"| IMG["cove-media"]
     API -->|"/i/*"| IMGPROXY["imgproxy<br/>image transforms"]
     API -->|"/discovery · /categories · /items · /items/*"| CATALOG["cove-catalog"]
-    API -->|"/businesses · /places · /cities/*<br/>(/producers/* deprecated alias)"| DIRECTORY["cove-directory"]
+    API -->|"/businesses · /places · /cities/*<br/>/items/{id}/confirmations<br/>(/producers/* deprecated alias)"| DIRECTORY["cove-directory"]
     API -->|"/users/* · /recommendations/*"| USER["cove-user"]
 ```
 
@@ -132,8 +132,8 @@ Services drop the `-svc` suffix. The pod, K8s Service, and image name are all th
 |---|---|---|
 | `cove-api` | BFF gateway — validates Firebase token, routes to backend services | Phase 1 (deployed) |
 | `cove-media` | Image upload (`POST /images`), signed-URL serving (`GET /images/{filename}/url`), normalization to WebP, content-addressed storage in Garage | Phase 2 (deployed) |
-| `cove-catalog` | Categories, items (with sale prices), signals, `GET /discovery`, `GET /items/{id}` and `GET /items?business_id=` (a business's items). Owns the `catalog` schema | Phase 3 (split out in #413) |
-| `cove-directory` | Businesses, places, market vendors and cities: `GET /businesses/{id}` (`GET /producers/{id}` is a deprecated alias), `GET /places/{id}` (with the operator's other locations), and for Home `GET /places` (nearby places), `GET /businesses` (businesses with at least one signal) and `GET /cities/nearest` (the header photo). Owns the `directory` schema | Split out of `cove-item` in #413; businesses in #459; Home lists and cities in #499 |
+| `cove-catalog` | Categories, items (with sale prices), signals, `GET /discovery`, `GET /items/{id}` (with the item's `verification`) and `GET /items?business_id=` (a business's items). Owns the `catalog` schema | Phase 3 (split out in #413); item verification in #473 |
+| `cove-directory` | Businesses, places, market vendors and cities: `GET /businesses/{id}` (`GET /producers/{id}` is a deprecated alias), `GET /places/{id}` (with the operator's other locations), and for Home `GET /places` (nearby places), `GET /businesses` (businesses with at least one signal) and `GET /cities/nearest` (the header photo). Business and place pages return their `verification`, and `POST /businesses/{id}/confirmations`, `/places/{id}/confirmations` and `/items/{id}/confirmations` record "Confirm details". Owns the `directory` schema | Split out of `cove-item` in #413; businesses in #459; Home lists and cities in #499; confirmations in #472 |
 | `cove-user` | User profiles (including guest profiles), interests, `GET /recommendations/categories`, `POST /users/me/activity`. The same binary runs `cove-user cleanup-guests` | Phase 3 (complete) |
 
 In Kubernetes, each service runs as a `Deployment` in `cove-staging` or `cove-prod`, with a matching `Service` of the same name. `cove-user` also has a daily `CronJob` that runs `cleanup-guests` (see [Guest identity](#guest-identity)).
@@ -304,6 +304,8 @@ Guests are Firebase anonymous users. The auth middleware in `cove-api` marks a c
 - **Last seen.** `TouchLastSeen` middleware updates `profile.users.last_seen_at` on authenticated requests, at most once a day per user.
 - **Cleanup.** `cove-user cleanup-guests` (`internal/cleanup/guests.go`) deletes guests with no username whose `last_seen_at` is more than `GuestIdleDays` (30) days old, then exits. Their interests, flags and activity go with them through `ON DELETE CASCADE`. A daily `CronJob` in the homelab repo runs it at 03:30 America/Denver (`apps/cove/base/cove-user/cronjob-cleanup-guests.yaml`, added in `danicajiao/homelab#77`). The prod overlay keeps it suspended until the guest browsing epic is promoted to `cove-prod`.
 
+`cove-directory` has its own `AccountRequiredMiddleware` on the confirm routes (`POST /businesses/{id}/confirmations`, `/places/{id}/confirmations` and `/items/{id}/confirmations`), which answer a guest the same way. The gateway doesn't block guests itself. It sends `/items/{id}/confirmations` to `cove-directory`, while every other `/items/*` path goes to `cove-catalog`: chi picks the most specific route, so the order they're registered in doesn't matter.
+
 Firebase App Check and rate limits for anonymous sign-ins are out of scope for now.
 
 ### When to revisit
@@ -445,6 +447,7 @@ See [Data Model](DATA_MODEL.md) for the canonical schema (business / place / ite
 
 - Self-serve onboarding flow (business + place, business/individual verification)
 - Business and place profile management, including a market's vendors; trust-signal verification
+- Claiming a page and suggested edits. Verification levels already read `claimed_at` and `directory.upheld_reports` (epic #470), which are set by hand until these ship
 - Business-facing dashboard API (separate iOS/web surface)
 
 ---
