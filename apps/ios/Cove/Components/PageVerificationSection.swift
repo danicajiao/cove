@@ -62,3 +62,53 @@ struct PageVerificationSection<Model: ObservableObject & DetailsConfirming>: Vie
         }
     }
 }
+
+#if DEBUG
+    /// Jarman and Co's page, with a confirm request that fails with `error`.
+    private struct RefusingBusinessRepository: BusinessRepository {
+        let error: Error
+
+        func fetchBusiness(id: String) async throws -> Components.Schemas.BusinessDetail {
+            try await PreviewBusinessRepository().fetchBusiness(id: id)
+        }
+
+        func confirmBusiness(id _: String) async throws -> Components.Schemas.Verification {
+            try await Task.sleep(for: .milliseconds(600))
+            throw error
+        }
+    }
+
+    /// The section on its own, with the sign-up sheet `MainView` shows for `appState.accountPrompt`.
+    private struct PageVerificationPreview: View {
+        @StateObject private var appState = AppState()
+        @StateObject private var viewModel: BusinessViewModel
+
+        init(repository: BusinessRepository) {
+            _viewModel = StateObject(wrappedValue: BusinessViewModel(businessId: PreviewDirectory.IDs.jarman, businessRepository: repository))
+        }
+
+        var body: some View {
+            PageVerificationSection(page: .business(name: "Jarman and Co"), viewModel: viewModel)
+                .padding(.horizontal, Spacing.xl)
+                .environmentObject(appState)
+                .sheet(item: $appState.accountPrompt, onDismiss: appState.cancelAccountPrompt) { prompt in
+                    AccountSheetView(prompt: prompt)
+                        .environmentObject(appState)
+                }
+                .task { await viewModel.fetchBusiness() }
+        }
+    }
+
+    #Preview("Confirms") {
+        PageVerificationPreview(repository: PreviewBusinessRepository())
+    }
+
+    #Preview("Guest: sign-up sheet") {
+        // The gateway refuses a guest with 403 account_required: the sheet opens and the block stays as it was.
+        PageVerificationPreview(repository: RefusingBusinessRepository(error: CoveAPIError.accountRequired))
+    }
+
+    #Preview("Fails: alert") {
+        PageVerificationPreview(repository: RefusingBusinessRepository(error: URLError(.notConnectedToInternet)))
+    }
+#endif

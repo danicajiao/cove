@@ -246,3 +246,11 @@ private struct AccountPromptContent: View {
                 .environmentObject(AppState())
         }
 }
+
+#Preview("Confirm details") {
+    Color.Colors.Backgrounds.primary
+        .sheet(isPresented: .constant(true)) {
+            AccountSheetView(prompt: .confirmDetails)
+                .environmentObject(AppState())
+        }
+}
