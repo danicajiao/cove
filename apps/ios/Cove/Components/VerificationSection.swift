@@ -14,15 +14,18 @@ import SwiftUI
 ///   person has confirmed, the link says so.
 /// - Claimed (Business verified): "Suggest an edit".
 ///
-/// The copy follows "What the Verification section asks for" in
-/// `docs/DATA_MODEL.md`. Claiming and suggested edits aren't built yet, so
+/// The prompts follow "What the Verification section asks for" in
+/// `docs/DATA_MODEL.md`, with the wording settled on #475: "Know about
+/// {business}?", "Been to {place}?" and "Bought or seen this lately?", each
+/// followed by "Help others by confirming the details." Claimed pages offer
+/// only "Suggest an edit". Claiming and suggested edits aren't built yet, so
 /// their links show a "Coming soon" alert.
 struct VerificationSection: View {
     /// The kind of page, with the names its copy uses.
     enum Page {
         case business(name: String)
         /// A place, with the business that runs it: claiming a place claims its operator.
-        case place(operatorName: String?)
+        case place(name: String, operatorName: String?)
         /// An item, with its maker. Items are claimed through their maker, so
         /// they have no claim prompt.
         case item(makerName: String?)
@@ -148,7 +151,7 @@ extension VerificationSection {
         case .business_verified:
             return switch page {
             case let .business(name): "Claimed by \(name)"
-            case let .place(operatorName): "Managed by \(operatorName ?? "its business")"
+            case let .place(_, operatorName): "Managed by \(operatorName ?? "its business")"
             case let .item(makerName): "Listed by \(makerName ?? "its maker")"
             }
         case .community_verified:
@@ -165,13 +168,13 @@ extension VerificationSection {
         if verification.level == .business_verified {
             return switch page {
             case let .business(name): "\(name) manages this page. See something out of date?"
-            case let .place(operatorName): "\(operatorName ?? "Its business") manages this page. See something out of date?"
+            case let .place(_, operatorName): "\(operatorName ?? "Its business") manages this page. See something out of date?"
             case let .item(makerName): "\(makerName ?? "Its maker") manages this listing. See something out of date?"
             }
         }
         return switch page {
-        case let .business(name): "Been to \(name)? Help others by confirming the details."
-        case .place: "Been to this location? Help others by confirming the address and hours."
+        case let .business(name): "Know about \(name)? Help others by confirming the details."
+        case let .place(name, _): "Been to \(name)? Help others by confirming the details."
         case .item: "Bought or seen this lately? Help others by confirming the details."
         }
     }
@@ -182,7 +185,7 @@ extension VerificationSection {
         guard verification.level != .business_verified else { return nil }
         return switch page {
         case let .business(name): "Run \(name)? Claim this page to manage it."
-        case let .place(operatorName): "Run \(operatorName ?? "this place")? Claim this page to manage it."
+        case let .place(_, operatorName): "Run \(operatorName ?? "this place")? Claim this page to manage it."
         case .item: nil
         }
     }
@@ -237,10 +240,13 @@ private struct TightLabelStyle: LabelStyle {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 VerificationSection(page: .business(name: "Jarman and Co"), verification: .preview(.community_added, count: 2))
-                VerificationSection(page: .place(operatorName: "Jarman and Co"), verification: .preview(.community_added, count: 0))
+                VerificationSection(
+                    page: .place(name: "South Pearl Street Market", operatorName: "Jarman and Co"),
+                    verification: .preview(.community_added, count: 0)
+                )
                 VerificationSection(page: .item(makerName: nil), verification: .preview(.community_verified, count: 23))
                 VerificationSection(
-                    page: .place(operatorName: "Mango Tree Coffee"),
+                    page: .place(name: "Mango Tree Coffee", operatorName: "Mango Tree Coffee"),
                     verification: .preview(.community_verified, count: 4, mine: true)
                 )
                 VerificationSection(page: .business(name: "Mango Tree Coffee"), verification: .preview(.business_verified, count: 3))

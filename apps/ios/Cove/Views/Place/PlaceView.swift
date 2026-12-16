@@ -75,7 +75,10 @@ private struct PlaceContent: View {
                 MoreDetailsSection(
                     rows: detailRows,
                     leading: viewModel.verification.map { _ in
-                        PageVerificationSection(page: .place(operatorName: place.value1.operated_by?.name), viewModel: viewModel)
+                        PageVerificationSection(
+                            page: .place(name: place.value1.name, operatorName: place.value1.operated_by?.name),
+                            viewModel: viewModel
+                        )
                     }
                 )
             }
