@@ -100,17 +100,30 @@ func registerProtectedRoutes(r chi.Router, verifier covauth.TokenVerifier, u ups
 
 		// cove-catalog: discovery, category tree, the item list (a business's
 		// items) and item detail. chi's "/items/*" doesn't match "/items".
+		// /items/{id}/confirmations goes to cove-directory instead (below).
 		catalogHandler := uidProxy("cove-catalog", u.catalog)
 		r.Handle("/discovery", catalogHandler)
 		r.Handle("/categories", catalogHandler)
 		r.Handle("/items", catalogHandler)
 		r.Handle("/items/*", catalogHandler)
 
-		// cove-directory: business and place detail, the Home lists and the
-		// nearest city. /producers/* is a deprecated alias of /businesses/*,
-		// kept until an iOS build that calls /businesses/{id} has shipped;
-		// cove-directory serves both. chi's "/x/*" doesn't match "/x", so the
-		// list routes are registered on their own.
+		// cove-directory: business and place detail, the Home lists, the
+		// nearest city and confirmations. /producers/* is a deprecated alias
+		// of /businesses/*, kept until an iOS build that calls
+		// /businesses/{id} has shipped; cove-directory serves both. chi's
+		// "/x/*" doesn't match "/x", so the list routes are registered on
+		// their own.
+		//
+		// Confirmations ("Confirm details") are recorded by cove-directory for
+		// every page. /businesses/*/confirmations and /places/*/confirmations
+		// already match the catch-alls; items live in cove-catalog, so
+		// /items/{id}/confirmations is registered here. chi picks the most
+		// specific match whatever the registration order (static segments,
+		// then {params}, then "*"), so this wins over "/items/*" for that one
+		// path, and /items/{id} and every other /items/* path still go to
+		// cove-catalog. Guests aren't blocked here: cove-directory answers
+		// them 403 account_required from X-Cove-Guest, as cove-user does for
+		// favorites and follows.
 		directoryHandler := uidProxy("cove-directory", u.directory)
 		r.Handle("/businesses", directoryHandler)
 		r.Handle("/businesses/*", directoryHandler)
@@ -118,6 +131,7 @@ func registerProtectedRoutes(r chi.Router, verifier covauth.TokenVerifier, u ups
 		r.Handle("/places", directoryHandler)
 		r.Handle("/places/*", directoryHandler)
 		r.Handle("/cities/*", directoryHandler)
+		r.Handle("/items/{id}/confirmations", directoryHandler)
 
 		// cove-user: profile, favorites, follows, interests, activity,
 		// and personalized category recommendations.

@@ -15,7 +15,7 @@ func TestRegisterProtectedRoutes_RoutesToUpstream(t *testing.T) {
 	hits := map[string]string{}
 	newUpstream := func(name string) *httptest.Server {
 		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			hits[name] = r.URL.Path
+			hits[name] = r.Method + " " + r.URL.Path
 			w.WriteHeader(http.StatusOK)
 		}))
 	}
@@ -37,25 +37,34 @@ func TestRegisterProtectedRoutes_RoutesToUpstream(t *testing.T) {
 	})
 
 	tests := []struct {
+		method   string
 		path     string
 		upstream string
 	}{
-		{"/businesses/biz-1", "cove-directory"},
-		{"/producers/biz-1", "cove-directory"}, // deprecated alias
-		{"/places/place-1", "cove-directory"},
-		{"/places", "cove-directory"},
-		{"/businesses", "cove-directory"},
-		{"/cities/nearest", "cove-directory"},
-		{"/items/item-1", "cove-catalog"},
-		{"/items", "cove-catalog"},
-		{"/discovery", "cove-catalog"},
-		{"/users/me/follows", "cove-user"},
-		{"/images", "cove-media"},
+		{http.MethodGet, "/businesses/biz-1", "cove-directory"},
+		{http.MethodGet, "/producers/biz-1", "cove-directory"}, // deprecated alias
+		{http.MethodGet, "/places/place-1", "cove-directory"},
+		{http.MethodGet, "/places", "cove-directory"},
+		{http.MethodGet, "/businesses", "cove-directory"},
+		{http.MethodGet, "/cities/nearest", "cove-directory"},
+		{http.MethodGet, "/items/item-1", "cove-catalog"},
+		{http.MethodGet, "/items", "cove-catalog"},
+		{http.MethodGet, "/discovery", "cove-catalog"},
+		{http.MethodGet, "/users/me/follows", "cove-user"},
+		{http.MethodGet, "/images", "cove-media"},
+		// Confirmations all go to cove-directory, including the item one,
+		// which wins over cove-catalog's "/items/*".
+		{http.MethodPost, "/businesses/biz-1/confirmations", "cove-directory"},
+		{http.MethodPost, "/places/place-1/confirmations", "cove-directory"},
+		{http.MethodPost, "/items/item-1/confirmations", "cove-directory"},
+		// Other paths under an item still go to cove-catalog.
+		{http.MethodGet, "/items/item-1/confirmations/extra", "cove-catalog"},
+		{http.MethodGet, "/items/confirmations", "cove-catalog"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
+		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			clear(hits)
-			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			req := httptest.NewRequest(tt.method, tt.path, nil)
 			req.Header.Set("Authorization", "Bearer token")
 			rr := httptest.NewRecorder()
 			r.ServeHTTP(rr, req)
@@ -66,8 +75,8 @@ func TestRegisterProtectedRoutes_RoutesToUpstream(t *testing.T) {
 			if len(hits) != 1 {
 				t.Fatalf("upstreams hit: got %v, want only %s", hits, tt.upstream)
 			}
-			if got, ok := hits[tt.upstream]; !ok || got != tt.path {
-				t.Errorf("upstream %s: got hits %v, want path %s", tt.upstream, hits, tt.path)
+			if got, ok := hits[tt.upstream]; !ok || got != tt.method+" "+tt.path {
+				t.Errorf("upstream %s: got hits %v, want %s %s", tt.upstream, hits, tt.method, tt.path)
 			}
 		})
 	}
@@ -91,6 +100,75 @@ func TestRegisterProtectedRoutes_RequiresToken(t *testing.T) {
 		r.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
 		if rr.Code != http.StatusUnauthorized {
 			t.Errorf("%s without token: got %d, want 401", path, rr.Code)
+		}
+	}
+	for _, path := range []string{"/businesses/biz-1/confirmations", "/places/place-1/confirmations", "/items/item-1/confirmations"} {
+		rr := httptest.NewRecorder()
+		r.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, path, nil))
+		if rr.Code != http.StatusUnauthorized {
+			t.Errorf("POST %s without token: got %d, want 401", path, rr.Code)
+		}
+	}
+}
+
+// TestRegisterProtectedRoutes_ConfirmationsForGuests checks the gateway
+// doesn't block confirmations itself: each confirm request reaches
+// cove-directory with X-Cove-Guest set from the token, and the upstream's
+// answer (403 account_required for a guest, the new verification for a
+// signed-up user) comes back unchanged. The upstream stands in for
+// cove-directory's AccountRequiredMiddleware.
+func TestRegisterProtectedRoutes_ConfirmationsForGuests(t *testing.T) {
+	const verification = `{"level":"community_added","confirmation_count":1,"confirmed_by_me":true}`
+	var reached []string
+	directory := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached = append(reached, r.Method+" "+r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("X-Cove-Guest") == "true" {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":"account_required"}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(verification))
+	}))
+	defer directory.Close()
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("confirm request reached the wrong upstream: %s %s", r.Method, r.URL.Path)
+	}))
+	defer other.Close()
+
+	tests := []struct {
+		name     string
+		provider string
+		status   int
+		body     string
+	}{
+		{"guest", "anonymous", http.StatusForbidden, `{"error":"account_required"}`},
+		{"signed up", "password", http.StatusOK, verification},
+	}
+	for _, tt := range tests {
+		r := chi.NewRouter()
+		registerProtectedRoutes(r, stubVerifier{provider: tt.provider}, upstreams{
+			media: other.URL, catalog: other.URL, directory: directory.URL, user: other.URL,
+		})
+		for _, path := range []string{"/businesses/biz-1/confirmations", "/places/place-1/confirmations", "/items/item-1/confirmations"} {
+			t.Run(tt.name+" "+path, func(t *testing.T) {
+				reached = nil
+				req := httptest.NewRequest(http.MethodPost, path, nil)
+				req.Header.Set("Authorization", "Bearer token")
+				rr := httptest.NewRecorder()
+				r.ServeHTTP(rr, req)
+
+				if len(reached) != 1 || reached[0] != "POST "+path {
+					t.Fatalf("cove-directory got %v, want [POST %s]", reached, path)
+				}
+				if rr.Code != tt.status {
+					t.Errorf("status: got %d, want %d", rr.Code, tt.status)
+				}
+				if rr.Body.String() != tt.body {
+					t.Errorf("body: got %q, want %q", rr.Body.String(), tt.body)
+				}
+			})
 		}
 	}
 }

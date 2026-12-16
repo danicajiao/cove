@@ -429,7 +429,7 @@ paths:
   /items/{id}/confirmations:
     post:
       operationId: confirmItem
-      summary: Confirm a item's details
+      summary: Confirm an item's details
       description: |
         Records that the caller confirms this item's details ("Confirm
         details") and returns its new verification. One confirmation per
