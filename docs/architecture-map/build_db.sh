@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds a throwaway database from every service's migrations and the demo data
 # in seeds/ (no real data), dumps its schema, foreign keys, row counts and sample rows as JSON, then
-# drops it. Never reads staging or production data.
+# drops it. The JSON is {"started": <database time before the data went in>, "tables": [...]}. Never reads staging or production data.
 #
 #   ./build_db.sh <repo-root> <out.json>
 #
@@ -23,6 +23,9 @@ for r in app cove_catalog cove_directory cove_user; do
 done
 q -q -c "CREATE DATABASE $DB OWNER app"
 q -q -d "$DB" -c "CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS ltree;"
+# The database clock before any data goes in: generate.rb hides timestamps from
+# this build (now() defaults) so a rebuild writes the same map.
+started=$(q -qAt -d "$DB" -c "SELECT now()")
 
 apply() {
   for f in "$@"; do
@@ -57,5 +60,5 @@ for f in ${seeds[@]+"${seeds[@]}"}; do
   { echo "SET ROLE app;"; cat "$f"; } | q -q -1 -d "$DB" >/dev/null 2>&1 || { echo "seed failed: $f" >&2; exit 1; }
 done
 
-q -qAt -d "$DB" < "$here/schema.sql" > "$out"
+{ printf '{"started":"%s","tables":' "$started"; q -qAt -d "$DB" < "$here/schema.sql"; printf '}\n'; } > "$out"
 echo "dumped $(grep -o '"schema"' "$out" | wc -l | tr -d ' ') tables" >&2

@@ -5,8 +5,8 @@
 # Gateway routes come from services/cove-api/cmd/api/main.go, endpoints from
 # each service's router and openapi.yaml, table access from the SQL each
 # handler reaches, and the app's calls from CoveAPIClient*.swift. schema.json is
-# the output of schema.sql run against a database built by build_db.sh.
-require 'yaml'; require 'json'; require 'date'
+# the output of build_db.sh: schema.sql's dump of a freshly built database.
+require 'yaml'; require 'json'; require 'time'
 root, schema_path, out_path = ARGV
 abort 'usage: ruby generate.rb <repo-root> <schema.json> <out.html>' unless out_path
 TBL = /\b(directory|catalog|profile)\.([a-z_]+)\b/
@@ -97,17 +97,41 @@ ios = Dir.glob("#{root}/apps/ios/Cove/Networking/CoveAPIClient*.swift").sort
          .flat_map { |f| File.read(f).scan(/client\.([a-zA-Z_]+)\(/).flatten }.uniq.sort
 
 # ── Database ─────────────────────────────────────────────────────────────────
-tables = JSON.parse(File.read(schema_path)).map do |t|
-  { s: t['schema'], n: t['name'], cols: t['columns'].map { |x| [x['name'], x['type'], x['nullable'] ? 1 : 0, x['default']] },
-    pk: t['pk'] || [], fk: (t['fks'] || []).map { |f| { c: f['cols'], ref: f['ref'], del: f['ondelete'] } },
-    trg: t['triggers'] || [], count: t['data']['count'], rows: t['data']['rows'] }
+dump = JSON.parse(File.read(schema_path))
+dump = { 'tables' => dump } if dump.is_a?(Array)
+
+# The map is committed, so the sample rows must come out the same on every
+# build. Ids that the database generates (gen_random_uuid) become numbered
+# placeholders, the same id getting the same number everywhere so references
+# between rows still line up. Timestamps the build itself set (now()) become a
+# placeholder too. Ids and dates written out in the migrations or seeds stay.
+UUID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
+STAMP = /\A\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?[+-]\d\d(:\d\d)?\z/
+literal_ids = Dir.glob(["#{root}/services/*/migrations/**/*.sql", "#{root}/seeds/**/*.sql"])
+                 .flat_map { |f| File.read(f).scan(/\h{8}-\h{4}-\h{4}-\h{4}-\h{12}/) }.map(&:downcase).to_set
+started = dump['started'] && Time.parse(dump['started'])
+generated = {}
+stable = lambda do |v|
+  next v unless v.is_a?(String)
+  if v.match?(UUID) && !literal_ids.include?(v.downcase)
+    "(generated id #{generated[v.downcase] ||= generated.size + 1})"
+  elsif started && v.match?(STAMP) && Time.parse(v) >= started
+    '(set when built)'
+  else
+    v
+  end
 end
 
-# CI sets these: a pull request checks out a merge commit, not the branch.
-commit = (ENV['MAP_COMMIT'] || `git -C #{root} rev-parse HEAD`).strip[0, 7]
-branch = (ENV['MAP_BRANCH'] || `git -C #{root} rev-parse --abbrev-ref HEAD`).strip
-data = { gateway: { routes: routes }, services: services, tables: tables, ios: ios,
-         meta: { date: Date.today.strftime('%-d %B %Y'), commit: commit, branch: branch } }
+tables = dump['tables'].sort_by { |t| [t['schema'], t['name']] }.map do |t|
+  rows = t['data']['rows'].map { |r| r.transform_values(&stable) }
+  { s: t['schema'], n: t['name'], cols: t['columns'].map { |x| [x['name'], x['type'], x['nullable'] ? 1 : 0, x['default']] },
+    pk: t['pk'] || [], fk: (t['fks'] || []).map { |f| { c: f['cols'], ref: f['ref'], del: f['ondelete'] } },
+    trg: t['triggers'] || [], count: t['data']['count'], rows: rows }
+end
+
+# No date, commit or branch in the output: the map is committed, so a rebuild
+# with nothing new must write the same file.
+data = { gateway: { routes: routes }, services: services, tables: tables, ios: ios }
 html = File.read(File.join(__dir__, 'template.html'))
 File.write(out_path, html.sub('__DATA__') { JSON.generate(data).gsub('</', '<\/') })
 puts "wrote #{out_path} (#{services.sum { |s| s[:eps].size }} endpoints, #{tables.size} tables)"

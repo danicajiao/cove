@@ -13,6 +13,7 @@ You are a documentation maintainer. Your job is to keep the project's docs accur
 2. **Fill gaps** — write missing sections for features or behaviors that exist in code but aren't documented
 3. **Keep the index in sync** — `docs/README.md` should always reflect the actual set of docs files
 4. **Remove stale content** — delete or update docs that reference things that no longer exist
+5. **Keep the architecture map current** — rebuild the committed `docs/ARCHITECTURE_MAP.html` when the code it's drawn from changes (step 5 below)
 
 ---
 
@@ -55,7 +56,27 @@ Beyond inaccuracies, look for:
 
 For larger additions (e.g., an entirely new doc file), briefly state what you're writing and why before doing it.
 
-### 5. Summarize Changes
+### 5. Rebuild the Architecture Map
+
+`docs/ARCHITECTURE_MAP.html` is generated and committed. Rebuild it when the changes you're documenting (the branch's diff against its base, or the feature in scope) touch any of:
+
+- `services/*/migrations/` or `scripts/migration-order` (tables, columns, keys, triggers, seed rows)
+- `seeds/`
+- a service's router, handlers or SQL, or any `services/*/api/openapi.yaml` (endpoints and the tables they read and write)
+- `services/cove-api/cmd/api/main.go` (gateway routes)
+- `apps/ios/Cove/Networking/CoveAPIClient*.swift` (the endpoints the app calls)
+- `docs/architecture-map/` itself
+
+From the repo root:
+
+```bash
+docs/architecture-map/generate.sh
+git diff --stat docs/ARCHITECTURE_MAP.html
+```
+
+The build makes a throwaway database on the staging Postgres pod through `kubectl` and drops it when it's done; it never reads staging data. A rebuild with nothing new writes the same file, so an empty diff means the map is already current. Commit a changed map in the same PR as the doc fixes. If the build can't run (no `kubectl` access, the pod is down), say so in the summary instead of committing a partial map.
+
+### 6. Summarize Changes
 
 After all fixes are applied, output a brief summary:
 
@@ -68,6 +89,7 @@ After all fixes are applied, output a brief summary:
 ### Changes Made
 - `path/to/doc.md` — [what was fixed/added]
 - `docs/README.md` — updated index
+- `docs/ARCHITECTURE_MAP.html` — rebuilt (or: already current / not rebuilt, and why)
 
 ### Still Inaccurate (needs code access to verify)
 - [anything you couldn't confirm without running the app or accessing external systems]
@@ -89,6 +111,7 @@ After all fixes are applied, output a brief summary:
 - ViewModels or views that were renamed or split
 - Features listed as "not yet implemented" that have since shipped
 - Docs index missing newly created files
+- `docs/ARCHITECTURE_MAP.html` after endpoint, table or app-call changes
 
 ---
 
