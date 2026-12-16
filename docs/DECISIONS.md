@@ -8,6 +8,16 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ## 2026-12 · Verification levels (epic [#470](https://github.com/danicajiao/cove/issues/470))
 
+### Levels are computed on read, from one shared rule
+**Decision:** no level is stored. Each read of a business, place or item page works it out from the page's claim, confirmations and upheld reports. A page is Business verified when it's claimed; a place also when its operator is, and an item when its maker is. The rule and the query live in `packages/entity/verification.go`, which cove-directory (business and place pages, every confirm route) and cove-catalog (item detail) both use.
+**Why:** a level changes as confirmations age out of the 6-month window, with no write to trigger a recompute. One shared rule means the item page and the item's confirm response always report the same level.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#473](https://github.com/danicajiao/cove/issues/473)
+
+### Claimed pages ask only for "Suggest an edit"
+**Decision:** an unclaimed page asks for "Confirm details", then "Claim this page" on businesses and places. A claimed page shows only "Suggest an edit", never "Confirm details". Every confirm prompt ends the same way: "Know about {business}?", "Been to {place}?" and "Bought or seen this lately?", each followed by "Help others by confirming the details."
+**Why:** confirmations don't set a claimed page's level, and the business manages the page, so the useful thing to ask for is a correction. The shared ending doesn't need rewording if more things become confirmable.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#475](https://github.com/danicajiao/cove/issues/475)
+
 ### Every page counts only its own confirmations
 **Decision:** a business, place or item is Community verified at 3 independent confirmations of its own page, from the last 6 months and after its own latest upheld report. A business's places' confirmations don't count toward it, and its confirmations don't count toward its places; a business with places and one without follow the same rule. A claim still makes a page Business verified. A business's `confirmation_count` is its own page's count, so the level still matches the count shown. The link between a business and the places it runs is checked from both sides: confirming a business confirms its list of locations, confirming a place confirms who runs it, and each counts toward its own page.
 **Why:** what you confirm is what gets verified. A business page vouches for the business's own facts (its description, website, Based in and locations) and a place for its own (that it exists and is open, its address and hours), so confirming a place's hours shouldn't verify a business's website or description. The level still matches the count shown, so "Confirmed by 3 people" always means verified.
@@ -30,7 +40,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ### Planned: "Suggest an edit" is the one flow for a page's facts being wrong
 **Status:** planned, not built.
-**Decision:** "Suggest an edit" is the one flow for saying a page is wrong: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". It replaces "Report an issue" on claimed pages, so every page offers Confirm details and Suggest an edit. An accepted edit resets the page's confirmations, the same as an upheld report.
+**Decision:** "Suggest an edit" is the one flow for saying a page is wrong: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". On a claimed page it's the only prompt, with no Confirm details; unclaimed pages show Confirm details. An accepted edit resets the page's confirmations, the same as an upheld report. Until it's built, the app's "Suggest an edit" link shows a "Coming soon" alert.
 **Why:** every way a page can be wrong ends in the same thing, a change to its facts, so one flow covers them all, claimed or not. An accepted edit means the confirmed facts changed, so earlier confirmations no longer vouch for the page, as with an upheld report.
 **Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · epic [#470](https://github.com/danicajiao/cove/issues/470)
 

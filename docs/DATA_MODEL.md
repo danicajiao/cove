@@ -1,6 +1,6 @@
 # Data Model
 
-> **Status:** Canonical data-model + services document (December 2026). This revision describes businesses operating places from epic #459: every place has one operating business, "producer" is renamed "business" throughout, signals attach to businesses and items only, and markets list their vendors. The Home screen epic (#499) added sale prices, short signal labels, card labels on businesses and places, cities, and the Figma seed data. It builds on the place model from epic #393, including the split of `cove-item` into `cove-catalog` and `cove-directory` (#413); the gateway, CI and homelab changes land in #398, #415 and #416. Phase 3 is complete — `cove-catalog` and `cove-user` are deployed to `cove-staging` (prod promotion follows the integration-branch merge to `main`) and the iOS app calls them via the cove-api gateway. Firebase Firestore and Storage have been retired. For cluster and phase plan see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md); for Postgres mechanics see [Postgres Primer](POSTGRES_PRIMER.md); for the image pipeline see [Media Architecture](MEDIA_ARCHITECTURE.md); for item kinds, secondhand items and visit lists see [Item Availability](ITEM_AVAILABILITY.md).
+> **Status:** Canonical data-model + services document (December 2026). This revision describes businesses operating places from epic #459: every place has one operating business, "producer" is renamed "business" throughout, signals attach to businesses and items only, and markets list their vendors. The Home screen epic (#499) added sale prices, short signal labels, card labels on businesses and places, cities, and the Figma seed data. Epic #470 added [verification levels](#verification-levels): confirmations, claims and upheld reports, with each page's level computed on read. It builds on the place model from epic #393, including the split of `cove-item` into `cove-catalog` and `cove-directory` (#413); the gateway, CI and homelab changes land in #398, #415 and #416. Phase 3 is complete — `cove-catalog` and `cove-user` are deployed to `cove-staging` (prod promotion follows the integration-branch merge to `main`) and the iOS app calls them via the cove-api gateway. Firebase Firestore and Storage have been retired. For cluster and phase plan see [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md); for Postgres mechanics see [Postgres Primer](POSTGRES_PRIMER.md); for the image pipeline see [Media Architecture](MEDIA_ARCHITECTURE.md); for item kinds, secondhand items and visit lists see [Item Availability](ITEM_AVAILABILITY.md).
 
 ## Contents
 
@@ -202,7 +202,7 @@ See [Category Taxonomy](CATEGORY_TAXONOMY.md#places-reach-eat--drink-three-ways)
 
 ## Listings and ownership
 
-> **Status:** Planned, not built (Product Brief amendments A10 to A12). Today every listing is seeded by a migration and managed by Cove.
+> **Status:** Planned, not built (Product Brief amendments A10 to A12), except [Verification levels](#verification-levels), which shipped in epic #470. Today every listing is seeded by a migration and managed by Cove.
 
 A listing can start with Cove or with the community, and the business can claim it later. Claiming gives a business control of its page. It gives no control over what the community says and no advantage in ranking.
 
@@ -228,22 +228,26 @@ The owner portal is a web app first, backed by `cove-directory`. Quick tasks can
 
 ### Verification levels
 
+> **Status:** Built in epic #470. cove-directory `000015_confirmations` adds `claimed_at`, `directory.confirmations`, the `directory.independent_confirmations` view and `directory.upheld_reports` ([`directory` schema](#directory-schema)). The rule lives in `packages/entity/verification.go`, which cove-directory and cove-catalog share. Business, place and item detail return a `verification` object, and `POST /businesses/{id}/confirmations`, `/places/{id}/confirmations` and `/items/{id}/confirmations` record "Confirm details". Not built yet: claiming, "Suggest an edit" and the review queue. Until they ship, `claimed_at` and `upheld_reports` rows are set by hand.
+
 Every business, place and item page shows one of three levels, in its header badge and its Verification section. A level says how sure Cove is that the page's facts are right. It says nothing about values: trust signals do that.
+
+**Levels are computed on read, never stored.** Each read works the level out from the page's claim, its confirmations and its upheld reports.
 
 | Level | Means | Reached by |
 |---|---|---|
 | **Community added** | Someone submitted it, and Cove's review found it real and local | A member's submission, approved by Cove |
 | **Community verified** | Several other people independently say it's right, recently | Confirmations (below) |
-| **Business verified** | The business claimed it and manages it | A claim |
+| **Business verified** | The business claimed it and manages it | A claim: of the business page; of the place or its operator; of an item's maker |
 
-**Community added becomes Community verified at 3 confirmations within 6 months, with no unresolved flags.**
+**Community added becomes Community verified at 3 independent confirmations from the last 6 months, all made after the page's latest upheld report.**
 
-- **A confirmation** is someone answering "Is this still right?" with yes, through "Confirm details" on the page. Visit-backed actions also count: a check-in or a photo taken there.
-- **Only signed-in people can confirm.** Guests are asked to sign in first.
-- **Only independent confirmations count.** Not from whoever added the page, not from the business's own members, and not from accounts under 7 days old. A person counts once per page.
-- **The bar is low on purpose.** Most local pages will never collect dozens of confirmations. The detail line shows the count ("Confirmed by 23 people · 2 days ago"), so busy places still read as stronger. Below the bar it shows progress instead ("Added by a Cove member · Confirmed by 2 people").
-- **It can fall back.** With no confirmation for 6 months, or after an upheld report that the place closed or a fact is wrong, the page returns to Community added. Only confirmations made after the latest upheld report count, so the page needs 3 new ones to be verified again: earlier confirmations vouched for facts that turned out wrong. Verified means true now, not true once.
-- **A claim replaces both levels.** A claimed page shows Business verified. Confirmations keep coming as the community's voice, but no longer set the level.
+- **A confirmation** is someone answering "Is this still right?" with yes, through "Confirm details" on the page. Confirming again moves the date and doesn't add to the count. Planned: visit-backed actions will count too, such as a check-in or a photo taken there. Today `method` is always `confirm_details`.
+- **Only signed-in people can confirm.** Guests are asked to sign in first, and the confirm routes answer a guest with 403 `account_required`.
+- **Only independent confirmations count.** Not from whoever added the page, not from the business's own members, and not from accounts under 7 days old. A person counts once per page. Today `directory.independent_confirmations` applies the account-age rule, and the unique constraints keep one row per person per page. The creator and member exclusions wait for provenance and `directory.memberships` ([Schema direction](#schema-direction)).
+- **The bar is low on purpose.** Most local pages will never collect dozens of confirmations. The detail line shows the count ("Confirmed by 23 people · 2 days ago"), so busy places still read as stronger. Below the bar it shows progress instead: "Added by a Cove member", then "Added by a Cove member · Confirmed by 2 people" once anyone has confirmed.
+- **It can fall back.** Confirmations older than 6 months stop counting, so a page with fewer than 3 left in the window returns to Community added. So does a page with an upheld report that the place closed or a fact is wrong. Only confirmations made after the latest upheld report count, so the page needs 3 new ones to be verified again: earlier confirmations vouched for facts that turned out wrong. Verified means true now, not true once.
+- **A claim replaces both levels.** A claimed page shows Business verified, and its detail line names who manages it: "Claimed by {business}" on a business, "Managed by {operator}" on a place and "Listed by {maker}" on an item. The API has no claim date yet. A claimed page doesn't ask for confirmations. The confirm routes still accept them, but they no longer set the level.
 
 What each page confirms:
 
@@ -261,13 +265,30 @@ What the Verification section asks for:
 
 | Page | Unclaimed (Community added or verified) | Claimed (Business verified) |
 |---|---|---|
-| **Business** | "Confirm details" for visitors ("Been to Bonfire Burritos? Help others by confirming the details."), then a quieter "Claim this page" for the business ("Run Bonfire Burritos? Claim this page to manage it.") | "Confirm details" and "Suggest an edit" (planned) |
-| **Place** | "Confirm details" ("Been to this location? Help others by confirming the address and hours."), then "Claim this page". The claim names the operator, since claiming a place claims the business that runs it. | "Confirm details" and "Suggest an edit" (planned) |
-| **Item** | "Confirm details" only ("Bought or seen this lately? Help others by confirming the details."). Items are claimed through their business, so there's no claim prompt. | "Confirm details" and "Suggest an edit" (planned) |
+| **Business** | "Confirm details" ("Know about {business}? Help others by confirming the details."), then a quieter "Claim this page" for the business ("Run {business}? Claim this page to manage it.") | "Suggest an edit" only ("{business} manages this page. See something out of date?") |
+| **Place** | "Confirm details" ("Been to {place}? Help others by confirming the details."), then "Claim this page" ("Run {operator}? Claim this page to manage it."). The claim names the operator, since claiming a place claims the business that runs it. | "Suggest an edit" only ("{operator} manages this page. See something out of date?") |
+| **Item** | "Confirm details" only ("Bought or seen this lately? Help others by confirming the details."). Items are claimed through their business, so there's no claim prompt. | "Suggest an edit" only ("{maker} manages this listing. See something out of date?") |
 
-Planned, not built: "Suggest an edit" is the one flow for a page being wrong, on every page: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". It replaces "Report an issue" on claimed pages. Suggested edits go to Cove's review queue, and an accepted edit resets the page's confirmations, like an upheld report ([Decisions](DECISIONS.md)).
+Every confirm prompt ends with "Help others by confirming the details.", so the copy doesn't need rewording if more things become confirmable. Claimed pages never show "Confirm details": the business manages the page, and confirmations don't set its level.
 
-Confirming stays open after a page is verified: confirmations are what keep it from falling back after 6 months.
+While a confirmation is sending, the link reads "Confirming…". Once the person has confirmed (`confirmed_by_me`), it's replaced by "You confirmed these details". That state has no Figma design yet. "Claim this page" and "Suggest an edit" aren't built, so today they show a "Coming soon" alert.
+
+Planned, not built: "Suggest an edit" is the one flow for a page being wrong: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". Suggested edits go to Cove's review queue, and an accepted edit resets the page's confirmations, like an upheld report ([Decisions](DECISIONS.md)).
+
+Confirming stays open after a page is Community verified: confirmations are what keep it from falling back after 6 months.
+
+#### The `verification` object
+
+`GET /businesses/{id}`, `GET /places/{id}` and `GET /items/{id}` return `verification` (the `Verification` schema), and each confirm route returns the page's new one:
+
+| Field | Meaning |
+|---|---|
+| `level` | `community_added`, `community_verified` or `business_verified` |
+| `confirmation_count` | The confirmations that count toward the level: independent, from the last 6 months and after the page's latest upheld report. The level is `community_verified` exactly when this reaches 3, unless the page is claimed |
+| `last_confirmed_at` | The most recent of those. Absent when none counts |
+| `confirmed_by_me` | Whether the caller has confirmed this page, whether or not their confirmation counts |
+
+`verification` is always sent, but it's left out of each Detail's `required` list so the generated Swift initializers keep their signatures. cove-directory answers the business and place pages and every confirm route. cove-catalog answers item detail from the same shared query (`entity.ItemVerificationSQL`), so both services always report the same level.
 
 ### Rollout
 
@@ -284,11 +305,11 @@ Steps 1 to 3 belong to brief phase v2, and steps 4 and 5 to v3.
 These changes are additive, and all of them live in `directory` so `cove-directory` keeps to the ownership rule. Names are a starting point, to be settled in the migrations.
 
 - **Provenance on `businesses` and `places`:** `source` (`seed`, `community`, `business`), `created_by`, and `published_at` so a submission can exist before it goes live. Once people can edit listings, a seed migration must not overwrite those rows.
-- **`claimed_at` on `businesses` and `places`:** claim status is tracked apart from `tier`. Today `tier` defaults to `individual_lister`, which would wrongly label an unclaimed company, so it needs to become nullable until a tier is established.
+- **`claimed_at` on `businesses` and `places`** (built in cove-directory `000015_confirmations`): claim status is tracked apart from `tier`. Nothing sets it yet except by hand. Still to do: `tier` defaults to `individual_lister`, which would wrongly label an unclaimed company, so it needs to become nullable until a tier is established.
 - **Individuals on `businesses`:** a flag recording that the person opted in. Without it, only the name renders, and only on the place it is attached to.
 - **`directory.suggestions`:** proposed new listings and edits, with their status and reviewer.
 - **`directory.claims`:** claim requests, how each was verified, and the outcome.
-- **`directory.confirmations`:** one row per person per page (`user_id`, and exactly one of `business_id`, `place_id` or `item_id`), with `confirmed_at` and how it was confirmed. The [verification level](#verification-levels) is computed from these, the claim and any upheld reports.
+- **`directory.confirmations`** (built in `000015_confirmations`): one row per person per page (`user_id`, and exactly one of `business_id`, `place_id` or `item_id`), with `confirmed_at`, how it was confirmed (`method`) and a copy of the account's `created_at`. `directory.upheld_reports` (also built) holds the reports Cove upheld. The [verification level](#verification-levels) is computed from these and the claim. See the [`directory` schema](#directory-schema).
 
 Memberships link a user to a business with a named role. A place claim is a claim of its operator ([Businesses, places and vendors](#businesses-places-and-vendors)), so managing a place goes through its business and memberships need only the business side:
 
@@ -313,11 +334,11 @@ Platform-level admin (Cove internal staff who can manage any listing) is handled
 | Service | Path | Responsibility |
 |---|---|---|
 | `cove-api` | `services/cove-api/` | Single ingress (BFF gateway). Validates Firebase ID tokens, routes to backend services, forwards UID via `X-Cove-Uid` and guest status via `X-Cove-Guest`. |
-| `cove-catalog` | `services/cove-catalog/` | Categories, items, availability, trust signals, media metadata, the discovery endpoint (`GET /discovery`, up to 25 results by default; `limit` takes 1–100), item pages (`GET /items/{id}`, with each place as a `PlaceSummary`) and a business's items (`GET /items?business_id=`). Owns the `catalog` schema; reads `directory` for discovery and an item's places. |
-| `cove-directory` | `services/cove-directory/` | Businesses, places, market vendors and place categories: `GET /businesses/{id}` (with the places it runs and the places it sells at; `GET /producers/{id}` is a deprecated alias) and `GET /places/{id}` (with its operator, the operator's signals, its items, its vendors and the operator's other places, `other_locations`). For Home: `GET /places` (active places nearest a point), `GET /businesses` (active businesses with at least one active signal, nearest first when given a point) and `GET /cities/nearest` (the city covering a point, for the header photo). Next: places by category and places for you. Owns the `directory` schema; reads `catalog` for signals, items sold at a place, and category matching. Self-serve onboarding and listing management land here later. |
+| `cove-catalog` | `services/cove-catalog/` | Categories, items, availability, trust signals, media metadata, the discovery endpoint (`GET /discovery`, up to 25 results by default; `limit` takes 1–100), item pages (`GET /items/{id}`, with each place as a `PlaceSummary` and the item's `verification`) and a business's items (`GET /items?business_id=`). Owns the `catalog` schema; reads `directory` for discovery, an item's places and its confirmations, and `profile.users` for `confirmed_by_me`. |
+| `cove-directory` | `services/cove-directory/` | Businesses, places, market vendors and place categories: `GET /businesses/{id}` (with the places it runs and the places it sells at; `GET /producers/{id}` is a deprecated alias) and `GET /places/{id}` (with its operator, the operator's signals, its items, its vendors and the operator's other places, `other_locations`). For Home: `GET /places` (active places nearest a point), `GET /businesses` (active businesses with at least one active signal, nearest first when given a point) and `GET /cities/nearest` (the city covering a point, for the header photo). Business and place pages return their `verification`, and it records every confirmation: `POST /businesses/{id}/confirmations`, `/places/{id}/confirmations` and `/items/{id}/confirmations` (403 `account_required` for a guest). Next: places by category and places for you. Owns the `directory` schema; reads `catalog` for signals, items sold at a place, category matching and the item being confirmed, and `profile.users` for the caller's profile and account age. Self-serve onboarding and listing management land here later. |
 | `cove-user` | `services/cove-user/` | User profiles (including guest profiles and their daily cleanup), interest management, `GET /recommendations/categories` (level 1 home shelf ranking), `POST /users/me/activity` (attention activity). Visit lists are planned here. |
 | `cove-media` | `services/cove-media/` | Authenticated image uploads to Garage and signed-URL fetch via imgproxy. Stateless. |
-**Ownership rule:** each service writes only its own schema. Reads across schemas are allowed and granted explicitly: `cove-catalog` reads `directory` for discovery, `cove-directory` reads `catalog` for place and business pages, and `cove-user` reads both. Directory data is seeded by migrations until community listings ship; see [Listings and ownership](#listings-and-ownership).
+**Ownership rule:** each service writes only its own schema. Reads across schemas are allowed and granted explicitly: `cove-catalog` reads `directory` for discovery and item verification, `cove-directory` reads `catalog` for place and business pages, `cove-user` reads both, and `cove-directory` and `cove-catalog` read `profile.users` for confirmations. Directory data is seeded by migrations until community listings ship; see [Listings and ownership](#listings-and-ownership).
 
 The iOS app uses `swift-openapi-generator` to produce a typed Swift client per service. ViewModels never construct URLs or call `URLSession` directly — they consume repository protocols backed by the generated clients (see [iOS App Architecture](IOS_APP_ARCHITECTURE.md)).
 
@@ -736,6 +757,13 @@ GRANT SELECT     ON directory.businesses, directory.places  TO cove_user;
 GRANT REFERENCES ON catalog.items                             TO cove_user;
 GRANT REFERENCES ON directory.businesses, directory.places  TO cove_user;
 
+-- Verification (epic #470): cove_catalog reads confirmations for item detail,
+-- and both services map the caller's auth UID to their profile
+GRANT SELECT     ON directory.confirmations, directory.independent_confirmations,
+                    directory.upheld_reports                  TO cove_catalog;
+GRANT USAGE      ON SCHEMA profile                            TO cove_directory, cove_catalog;
+GRANT SELECT     ON profile.users                             TO cove_directory, cove_catalog;
+
 ALTER ROLE cove_directory SET search_path = directory, catalog, public;
 ALTER ROLE cove_catalog   SET search_path = catalog, directory, public;
 ALTER ROLE cove_user      SET search_path = profile, public;
@@ -757,6 +785,7 @@ CREATE TABLE directory.businesses (
     kind        text,                              -- Business Card label: 'Roaster', 'Outdoor Apparel', 'Events' (free text)
     tier        text        NOT NULL DEFAULT 'individual_lister',  -- 'verified_business' | 'individual_lister'
     trust_score numeric     NOT NULL DEFAULT 0,    -- materialized from the business's signals
+    claimed_at  timestamptz,                       -- NULL when unclaimed; claimed makes it, its places and its items Business verified
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 
@@ -777,6 +806,7 @@ CREATE TABLE directory.places (
     address     text                  NOT NULL,
     location    geography(Point,4326) NOT NULL,   -- proximity dimension + integrity gate
     operated_by uuid                  NOT NULL REFERENCES directory.businesses(id),  -- the one business that runs it
+    claimed_at  timestamptz,                      -- NULL when unclaimed; Business verified when it or its operator is claimed
     created_at  timestamptz           NOT NULL DEFAULT now()
 );
 -- No trust_score: a place's trust is its operator's.
@@ -835,6 +865,45 @@ CREATE TABLE directory.cities (
 );
 
 CREATE INDEX ON directory.cities USING GIST (location);
+
+-- "Confirm details" (000015_confirmations). One row per person per page;
+-- confirming again moves confirmed_at. user_id is a profile.users ID and
+-- item_id a catalog.items ID, both plain uuids: directory has no foreign keys
+-- into other schemas, so cove-directory checks the item when it writes.
+CREATE TABLE directory.confirmations (
+    id                 uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id            uuid        NOT NULL,
+    business_id        uuid        REFERENCES directory.businesses(id) ON DELETE CASCADE,
+    place_id           uuid        REFERENCES directory.places(id)     ON DELETE CASCADE,
+    item_id            uuid,
+    confirmed_at       timestamptz NOT NULL DEFAULT now(),
+    method             text        NOT NULL DEFAULT 'confirm_details'
+                       CHECK (method IN ('confirm_details')),
+    account_created_at timestamptz NOT NULL,       -- copy of profile.users.created_at
+    CHECK (num_nonnulls(business_id, place_id, item_id) = 1),
+    UNIQUE (user_id, business_id),
+    UNIQUE (user_id, place_id),
+    UNIQUE (user_id, item_id)
+);
+
+-- The confirmations that count: from accounts at least 7 days old when they
+-- confirmed. Readers apply the 6-month window and upheld reports.
+CREATE VIEW directory.independent_confirmations AS
+SELECT id, user_id, business_id, place_id, item_id, confirmed_at, method
+FROM   directory.confirmations
+WHERE  confirmed_at >= account_created_at + interval '7 days';
+
+-- Reports Cove upheld against a page (added by hand until moderation ships).
+-- Only confirmations after a page's latest upheld report count.
+CREATE TABLE directory.upheld_reports (
+    id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    business_id uuid        REFERENCES directory.businesses(id) ON DELETE CASCADE,
+    place_id    uuid        REFERENCES directory.places(id)     ON DELETE CASCADE,
+    item_id     uuid,                              -- catalog.items ID, a plain uuid
+    reason      text,                              -- free text, such as 'closed' or 'wrong hours'
+    upheld_at   timestamptz NOT NULL DEFAULT now(),
+    CHECK (num_nonnulls(business_id, place_id, item_id) = 1)
+);
 ```
 
 ### `catalog` schema
@@ -1075,11 +1144,11 @@ Items, places and businesses each have one shape per size, and every endpoint re
 | `ItemSummary` | `id`, `name`, `category_id`, `business` (`BusinessRef`, absent for Other), `price_cents`, `sale_price_cents`, `image` |
 | `PlaceSummary` | `id`, `name`, `type`, `kind`, `city`, `state`, `description`, `image`, `operated_by` (`BusinessRef`), `signals` (the operator's) |
 | `BusinessSummary` | `id`, `name`, `type`, `kind`, `tier`, `city`, `state`, `description`, `logo`, `cover`, `signals` |
-| `ItemDetail` | `ItemSummary` + `description`, `attributes`, `details`, `signals`, `places` (`ItemPlace`), `media` |
-| `PlaceDetail` | `PlaceSummary` + `address`, `website_url`, `items` (`PlaceItem`), `vendors` (`PlaceVendor`), `other_locations` (`OtherLocation`) |
-| `BusinessDetail` | `BusinessSummary` + `website_url`, `places` (`PlaceSummary`), `sells_at` (`VendorPlace`) |
+| `ItemDetail` | `ItemSummary` + `description`, `attributes`, `details`, `signals`, `places` (`ItemPlace`), `media`, `verification` |
+| `PlaceDetail` | `PlaceSummary` + `address`, `website_url`, `items` (`PlaceItem`), `vendors` (`PlaceVendor`), `other_locations` (`OtherLocation`), `verification` |
+| `BusinessDetail` | `BusinessSummary` + `website_url`, `places` (`PlaceSummary`), `sells_at` (`VendorPlace`), `verification` |
 
-`PlaceType` is a named enum shared by `PlaceRef` and `PlaceSummary`, so the app gets one Swift type for it. An item has no Ref: nothing names an item inside another entity yet.
+`verification` is the shared `Verification` schema ([The `verification` object](#the-verification-object)). `PlaceType` is a named enum shared by `PlaceRef` and `PlaceSummary`, so the app gets one Swift type for it. An item has no Ref: nothing names an item inside another entity yet.
 
 ### The rules
 
@@ -1137,6 +1206,8 @@ A place works the same way: `entity.PlaceColumns` and `entity.PlaceJoins` select
 A business follows the same pattern: `entity.BusinessColumns` and `entity.BusinessJoins` select a `BusinessSummary` with the business aliased `b`, joining its logo and cover, and `BusinessRow.Summary` signs both and takes the business's signals. `entity.BusinessListed` keeps out inactive businesses and Other, and `BusinessRow.Listed` checks a row the same way. In cove-directory, `Deps.businessSummaries` builds every business it returns, loading their signals in one query: the featured list, a business's page and a place's vendors.
 
 Signals load with `entity.SignalsByBusinessQuery`, read by `entity.SignalScan`, so a business's signals and a place's operator's are the same rows in every service. cove-user's `GetFollowsHandler` loads them once for the followed businesses and the followed places' operators.
+
+Verification levels live in `entity/verification.go`: the three level names, `ConfirmationsToVerify` (3), the 6-month window (`ConfirmationsSince`), the `Verification` struct, and `PageVerificationSQL`, which builds a page's query from its confirmation column and how it's claimed. `VerificationRow.Level` turns a row into a level. `ItemVerificationSQL` is the item query that cove-directory (after an item confirmation) and cove-catalog (item detail) both run, so they always agree. cove-directory builds its business and place queries with `PageVerificationSQL`.
 
 ---
 
@@ -1264,3 +1335,4 @@ Items still open:
 - **Version 8.8** (December 2026) — **Shared business shapes (#530, epic #526).** `GET /businesses` returns `FeaturedBusiness` (a `BusinessSummary` with `distance_m`), `GET /businesses/{id}` (and the `/producers/{id}` alias) returns the shared `BusinessDetail`, and a place page's `vendors` are `PlaceVendor`s (a `BusinessSummary` with `schedule` and `note`). The business page no longer returns `slug` or `trust_score` and now includes its logo, cover, label and description. Featured businesses gain `type` and `tier`, and vendors gain `type`, label, description and cover and lose `slug`. Inactive businesses and Other stay hidden everywhere.
 - **Version 8.9** (December 2026) — **Favorites and follows return Summaries (#531, epic #526).** `GET /users/me/favorites` returns `FavoriteItem` (an `ItemSummary` with `favorited_at`, replacing `item_id`, `item_name` and `price_cents`). `GET /users/me/follows` returns `businesses` and `places` lists of `FollowedBusiness` and `FollowedPlace` (a `BusinessSummary` or `PlaceSummary` with `followed_at`), replacing the mixed `follows` list of `entity_type`, `entity_id` and `entity_name`. cove-user now uses `packages/entity` and signs image URLs, so it needs the imgproxy keys. cove-catalog `000014_user_reads_summaries` grants it `catalog.media`, `catalog.signals` and `catalog.entity_signals`.
 - **Version 8.10** (December 2026) — **Item view data (#570, epic #569).** `GET /items/{id}` returns its `places` as `ItemPlace`, now a `PlaceSummary` with `listing_url` and `distance_m`, and takes an optional `lat`/`lon` for nearest-first order. Discovery's places keep the `PlaceRef` shape under the new name `DiscoveryPlace`. Added `GET /items?business_id=&limit=` (cove-catalog) for a business's items, newest first, and `other_locations` on `GET /places/{id}` (`OtherLocation`: the operator's other places, with `distance_m` and nearest first given `lat`/`lon`). An item's places still come from `catalog.availability`; they move to the planned `catalog.item_places` view with item kinds.
+- **Version 8.11** (December 2026) — **Verification levels (epic #470, built).** cove-directory `000015_confirmations` adds `claimed_at` to `directory.businesses` and `directory.places`, `directory.confirmations` (one row per person per page: `user_id` and exactly one of `business_id`, `place_id` or `item_id`, with `account_created_at`), the `directory.independent_confirmations` view (accounts at least 7 days old when they confirmed) and `directory.upheld_reports`, and grants `cove_catalog` read access to them. cove-user `000005_directory_reads_users` and `000006_catalog_reads_users` grant `cove_directory` and `cove_catalog` `SELECT` on `profile.users`. Levels are computed on read in `packages/entity/verification.go`: Business verified when claimed (a place: it or its operator; an item: its maker), Community verified at 3 independent confirmations of the page's own from the last 6 months, after its latest upheld report. Business, place and item detail return `verification`, and `POST /businesses/{id}/confirmations`, `/places/{id}/confirmations` and `/items/{id}/confirmations` (all in cove-directory; guests get 403 `account_required`) record "Confirm details". Claimed pages ask only for "Suggest an edit".

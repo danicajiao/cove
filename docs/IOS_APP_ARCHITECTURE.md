@@ -33,7 +33,7 @@ The app talks to two separate backends:
 ```
 apps/ios/Cove/
 ├── Supporting Files/     # App entry point (CoveApp.swift), Info.plist
-├── Models/               # Data models and global state (AppState, FavoritesStore, TabState, AccountPrompt, DiscoveryItem, LocationProvider, etc.)
+├── Models/               # Data models and global state (AppState, FavoritesStore, TabState, AccountPrompt, DetailsConfirming, DiscoveryItem, LocationProvider, etc.)
 │                         #   Note: Path, AuthState, AuthMethod enums are defined in AppState.swift;
 │                         #   Google and Facebook sign-in are in AppState+SocialSignIn.swift
 ├── View Models/          # Business logic (HomeViewModel, PlaceViewModel, BusinessViewModel, etc.)
@@ -44,7 +44,7 @@ apps/ios/Cove/
 │   ├── Place/            # PlaceView (a place's page, with a market's vendors and the operator's other locations)
 │   ├── Profile/          # ProfileHeaderView, StatsRowView, ProfileRowView, GuestPromptCardView
 │   └── ...               # HomeView, FavoritesView, ItemDetailView, ProfileLoadErrorView, auth views
-├── Components/           # Reusable UI components (ItemCard, CategoryCard, PlaceCard, BusinessCard, SignalChip, BusinessLogo, ItemHeader, RatingReviews, VerificationSection, ShareButton, BookmarkButton, RotatingCityBadge, FilmGrain, DetailScreen, etc.)
+├── Components/           # Reusable UI components (ItemCard, CategoryCard, PlaceCard, BusinessCard, SignalChip, BusinessLogo, ItemHeader, BadgedTitle, RatingReviews, VerificationBadge, VerificationSection, PageVerificationSection, VerificationScroll, ShareButton, BookmarkButton, RotatingCityBadge, FilmGrain, DetailScreen, etc.)
 ├── Networking/           # CoveAPIClient, APIEnvironment, repositories, generated OpenAPI spec
 ├── Styles/               # Custom button styles and shadow modifiers
 ├── Constants/            # Design token constants (Spacing.swift, Radius.swift) and LevelOneCategories
@@ -118,7 +118,7 @@ Google and Facebook sign-in live in `Models/AppState+SocialSignIn.swift`.
 
 ### Guest browsing
 
-Guests are anonymous Firebase users with a `cove-user` profile that has no username. They can browse, pick interests and record activity. Favorites and follows need an account: the gateway marks guest requests with `X-Cove-Guest: true`, `cove-user` answers those routes with 403 `account_required`, and `CoveAPIClient` turns that into `CoveAPIError.accountRequired`. See [Guest identity](BACKEND_INFRASTRUCTURE.md#guest-identity) in Backend Infrastructure.
+Guests are anonymous Firebase users with a `cove-user` profile that has no username. They can browse, pick interests and record activity. Favorites, follows and "Confirm details" need an account: the gateway marks guest requests with `X-Cove-Guest: true`, `cove-user` (favorites, follows) and `cove-directory` (confirmations) answer those routes with 403 `account_required`, and `CoveAPIClient` turns that into `CoveAPIError.accountRequired`. See [Guest identity](BACKEND_INFRASTRUCTURE.md#guest-identity) in Backend Infrastructure.
 
 **Linking a login keeps the guest's UID.** When the current user is anonymous, sign-up and log in link the new credential to the guest account instead of signing in:
 
@@ -126,9 +126,9 @@ Guests are anonymous Firebase users with a `cove-user` profile that has no usern
 - `emailSignUp` links an email credential for a guest, with the same fallback to `emailLogIn`.
 - After a successful link, the ID token is refreshed so the gateway sees the new sign-in provider, then `handlePostSignIn` routes the user to username onboarding.
 
-**Sign-up sheet.** When a guest tries an account-only action, the view calls `AppState.requireAccount(_:then:)` with an `AccountPrompt` (`.favorite`, `.follow`, `.createAccount` or `.logIn`). `MainView` presents `AccountSheetView` for `appState.accountPrompt`. The sheet starts on a short prompt, or straight on sign-up or log in when opened from the Profile tab. Sign-up, log in, username and interest onboarding all run inside the sheet. When the state reaches `.loggedIn`, the sheet closes and the pending action runs. "Not now", swiping down or signing out cancels it. The sheet can't be swiped away during onboarding.
+**Sign-up sheet.** When a guest tries an account-only action, the view calls `AppState.requireAccount(_:then:)` with an `AccountPrompt` (`.favorite`, `.follow`, `.confirmDetails`, `.createAccount` or `.logIn`). `MainView` presents `AccountSheetView` for `appState.accountPrompt`. The sheet starts on a short prompt, or straight on sign-up or log in when opened from the Profile tab. Sign-up, log in, username and interest onboarding all run inside the sheet. When the state reaches `.loggedIn`, the sheet closes and the pending action runs. "Not now", swiping down or signing out cancels it. The sheet can't be swiped away during onboarding.
 
-Today only favoriting uses the sheet. `LikeButton` calls `requireAccount(.favorite)` for a guest and retries with `FavoritesStore.addFavorite`, which only adds, since the account the guest ends up in may already have the item. Follow has no UI yet. If the gateway refuses a favorite with `account_required` anyway, `FavoritesStore.accountRequired` is set and `MainView` opens the sheet without retrying.
+Favoriting and "Confirm details" use the sheet. `LikeButton` calls `requireAccount(.favorite)` for a guest and retries with `FavoritesStore.addFavorite`, which only adds, since the account the guest ends up in may already have the item. Follow has no UI yet. If the gateway refuses a favorite with `account_required` anyway, `FavoritesStore.accountRequired` is set and `MainView` opens the sheet without retrying. `PageVerificationSection` calls `requireAccount(.confirmDetails)` for a guest and confirms once they have an account; if the gateway refuses a confirmation with `account_required`, it opens the same sheet (see [Verification](#verification)).
 
 **Profile tab.** For a guest, `ProfileView` shows `GuestPromptCardView` (Create account, Log in) in place of the profile header and stats, and hides the Profile and Security and Logins rows. Logging out as a guest asks for confirmation first, since the interest picks are lost.
 
@@ -184,25 +184,43 @@ A section that is empty or fails shows "No … yet" instead of a spinner. Previe
 ### ItemDetailViewModel
 Serves `ItemDetailView`, which matches the Figma item views. Initialized with an `itemId` and, when the item was opened from a place view, that place's `fromPlaceId` (`Path.item(id:fromPlaceId:)`; `ItemCard(item:fromPlaceId:)` passes it). `ItemDetailView` calls `fetch()` from `.task`: it locates the person the way Home does (`LocationProvider`, or `HomeLocation.fallback`), loads `GET /items/{id}` with `lat`/`lon` so each place has its distance, nearest first, then loads at once the maker (`GET /businesses/{id}`, for its website and whether it runs any places), the maker's items (`GET /items?business_id=&limit=5`, only without a `fromPlaceId`), the origin place (`GET /places/{id}`, only with one, for its items) and the category tree (`GET /categories`, for the header's "Parent · Category"). A section whose request fails stays hidden; only a failed item request shows the error state.
 
-It depends on three repositories, each with a `CoveAPI*` default: `ItemRepository` (`fetchItem(id:lat:lon:)`, `fetchBusinessItems(businessId:limit:)`, `fetchCategories()`), `PlaceRepository` (`fetchPlace(id:lat:lon:)`) and `BusinessRepository` (`fetchBusiness(id:)`). `CoveAPIClient` gained `item(id:lat:lon:)`, `items(businessId:limit:)` and `place(id:lat:lon:)` for them.
+It depends on three repositories, each with a `CoveAPI*` default: `ItemRepository` (`fetchItem(id:lat:lon:)`, `fetchBusinessItems(businessId:limit:)`, `fetchCategories()`, `confirmItem(id:)`), `PlaceRepository` (`fetchPlace(id:lat:lon:)`) and `BusinessRepository` (`fetchBusiness(id:)`). `CoveAPIClient` gained `item(id:lat:lon:)`, `items(businessId:limit:)` and `place(id:lat:lon:)` for them.
 
 It works out each row, up to `rowLimit` (4), and the view hides a row with nothing in it:
 
 - **From a place:** `viewingFrom` (that place only), `moreAtThisLocation` (the place's other items), `alsoAvailableAt` (every other place with the item).
 - **From anywhere else:** `makerLocations` (places with the item that the maker operates), `moreFromMaker` (its other items), `alsoAvailableAt` (places the maker doesn't operate). With an unknown maker, or one that runs no places, the first two are empty and every place is under Also available at.
 
-Above the rows: a photo carousel from `media` (the primary photo first, with page dots), the Item Header with `categoryPath` and `priceNote`, and Rating & Reviews with mock values. The header's Verification Badge is a mock Business verified until verification data exists. More details shows the Verification Section with mock content (#475) and the maker's website. The top bar has `BackButton` and `ShareButton`, which shares the item's name. Previews use `PreviewItemRepository` and `PreviewMakerRepository` (`Networking/Repositories/Preview/PreviewCatalogRepositories.swift`) with `PreviewPlaceRepository`. [Item Availability](ITEM_AVAILABILITY.md#the-place-list-on-item-details) has the product rules behind the rows.
+Above the rows: a photo carousel from `media` (the primary photo first, with page dots), the Item Header with `categoryPath` and `priceNote`, and Rating & Reviews with mock values. The header's Verification Badge and the Verification Section at the top of More details show the item's `verification` (see [Verification](#verification)); More details also has the maker's website. The top bar has `BackButton` and `ShareButton`, which shares the item's name. Previews use `PreviewItemRepository` and `PreviewMakerRepository` (`Networking/Repositories/Preview/PreviewCatalogRepositories.swift`) with `PreviewPlaceRepository`. [Item Availability](ITEM_AVAILABILITY.md#the-place-list-on-item-details) has the product rules behind the rows.
 
 ### FavoritesViewModel
 Serves `FavoritesView`. Fetches the current user's favorites through `FavoritesRepository` (`CoveAPIFavoritesRepository`). `GET /users/me/favorites` returns each item's `ItemSummary`, most recently favorited first, so no per-item fetch is needed. Publishes `favorites: [DiscoveryItem]` and `isLoading`.
 
 ### PlaceViewModel
-Serves `PlaceView`. Initialized with a `placeId`, it locates the person the way Home does (`LocationProvider`, or `HomeLocation.fallback`), then loads `GET /places/{id}` with `lat`/`lon` through `PlaceRepository` (`CoveAPIPlaceRepository.fetchPlace(id:lat:lon:)`, which calls `CoveAPIClient.place(id:lat:lon:)`) and publishes `place`, `isLoading` and `errorMessage`. The place carries its operator (`operated_by`, absent when the operator has no page), the operator's signals, the items available there, its vendors and `other_locations`, the operator's other places with their distances, nearest first. `otherLocations` is empty when the place has no operator. `PlaceView` shows "Run by" the operator (linking to `Path.business`), a "Vendors" row of `BusinessCard`s with each vendor's schedule and note, "Available here" as `ItemCard`s that open the item in its place layout (`fromPlaceId`), "Other {business} locations" as compact `PlaceCard`s (hidden when there are none), and the address and website.
+Serves `PlaceView`. Initialized with a `placeId`, it locates the person the way Home does (`LocationProvider`, or `HomeLocation.fallback`), then loads `GET /places/{id}` with `lat`/`lon` through `PlaceRepository` (`CoveAPIPlaceRepository.fetchPlace(id:lat:lon:)`, which calls `CoveAPIClient.place(id:lat:lon:)`) and publishes `place`, `verification`, `isLoading` and `errorMessage`. It confirms the place's details with `confirmPlace(id:)` ([Verification](#verification)). The place carries its operator (`operated_by`, absent when the operator has no page), the operator's signals, the items available there, its vendors and `other_locations`, the operator's other places with their distances, nearest first. `otherLocations` is empty when the place has no operator. `PlaceView` shows "Run by" the operator (linking to `Path.business`), a "Vendors" row of `BusinessCard`s with each vendor's schedule and note, "Available here" as `ItemCard`s that open the item in its place layout (`fromPlaceId`), "Other {business} locations" as compact `PlaceCard`s (hidden when there are none), and the address and website.
 
 ### BusinessViewModel
-Serves `BusinessView`. Initialized with a `businessId`, it loads `GET /businesses/{id}` through `BusinessRepository` (`CoveAPIBusinessRepository`, which calls `CoveAPIClient.business(id:)`) and publishes `business`, `isLoading` and `errorMessage`. `BusinessView` shows the business's signals, the places it runs under "Their locations" and the places it sells at under "Also available at", each as a `PlaceCard` that links to `Path.place`.
+Serves `BusinessView`. Initialized with a `businessId`, it loads `GET /businesses/{id}` through `BusinessRepository` (`CoveAPIBusinessRepository`, which calls `CoveAPIClient.business(id:)`) and publishes `business`, `verification`, `isLoading` and `errorMessage`. It confirms the business's details with `confirmBusiness(id:)` ([Verification](#verification)). `BusinessView` shows the business's signals, the places it runs under "Their locations" and the places it sells at under "Also available at", each as a `PlaceCard` that links to `Path.place`.
 
 Both pages use `DetailScreen` for the cover, sheet and back button, and `SignalChipRow` for signals. Places and businesses have no cover photo in the API yet, so the cover is a symbol for the kind of page. `PreviewDirectoryRepositories.swift` (`Networking/Repositories/Preview/`) has the preview implementations of both repositories.
+
+### Verification
+
+Business, place and item pages show their verification level ([Data Model: Verification levels](DATA_MODEL.md#verification-levels)) in two places: a badge after the name in the header, and the Verification Section at the top of More details.
+
+- **`VerificationBadge`** (`Components/`): the level's symbol in a 24×20 slot. `Components.Schemas.Verification.badgeLevel` maps the API's `level` to it.
+- **`BadgedTitle`**: the page title with the badge drawn inline after the last word, so the two wrap together. `BusinessView` and `PlaceView` use it in their headers, and `ItemHeader` on the item view. On a page with a Verification block, tapping the badge scrolls to it.
+- **`VerificationScroll`**: the scroll plumbing behind that tap. The page's scroll view adopts `scrollsToVerification(room:)` (`DetailScreen` does it for business and place views, `ItemDetailView` for itself), and the block adopts `verificationScrollTarget()`, which leaves room for the floating top bar.
+- **`VerificationSection`**: the block itself, built from a `Page` (`.business`, `.place` or `.item`) and a `Verification`. It shows the level, the detail line and the prompts; the copy is in its `detail(for:verification:now:)`, `prompt(for:verification:)` and `claimPrompt(for:verification:)`. Unclaimed pages get "Confirm details" (plus "Claim this page" on businesses and places); claimed pages get only "Suggest an edit". While a confirmation is sending the link reads "Confirming…", and once `confirmed_by_me` is true it reads "You confirmed these details" (no Figma design for that state yet). "Claim this page" and "Suggest an edit" show a "Coming soon" alert.
+- **`PageVerificationSection`**: wires `VerificationSection` to a page's view model. It shows nothing when the page has no `verification`.
+
+**The confirm flow.** `BusinessViewModel`, `PlaceViewModel` and `ItemDetailViewModel` conform to `DetailsConfirming` (`Models/DetailsConfirming.swift`). Each publishes `verification` (from its detail response) and `confirmation` (`ConfirmationState`: `isConfirming`, `errorMessage`, `needsAccount`), and implements `sendConfirmation()` with its repository's `confirmBusiness(id:)`, `confirmPlace(id:)` or `confirmItem(id:)`. These call `CoveAPIClient.confirmBusiness(id:)`, `confirmPlace(id:)` and `confirmItem(id:)` in `Networking/CoveAPIClient+Directory.swift`, which `POST` to `/businesses/{id}/confirmations`, `/places/{id}/confirmations` and `/items/{id}/confirmations`. The shared `confirmDetails()` sends it and replaces `verification` with the response, so the badge and the block update without reloading the page.
+
+1. "Confirm details" in `PageVerificationSection`. For a guest (`appState.authState == .guest`), it calls `appState.requireAccount(.confirmDetails)` with `confirmDetails()` as the action to run after sign-up.
+2. Otherwise `confirmDetails()` sends the request. A 403 `account_required` becomes `CoveAPIError.accountRequired`, sets `confirmation.needsAccount`, and the view opens the same sign-up sheet. Any other failure, including a 404 (which the repository turns into `RepositoryError.notFound`), sets `errorMessage`, shown in a "Couldn't confirm" alert, and the block stays as it was.
+3. On success the new `verification` replaces the old one.
+
+Previews use the preview repositories, whose confirm methods return the page's verification with one more confirmation (`Verification.confirmedInPreview()`).
 
 ### ProfileViewModel
 Serves `ProfileView`. Reads display name, initials and photo URL from `Auth.auth().currentUser`, and loads the `cove-user` profile via `UserRepository` (`CoveAPIUserRepository`) in `fetchProfile()`.
@@ -289,7 +307,7 @@ The generated files live in DerivedData and are never committed. They recompile 
 | Server URL | `APIEnvironment.current.baseURL` — staging in Debug, prod in Release |
 | Auth | `FirebaseAuthMiddleware` injects `Authorization: Bearer <token>` on every request |
 | Response unwrapping | Each method switches over the generated response enum and returns a plain Swift type |
-| Errors | `CoveAPIError` (`Networking/CoveAPIError.swift`): `.unexpectedStatus(Int)`, `.invalidResponseBody(String)`, and `.accountRequired` for a guest's 403 on favorites and follows |
+| Errors | `CoveAPIError` (`Networking/CoveAPIError.swift`): `.unexpectedStatus(Int)`, `.invalidResponseBody(String)`, and `.accountRequired` for a guest's 403 on favorites, follows and confirmations |
 | Shared instance | `CoveAPIClient.shared` for standard use; injectable `serverURL` + `session` for tests |
 
 **Calling an endpoint:**
@@ -435,7 +453,7 @@ Categories are data, served by `GET /categories`.
 | Browse tab | Placeholder `Text` in `MainView` |
 | Search | `TextField` in `HomeView` is present but not connected |
 | Reviews | `RatingReviews` on `ItemDetailView` shows mock values and its button does nothing |
-| Verification data | The item view's Verification Badge and Verification Section show mock content (#475) |
+| Claim this page, Suggest an edit | The Verification Section's links show a "Coming soon" alert |
 | Visit lists | `BookmarkButton` on compact place cards has an empty action (#479); the item view has no bottom bar yet |
 | Section header links | "See all" and "Map" in `SectionHeader` are drawn but open nothing |
 | Profile editing | `ProfileRowView` items are not wired up |
