@@ -28,4 +28,11 @@ protocol ItemRepository {
 
     /// Fetches the category tree, for an item's category path ("Coffee · Whole Bean").
     func fetchCategories() async throws -> [Components.Schemas.CategoryNode]
+
+    /// Records that the signed-in person confirms the item's details
+    /// ("Confirm details") and returns its new verification.
+    ///
+    /// - Throws: `CoveAPIError.accountRequired` for a guest, and
+    ///   `RepositoryError.notFound` when the item doesn't exist or isn't listed.
+    func confirmItem(id: String) async throws -> Components.Schemas.Verification
 }

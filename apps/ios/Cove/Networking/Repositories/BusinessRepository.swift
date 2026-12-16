@@ -16,4 +16,11 @@ protocol BusinessRepository {
     /// - Throws: `RepositoryError.notFound` when the business doesn't exist, is
     ///   inactive, or is the fallback business "Other", which has no page.
     func fetchBusiness(id: String) async throws -> Components.Schemas.BusinessDetail
+
+    /// Records that the signed-in person confirms the business's details
+    /// ("Confirm details") and returns its new verification.
+    ///
+    /// - Throws: `CoveAPIError.accountRequired` for a guest, and
+    ///   `RepositoryError.notFound` when the business doesn't exist.
+    func confirmBusiness(id: String) async throws -> Components.Schemas.Verification
 }

@@ -15,6 +15,9 @@ import SwiftUI
 /// locations, More from {maker} and Also available at. A row with nothing in
 /// it is hidden with its header. `ItemDetailViewModel` works out what each
 /// row lists.
+///
+/// The header's badge and the Verification Section at the top of More
+/// details show the item's verification level, with "Confirm details".
 struct ItemDetailView: View {
     @StateObject private var viewModel: ItemDetailViewModel
 
@@ -113,8 +116,7 @@ private struct ItemDetailContent: View {
     private var header: some View {
         ItemHeader(
             name: item.name,
-            // Mock until verification data exists (#475), like the Verification Section.
-            badge: .businessVerified,
+            badge: viewModel.verification?.badgeLevel,
             business: item.madeBy,
             businessId: item.business?.id,
             category: viewModel.categoryPath,
@@ -199,20 +201,14 @@ private struct ItemDetailContent: View {
                 .textStyle(.bodyLG)
                 .foregroundStyle(Color.Colors.Text.primary)
 
-            // Mock content until verification data exists (#475).
-            if let maker = item.business?.name {
-                VerificationSection(
-                    detail: "Listed by \(maker) · Nov 2026",
-                    prompt: "\(maker) manages this listing. See something out of date?"
-                )
-            } else {
-                VerificationSection(detail: "Listed on Cove · Nov 2026", prompt: "See something out of date?")
-            }
+            PageVerificationSection(page: .item(makerName: item.business?.name), viewModel: viewModel)
 
-            if let website = MoreDetailsSection.Row.website(viewModel.makerWebsite), let url = website.url {
-                Rectangle()
-                    .fill(Color.Colors.Fills.quinary)
-                    .frame(height: 1)
+            if let website = MoreDetailsRow.website(viewModel.makerWebsite), let url = website.url {
+                if viewModel.verification != nil {
+                    Rectangle()
+                        .fill(Color.Colors.Fills.quinary)
+                        .frame(height: 1)
+                }
 
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text("Business website")

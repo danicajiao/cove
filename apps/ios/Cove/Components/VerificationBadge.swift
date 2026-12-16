@@ -5,8 +5,9 @@
 
 import SwiftUI
 
-/// The icon after an item's name and in the Verification Section, matching
-/// the Figma Verification Badge: a 24×20 slot with the level's symbol.
+/// The icon after the name in business, place and item headers and in the
+/// Verification Section, matching the Figma Verification Badge: a 24×20 slot
+/// with the level's symbol.
 struct VerificationBadge: View {
     enum Level {
         /// Added by a Cove member (gray people).
@@ -35,6 +36,15 @@ struct VerificationBadge: View {
         var color: Color {
             switch self {
             case .communityAdded: Color.Colors.Fills.tertiary
+            case .communityVerified: Color.Colors.Support.Success.fg
+            case .businessVerified: Color.Colors.Brand.accent
+            }
+        }
+
+        /// The level's name in the Verification Section.
+        var labelColor: Color {
+            switch self {
+            case .communityAdded: Color.Colors.Text.tertiary
             case .communityVerified: Color.Colors.Support.Success.fg
             case .businessVerified: Color.Colors.Brand.accent
             }

@@ -69,20 +69,24 @@ struct SectionRule: View {
     }
 }
 
-/// The "More details" section: a title, then label and value rows split by
-/// hairlines. A row with a URL is a link in `brand/accent`.
-struct MoreDetailsSection: View {
-    struct Row: Identifiable {
-        let label: String
-        let value: String
-        var url: URL?
+/// A label and value row in More details. A row with a URL is a link.
+struct MoreDetailsRow: Identifiable {
+    let label: String
+    let value: String
+    var url: URL?
 
-        var id: String {
-            label
-        }
+    var id: String {
+        label
     }
+}
 
-    let rows: [Row]
+/// The "More details" section: a title, an optional block first (the
+/// Verification Section), then label and value rows split by hairlines. A row
+/// with a URL is a link in `brand/accent`.
+struct MoreDetailsSection<Leading: View>: View {
+    let rows: [MoreDetailsRow]
+    /// Shown before the rows, with a hairline between them.
+    let leading: Leading?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -90,8 +94,12 @@ struct MoreDetailsSection: View {
                 .textStyle(.bodyLG)
                 .foregroundStyle(Color.Colors.Text.primary)
 
+            if let leading {
+                leading
+            }
+
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 {
+                if index > 0 || leading != nil {
                     Rectangle()
                         .fill(Color.Colors.Fills.quinary)
                         .frame(height: 1)
@@ -103,7 +111,7 @@ struct MoreDetailsSection: View {
         .padding(.horizontal, Spacing.xl)
     }
 
-    private func rowView(_ row: Row) -> some View {
+    private func rowView(_ row: MoreDetailsRow) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(row.label)
                 .textStyle(.bodySM)
@@ -125,7 +133,13 @@ struct MoreDetailsSection: View {
     }
 }
 
-extension MoreDetailsSection.Row {
+extension MoreDetailsSection where Leading == EmptyView {
+    init(rows: [MoreDetailsRow]) {
+        self.init(rows: rows, leading: nil)
+    }
+}
+
+extension MoreDetailsRow {
     /// A Website row showing the bare host, e.g. `southpearlstreet.com`.
     /// `nil` when `urlString` is missing or not a URL.
     static func website(_ urlString: String?) -> Self? {

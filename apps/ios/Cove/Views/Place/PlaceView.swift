@@ -9,6 +9,10 @@ import SwiftUI
 /// available there, the operator's other locations, and its website and
 /// address. Matches the Figma Place View (South Pearl Street Market), and the
 /// Locations row of the Mango Tree Coffee place views.
+///
+/// The header's badge and the Verification Section at the top of More
+/// details show the place's verification level, with "Confirm details". The
+/// rest of the page predates the Figma place redesign, which comes later.
 struct PlaceView: View {
     @StateObject private var viewModel: PlaceViewModel
 
@@ -25,7 +29,7 @@ struct PlaceView: View {
     var body: some View {
         Group {
             if let place = viewModel.place {
-                PlaceContent(place: place, items: viewModel.items, otherLocations: viewModel.otherLocations)
+                PlaceContent(place: place, items: viewModel.items, otherLocations: viewModel.otherLocations, viewModel: viewModel)
             } else {
                 DetailLoadState(isLoading: viewModel.isLoading || viewModel.errorMessage == nil, errorMessage: viewModel.errorMessage) {
                     await viewModel.fetchPlace(forceRefresh: true)
@@ -40,6 +44,7 @@ private struct PlaceContent: View {
     let place: Components.Schemas.PlaceDetail
     let items: [DiscoveryItem]
     let otherLocations: [Components.Schemas.OtherLocation]
+    @ObservedObject var viewModel: PlaceViewModel
 
     /// "Available here" shows up to four items; "See all" appears when there are more.
     private static let itemLimit = 4
@@ -48,7 +53,7 @@ private struct PlaceContent: View {
 
     var body: some View {
         DetailScreen(coverSymbol: PlaceTypeSymbol.name(for: place.value1._type)) {
-            PlaceHeader(place: place.value1)
+            PlaceHeader(place: place.value1, badge: viewModel.verification?.badgeLevel)
 
             if !place.value2.vendors.isEmpty {
                 SectionRule()
@@ -65,9 +70,14 @@ private struct PlaceContent: View {
                 otherLocationsSection(operatorName: operatedBy.name)
             }
 
-            if !detailRows.isEmpty {
+            if !detailRows.isEmpty || viewModel.verification != nil {
                 SectionRule()
-                MoreDetailsSection(rows: detailRows)
+                MoreDetailsSection(
+                    rows: detailRows,
+                    leading: viewModel.verification.map { _ in
+                        PageVerificationSection(page: .place(operatorName: place.value1.operated_by?.name), viewModel: viewModel)
+                    }
+                )
             }
         }
     }
@@ -137,9 +147,9 @@ private struct PlaceContent: View {
 
     // MARK: - More details
 
-    private var detailRows: [MoreDetailsSection.Row] {
-        var rows: [MoreDetailsSection.Row] = []
-        if let website = MoreDetailsSection.Row.website(place.value2.website_url) {
+    private var detailRows: [MoreDetailsRow] {
+        var rows: [MoreDetailsRow] = []
+        if let website = MoreDetailsRow.website(place.value2.website_url) {
             rows.append(website)
         }
         if let address = fullAddress {
@@ -155,10 +165,13 @@ private struct PlaceContent: View {
     }
 }
 
-/// Top of the place page (Figma Place Header): name, type and area, "Run by"
-/// the operator, description and up to three of the operator's signals.
+/// Top of the place page (Figma Place Header): name with its Verification
+/// Badge, type and area, "Run by" the operator, description and up to three
+/// of the operator's signals.
 private struct PlaceHeader: View {
     let place: Components.Schemas.PlaceSummary
+    /// The badge after the name; none when nil.
+    var badge: VerificationBadge.Level?
 
     private var meta: String {
         [place.kind ?? place._type.label, place.area].compactMap(\.self).joined(separator: " · ")
@@ -166,10 +179,15 @@ private struct PlaceHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            Text(place.name)
-                .textStyle(.headingXL)
-                .foregroundStyle(Color.Colors.Text.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: Spacing.sm) {
+                Text(place.name)
+                    .textStyle(.headingXL)
+                    .foregroundStyle(Color.Colors.Text.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let badge {
+                    VerificationBadge(level: badge)
+                }
+            }
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(meta)
@@ -225,6 +243,10 @@ private struct PlaceHeader: View {
             var details = englewood.value2
             details.other_locations = [.init(value1: denver, value2: .init(distance_m: 4800))] + (details.other_locations ?? [])
             return .init(value1: englewood.value1, value2: details)
+        }
+
+        func confirmPlace(id: String) async throws -> Components.Schemas.Verification {
+            try await PreviewPlaceRepository().confirmPlace(id: id)
         }
     }
 

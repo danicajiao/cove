@@ -6,12 +6,14 @@
 import Foundation
 
 /// Drives `PlaceView`: loads `GET /places/{id}` from where the person is and
-/// exposes the place plus load and error state.
+/// exposes the place plus load and error state, and confirms its details.
 @MainActor
-class PlaceViewModel: ObservableObject {
+class PlaceViewModel: ObservableObject, DetailsConfirming {
     @Published private(set) var place: Components.Schemas.PlaceDetail?
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
+    @Published var verification: Components.Schemas.Verification?
+    @Published var confirmation = ConfirmationState()
 
     private let placeId: String
     private let placeRepository: PlaceRepository
@@ -57,7 +59,9 @@ class PlaceViewModel: ObservableObject {
             location = await locate()
         }
         do {
-            place = try await placeRepository.fetchPlace(id: placeId, lat: location?.latitude, lon: location?.longitude)
+            let fetched = try await placeRepository.fetchPlace(id: placeId, lat: location?.latitude, lon: location?.longitude)
+            place = fetched
+            verification = fetched.value2.verification
         } catch RepositoryError.notFound {
             errorMessage = "This place isn't on Cove anymore."
         } catch {
@@ -65,5 +69,9 @@ class PlaceViewModel: ObservableObject {
             errorMessage = "Couldn't load this place. Please try again."
         }
         isLoading = false
+    }
+
+    func sendConfirmation() async throws -> Components.Schemas.Verification {
+        try await placeRepository.confirmPlace(id: placeId)
     }
 }

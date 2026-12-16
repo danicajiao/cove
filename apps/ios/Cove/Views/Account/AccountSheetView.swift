@@ -39,7 +39,7 @@ struct AccountSheetView: View {
         let initial: Step = switch prompt {
         case .createAccount: .signup
         case .logIn: .login
-        case .favorite, .follow: .prompt
+        case .favorite, .follow, .confirmDetails: .prompt
         }
         let detent: PresentationDetent = initial == .prompt ? .height(460) : .large
         _step = State(initialValue: initial)
@@ -173,7 +173,7 @@ struct AccountSheetView: View {
     /// was opened straight on that step from the Profile tab.
     private func back() {
         switch prompt {
-        case .favorite, .follow: go(to: .prompt)
+        case .favorite, .follow, .confirmDetails: go(to: .prompt)
         case .createAccount, .logIn: appState.cancelAccountPrompt()
         }
     }

@@ -79,7 +79,8 @@
                 media: [
                     photo("category-preview-food", role: .primary),
                     photo("category-preview-alcohol", role: .gallery)
-                ].compactMap(\.self)
+                ].compactMap(\.self),
+                verification: .preview(.business_verified, count: 6)
             )
         )
 
@@ -89,7 +90,8 @@
                 description: "A leopard-print satin cami with black lace trim, from one of the vintage vendors at Garage Sale Vintage.",
                 signals: [],
                 places: [.init(value1: garageSaleVintage, value2: .init(distance_m: 640))],
-                media: []
+                media: [],
+                verification: .preview(.community_added, count: 1)
             )
         )
 
@@ -150,6 +152,13 @@
         func fetchCategories() async throws -> [Components.Schemas.CategoryNode] {
             PreviewCatalog.categories
         }
+
+        /// Returns the item's verification with one more confirmation, after a moment.
+        func confirmItem(id: String) async throws -> Components.Schemas.Verification {
+            try await Task.sleep(for: .milliseconds(600))
+            let item = try await fetchItem(id: id, lat: nil, lon: nil)
+            return (item.value2.verification ?? .preview(.community_added, count: 0)).confirmedInPreview()
+        }
     }
 
     /// `BusinessRepository` for item previews: Mango Tree Coffee runs its
@@ -158,6 +167,10 @@
         func fetchBusiness(id: String) async throws -> Components.Schemas.BusinessDetail {
             if id == PreviewDirectory.IDs.mangoTree { return PreviewCatalog.mangoTreeMaker }
             return try await PreviewBusinessRepository().fetchBusiness(id: id)
+        }
+
+        func confirmBusiness(id: String) async throws -> Components.Schemas.Verification {
+            try await PreviewBusinessRepository().confirmBusiness(id: id)
         }
     }
 #endif
