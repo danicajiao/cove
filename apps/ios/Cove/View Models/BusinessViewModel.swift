@@ -6,12 +6,14 @@
 import Foundation
 
 /// Drives `BusinessView`: loads `GET /businesses/{id}` and exposes the
-/// business plus load and error state.
+/// business plus load and error state, and confirms its details.
 @MainActor
-class BusinessViewModel: ObservableObject {
+class BusinessViewModel: ObservableObject, DetailsConfirming {
     @Published private(set) var business: Components.Schemas.BusinessDetail?
     @Published private(set) var isLoading = false
     @Published private(set) var errorMessage: String?
+    @Published var verification: Components.Schemas.Verification?
+    @Published var confirmation = ConfirmationState()
 
     private let businessId: String
     private let businessRepository: BusinessRepository
@@ -26,7 +28,9 @@ class BusinessViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         do {
-            business = try await businessRepository.fetchBusiness(id: businessId)
+            let fetched = try await businessRepository.fetchBusiness(id: businessId)
+            business = fetched
+            verification = fetched.value2.verification
         } catch RepositoryError.notFound {
             errorMessage = "This business isn't on Cove anymore."
         } catch {
@@ -34,5 +38,9 @@ class BusinessViewModel: ObservableObject {
             errorMessage = "Couldn't load this business. Please try again."
         }
         isLoading = false
+    }
+
+    func sendConfirmation() async throws -> Components.Schemas.Verification {
+        try await businessRepository.confirmBusiness(id: businessId)
     }
 }

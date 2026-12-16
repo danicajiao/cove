@@ -24,6 +24,8 @@ type businessDetail struct {
 	WebsiteURL *string               `json:"website_url,omitempty"`
 	Places     []entity.PlaceSummary `json:"places"`
 	SellsAt    []vendorPlace         `json:"sells_at"`
+	// Verification is always sent.
+	Verification Verification `json:"verification"`
 }
 
 // vendorPlace is a place where a business is a vendor ("Also available at";
@@ -37,7 +39,8 @@ type vendorPlace struct {
 
 // BusinessHandler handles GET /businesses/{id} (and the deprecated
 // GET /producers/{id} alias). Returns the business's summary (with its
-// signals), the places it operates and the places where it is a vendor.
+// signals), the places it operates, the places where it is a vendor and its
+// verification for the caller.
 func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 	// A malformed ID can't match a business. The fallback business has no page.
 	id, ok := parseID(chi.URLParam(r, "id"))
@@ -94,10 +97,18 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		sellsAt[i] = vendorPlace{PlaceSummary: summaries[len(places)+i], Schedule: p.Schedule, Note: p.Note}
 	}
 
+	verification, err := d.businessVerification(ctx, id, r.Header.Get("X-Cove-Uid"))
+	if err != nil {
+		log.Printf("ERROR business verification id=%s: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "verification query failed")
+		return
+	}
+
 	writeJSON(w, http.StatusOK, businessDetail{
 		BusinessSummary: business[0],
 		WebsiteURL:      b.WebsiteURL,
 		Places:          nonNil(summaries[:len(places)]),
 		SellsAt:         nonNil(sellsAt),
+		Verification:    verification,
 	})
 }

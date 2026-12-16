@@ -5,7 +5,8 @@
 
 import Foundation
 
-/// `BusinessRepository` backed by the cove-api gateway (`GET /businesses/{id}`).
+/// `BusinessRepository` backed by the cove-api gateway (`GET /businesses/{id}`
+/// and `POST /businesses/{id}/confirmations`).
 final class CoveAPIBusinessRepository: BusinessRepository {
     private let api: CoveAPIClient
 
@@ -16,6 +17,14 @@ final class CoveAPIBusinessRepository: BusinessRepository {
     func fetchBusiness(id: String) async throws -> Components.Schemas.BusinessDetail {
         do {
             return try await api.business(id: id)
+        } catch CoveAPIError.unexpectedStatus(404) {
+            throw RepositoryError.notFound
+        }
+    }
+
+    func confirmBusiness(id: String) async throws -> Components.Schemas.Verification {
+        do {
+            return try await api.confirmBusiness(id: id)
         } catch CoveAPIError.unexpectedStatus(404) {
             throw RepositoryError.notFound
         }

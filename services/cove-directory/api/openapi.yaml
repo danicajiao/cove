@@ -7,7 +7,8 @@ info:
     Businesses and places for the Cove platform.
     Handles business detail (the places it operates) and place detail (its
     operator and the items sold there). Reads trust signals, items and images
-    from the catalog schema.
+    from the catalog schema. Stores confirmations of businesses, places and
+    items, and computes each page's verification level from them.
 
     Every place is operated by exactly one business, and a place's signals
     and trust are its operator's. Other businesses can sell at a place as
@@ -109,8 +110,8 @@ paths:
       summary: Get business detail
       description: |
         Returns business detail including: profile fields, trust signals,
-        the list of places this business operates, and the places where it
-        is a vendor (`sells_at`).
+        the list of places this business operates, the places where it
+        is a vendor (`sells_at`), and its verification for the caller.
 
         The fallback business "Other" (slug `other`), used for items whose
         maker is unknown, has no page: this returns 404 for it.
@@ -142,6 +143,65 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Business not found or inactive, the fallback business "Other", or an ID that isn't a UUID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /businesses/{id}/confirmations:
+    post:
+      operationId: confirmBusiness
+      summary: Confirm a business's details
+      description: |
+        Records that the caller confirms this business's details ("Confirm
+        details") and returns its new verification. One confirmation per
+        person per business: confirming again moves its date and doesn't raise
+        the count. Guests can't confirm: they get 403 account_required.
+
+        A business counts only confirmations of its own page: its places'
+        confirmations don't count toward it, and its confirmations don't
+        count toward its places.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Cove-Guest
+          in: header
+          required: false
+          description: Set by cove-api from the verified token. "true" for a guest, who gets 403.
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: id
+          in: path
+          required: true
+          description: Business UUID.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The business's verification, with this confirmation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Verification"
+        "401":
+          description: Missing or empty X-Cove-Uid header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The caller is a guest (`account_required`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Business not found or inactive, the fallback business "Other", or an ID that isn't a UUID, or the caller has no profile (`user profile not found`)
           content:
             application/json:
               schema:
@@ -252,8 +312,9 @@ paths:
       description: |
         Returns place detail including: location, the business that operates
         it, that business's trust signals, the list of items sold at this
-        place, the businesses that sell here (`vendors`), and the operator's
-        other places (`other_locations`).
+        place, the businesses that sell here (`vendors`), the operator's
+        other places (`other_locations`), and its verification for the
+        caller.
 
         With lat and lon, each other location has its distance and the
         nearest comes first; without them, they're ordered by name.
@@ -305,6 +366,121 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Place not found or inactive, or an ID that isn't a UUID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /places/{id}/confirmations:
+    post:
+      operationId: confirmPlace
+      summary: Confirm a place's details
+      description: |
+        Records that the caller confirms this place's details ("Confirm
+        details") and returns its new verification. One confirmation per
+        person per place: confirming again moves its date and doesn't raise
+        the count. Guests can't confirm: they get 403 account_required.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Cove-Guest
+          in: header
+          required: false
+          description: Set by cove-api from the verified token. "true" for a guest, who gets 403.
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: id
+          in: path
+          required: true
+          description: Place UUID.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The place's verification, with this confirmation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Verification"
+        "401":
+          description: Missing or empty X-Cove-Uid header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The caller is a guest (`account_required`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Place not found or inactive, or an ID that isn't a UUID, or the caller has no profile (`user profile not found`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /items/{id}/confirmations:
+    post:
+      operationId: confirmItem
+      summary: Confirm an item's details
+      description: |
+        Records that the caller confirms this item's details ("Confirm
+        details") and returns its new verification. One confirmation per
+        person per item: confirming again moves its date and doesn't raise
+        the count. Guests can't confirm: they get 403 account_required.
+
+        Items live in cove-catalog, which returns their verification on item
+        detail; the gateway routes this one path here. An item's
+        confirmation covers its details (name, price, maker), not whether
+        it's at a given place.
+      parameters:
+        - name: X-Cove-Uid
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Cove-Guest
+          in: header
+          required: false
+          description: Set by cove-api from the verified token. "true" for a guest, who gets 403.
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: id
+          in: path
+          required: true
+          description: Item UUID.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The item's verification, with this confirmation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Verification"
+        "401":
+          description: Missing or empty X-Cove-Uid header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The caller is a guest (`account_required`). Nothing is stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Item not found or not listed (inactive, or its maker is), or an ID that isn't a UUID, or the caller has no profile (`user profile not found`)
           content:
             application/json:
               schema:
@@ -477,6 +653,47 @@ components:
           format: date-time
         cert_number:
           type: string
+
+    Verification:
+      description: |
+        A page's verification level and the confirmations behind it, computed
+        when it's read. Shared by business, place and item pages; cove-catalog
+        returns the same shape on item detail. See "Verification levels" in
+        docs/DATA_MODEL.md.
+
+        Only independent confirmations count: one per person, and not from an
+        account under 7 days old when it confirmed. Those made in the last 6
+        months and after the page's latest upheld report are counted.
+      required: [level, confirmation_count, confirmed_by_me]
+      properties:
+        level:
+          type: string
+          description: |
+            business_verified: the page is claimed (a place: it or its
+            operator; an item: its maker). community_verified: at least 3
+            counted confirmations of the page itself. community_added:
+            otherwise.
+          enum: [community_added, community_verified, business_verified]
+          example: community_verified
+        confirmation_count:
+          type: integer
+          description: |
+            The counted confirmations of this page ("Confirmed by 3
+            people"). Every page counts only its own: a business's count
+            leaves out its places, and a report resets only the page it was
+            upheld against. The level is community_verified exactly when this
+            reaches 3, unless claimed.
+          example: 3
+        last_confirmed_at:
+          type: string
+          format: date-time
+          description: The most recent counted confirmation. Absent when none counts.
+          example: "2026-12-01T15:04:05Z"
+        confirmed_by_me:
+          type: boolean
+          description: |
+            Whether the caller has confirmed this page (for a business, the
+            business's own page), whether or not it counts.
 
     # ── Shared entity shapes ─────────────────────────────────────────────────
     # Ref, Summary and Detail for items, places and businesses, plus their
@@ -657,6 +874,12 @@ components:
                 keeps its signature.
               items:
                 $ref: "#/components/schemas/OtherLocation"
+            verification:
+              description: |
+                How sure Cove is that this place's facts are right, for the
+                caller. Always sent. It is left out of `required` so the
+                generated Swift initializer for PlaceDetail keeps its signature.
+              $ref: "#/components/schemas/Verification"
 
     OtherLocation:
       description: Another place run by a place's operator, on the place's page.
@@ -716,6 +939,12 @@ components:
                 at" link; places that carry its items without one aren't listed.
               items:
                 $ref: "#/components/schemas/VendorPlace"
+            verification:
+              description: |
+                How sure Cove is that this business's facts are right, for the
+                caller. Always sent. It is left out of `required` so the
+                generated Swift initializer for BusinessDetail keeps its signature.
+              $ref: "#/components/schemas/Verification"
 
     VendorPlace:
       description: A place where a business is a vendor, on the business's page.

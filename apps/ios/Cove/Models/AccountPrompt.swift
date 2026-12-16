@@ -13,6 +13,8 @@ enum AccountPrompt: String, Identifiable {
     case favorite
     /// A guest tried to follow a place.
     case follow
+    /// A guest tapped "Confirm details" on a business, place or item page.
+    case confirmDetails
     /// "Create account" on the guest Profile tab: opens straight to email sign-up.
     case createAccount
     /// "Log in" on the guest Profile tab: opens straight to log in.
@@ -26,6 +28,7 @@ enum AccountPrompt: String, Identifiable {
         switch self {
         case .favorite: "heart"
         case .follow: "person.badge.plus"
+        case .confirmDetails: "checkmark.seal"
         case .createAccount, .logIn: "person"
         }
     }
@@ -34,11 +37,17 @@ enum AccountPrompt: String, Identifiable {
         switch self {
         case .favorite: "Save it to your favorites"
         case .follow: "Follow places you love"
+        case .confirmDetails: "Help others with what you know"
         case .createAccount, .logIn: "Create your free account"
         }
     }
 
     var message: String {
-        "Create a free account to save favorites and follow places. Your interest picks come with you."
+        switch self {
+        case .confirmDetails:
+            "Create a free account to confirm details for others, save favorites and follow places. Your interest picks come with you."
+        default:
+            "Create a free account to save favorites and follow places. Your interest picks come with you."
+        }
     }
 }

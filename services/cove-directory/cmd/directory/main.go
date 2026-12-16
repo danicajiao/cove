@@ -83,6 +83,16 @@ func main() {
 		r.Get("/places", deps.NearbyPlacesHandler)
 		r.Get("/places/{id}", deps.PlaceHandler)
 		r.Get("/cities/nearest", deps.NearestCityHandler)
+
+		// Confirming needs a signed-up account: guests get 403
+		// account_required. The gateway routes /items/{id}/confirmations
+		// here, ahead of its /items routes to cove-catalog.
+		r.Group(func(r chi.Router) {
+			r.Use(handler.AccountRequiredMiddleware)
+			r.Post("/businesses/{id}/confirmations", deps.ConfirmBusinessHandler)
+			r.Post("/places/{id}/confirmations", deps.ConfirmPlaceHandler)
+			r.Post("/items/{id}/confirmations", deps.ConfirmItemHandler)
+		})
 	})
 
 	port := envOr("PORT", "8080")

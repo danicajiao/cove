@@ -35,7 +35,7 @@ Welcome to the documentation for the Cove iOS app.
 
 ### Backend Architecture
 - **[Backend Infrastructure](BACKEND_INFRASTRUCTURE.md)** - K3s cluster, the `cove-api` gateway and guest identity headers, Cloudflare Tunnel, and migration phases (Phases 0–3 complete)
-- **[Data Model](DATA_MODEL.md)** - The canonical data model: business/place/item entities, market vendors, the trust signal system, composite scoring, geospatial discovery, schemas, and the discovery query
+- **[Data Model](DATA_MODEL.md)** - The canonical data model: business/place/item entities, market vendors, listings and verification levels (confirmations, claims), the trust signal system, composite scoring, geospatial discovery, schemas, and the discovery query
 - **[Architecture Map](architecture-map/README.md)** - Interactive map, committed at `docs/ARCHITECTURE_MAP.html` and rebuilt by the docs audit with `docs/architecture-map/generate.sh`: the app, gateway routes, each service's endpoints and the tables they read and write, with columns, keys and seed rows
 - **[Decisions](DECISIONS.md)** - Why the model and architecture are the way they are: a short, dated record of decisions with links to the docs, issues and PRs that hold the detail
 - **[Item Availability](ITEM_AVAILABILITY.md)** - Mostly planned: item kinds (goods, house-made, one of a kind), chain menus, secondhand items, brands and unknown makers, and visit lists. The place list on Item Details says which of the item view's rows are built (epic #569) and which are still planned. [Interactive version](ITEM_AVAILABILITY.html) (open in a browser)

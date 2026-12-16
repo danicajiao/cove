@@ -16,4 +16,11 @@ protocol PlaceRepository {
     ///
     /// - Throws: `RepositoryError.notFound` when the place doesn't exist or is inactive.
     func fetchPlace(id: String, lat: Double?, lon: Double?) async throws -> Components.Schemas.PlaceDetail
+
+    /// Records that the signed-in person confirms the place's details
+    /// ("Confirm details") and returns its new verification.
+    ///
+    /// - Throws: `CoveAPIError.accountRequired` for a guest, and
+    ///   `RepositoryError.notFound` when the place doesn't exist.
+    func confirmPlace(id: String) async throws -> Components.Schemas.Verification
 }

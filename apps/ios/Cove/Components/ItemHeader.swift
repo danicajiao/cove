@@ -31,7 +31,7 @@ struct ItemHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             VStack(alignment: .leading, spacing: 0) {
-                title
+                BadgedTitle(name: name, style: .headingLG, badge: badge)
 
                 businessLine
 
@@ -62,25 +62,6 @@ struct ItemHeader: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// The name, with the badge after its last word so it wraps with the text.
-    private var title: some View {
-        Group {
-            if let badge {
-                let badgeText = Text(Image(systemName: badge.symbol))
-                    .font(.system(size: 20))
-                    .foregroundStyle(badge.color)
-                    .baselineOffset(-2)
-                Text("\(Text(name).foregroundStyle(Color.Colors.Text.primary)) \(badgeText)")
-                    .accessibilityLabel("\(name), \(badge.label)")
-            } else {
-                Text(name)
-                    .foregroundStyle(Color.Colors.Text.primary)
-            }
-        }
-        .textStyle(.headingLG)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
