@@ -103,7 +103,7 @@ h1{font:700 clamp(32px,4.4vw,48px)/1.05 "Libre Caslon Text",Georgia,serif;letter
 <section class="band">
   <h1>Cove architecture map</h1>
   <p class="lede">Every request from the app passes one gateway route, reaches one service, and lands in one Postgres database split into three schemas. Hover anything to trace its path; click it for columns, rows and contracts.</p>
-  <p class="note">Generated from the code on <span id="gen"></span>: gateway routes from <code>cove-api/cmd/api/main.go</code>, endpoints from each service's router and <code>openapi.yaml</code>, table access from the SQL each handler runs, and tables and rows from a fresh database migrated with seed data only. Profile tables are empty because the seeds hold no user data.</p>
+  <p class="note">Generated from the code: gateway routes from <code>cove-api/cmd/api/main.go</code>, endpoints from each service's router and <code>openapi.yaml</code>, table access from the SQL each handler runs, and tables and rows from a fresh database migrated with seed data only. Profile tables are empty because the seeds hold no user data.</p>
   <ul class="stats" id="stats"></ul>
 </section>
 <div class="bar">
@@ -195,7 +195,6 @@ edge('ios', 'fb', 'read', 'var(--gw)', {vert: true});
 const EL = {};
 G.querySelectorAll('[data-id]').forEach(el => EL[el.dataset.id] = el);
 
-document.getElementById('gen').textContent = `${D.meta.date} (${D.meta.branch} at ${D.meta.commit})`;
 // stats
 const live = eps.filter(e => e.p !== '/health');
 document.getElementById('stats').innerHTML = [[routes.length, 'gateway routes'], [D.services.length, 'services'], [live.length, 'endpoints'], [live.filter(e => e.gw).length, 'in the gateway spec'], [live.filter(e => IOS.has(e.op) && e.gw).length, 'called by the app'], [D.tables.length, 'tables in 3 schemas']].map(([n, l]) => `<li><b>${n}</b>${l}</li>`).join('');

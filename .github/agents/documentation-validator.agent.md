@@ -95,6 +95,17 @@ Look up the actual implementation for each claim:
 ### 6. Offer to Apply Fixes
 After the report, ask if the user wants you to apply fixes. Start with critical issues, batch changes to the same file together, and re-validate after applying.
 
+### 7. Rebuild the Architecture Map
+
+`docs/ARCHITECTURE_MAP.html` is generated and committed. When the changes in scope touch migrations or `scripts/migration-order`, `seeds/`, a service's router, handlers, SQL or `openapi.yaml`, the gateway routes in `services/cove-api/cmd/api/main.go`, `apps/ios/Cove/Networking/CoveAPIClient*.swift` or `docs/architecture-map/`, list "architecture map may be stale" in the report. When applying fixes, rebuild it from the repo root with `execute/runInTerminal`:
+
+```bash
+docs/architecture-map/generate.sh
+git diff --stat docs/ARCHITECTURE_MAP.html
+```
+
+The build makes a throwaway database on the staging Postgres pod through `kubectl` and drops it afterwards; it never reads staging data. A rebuild with nothing new writes the same file, so an empty diff means the map is current. Commit a changed map with the doc fixes. If the build can't run, say so instead of committing a partial map.
+
 ---
 
 ## Common Things That Go Stale
@@ -106,6 +117,7 @@ After the report, ask if the user wants you to apply fixes. Start with critical 
 - Dependency versions in setup guides
 - File paths after directory restructuring
 - xcodebuild flags and parameters
+- `docs/ARCHITECTURE_MAP.html` after endpoint, table or app-call changes
 
 ---
 
