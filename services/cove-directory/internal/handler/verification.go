@@ -8,80 +8,39 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/danicajiao/cove/packages/entity"
 )
 
-// Verification levels ("Verification levels" in docs/DATA_MODEL.md). A level
-// is computed on read from a page's claim, confirmations and upheld reports,
-// never stored.
+// Verification levels ("Verification levels" in docs/DATA_MODEL.md). The
+// levels, the rule and the query live in packages/entity, which cove-catalog
+// uses for item detail too, so both services always report the same level.
 const (
-	LevelCommunityAdded    = "community_added"
-	LevelCommunityVerified = "community_verified"
-	LevelBusinessVerified  = "business_verified"
+	LevelCommunityAdded    = entity.LevelCommunityAdded
+	LevelCommunityVerified = entity.LevelCommunityVerified
+	LevelBusinessVerified  = entity.LevelBusinessVerified
 )
 
-const (
-	// confirmationsToVerify is how many independent confirmations make a page
-	// Community verified.
-	confirmationsToVerify = 3
-	// confirmationWindowMonths is how far back a confirmation counts.
-	confirmationWindowMonths = 6
-)
+// confirmationsToVerify is how many counted confirmations make a page
+// Community verified.
+const confirmationsToVerify = entity.ConfirmationsToVerify
 
 // confirmationsSince returns the oldest confirmed_at that still counts at now.
 func confirmationsSince(now time.Time) time.Time {
-	return now.AddDate(0, -confirmationWindowMonths, 0)
+	return entity.ConfirmationsSince(now)
 }
 
 // Verification is a page's verification (the spec's Verification).
-type Verification struct {
-	Level string `json:"level"`
-	// ConfirmationCount is the number of confirmations that count toward the
-	// level: independent, in the last 6 months and after the page's latest
-	// upheld report. Every page counts only its own.
-	ConfirmationCount int `json:"confirmation_count"`
-	// LastConfirmedAt is the most recent of those; nil when there are none.
-	LastConfirmedAt *time.Time `json:"last_confirmed_at,omitempty"`
-	// ConfirmedByMe is true when the caller has confirmed this page, whether
-	// or not their confirmation counts.
-	ConfirmedByMe bool `json:"confirmed_by_me"`
-}
+type Verification = entity.Verification
 
-// VerificationRow is what the store reads for a page. Count and
-// LastConfirmedAt cover only the confirmations that count: independent
-// (directory.independent_confirmations), confirmed since the window's start
-// and after the page's latest upheld report. Every page counts only its own
-// confirmations: a business's places don't count toward it, and it doesn't
-// count toward them.
-type VerificationRow struct {
-	// Claimed: a business is claimed; a place or its operator is; an item's
-	// maker is.
-	Claimed         bool
-	Count           int
-	LastConfirmedAt *time.Time
-	ConfirmedByMe   bool
-}
+// VerificationRow is what the store reads for a page (see
+// entity.VerificationRow).
+type VerificationRow = entity.VerificationRow
 
 // pageLevel is the level of any page: Business verified when claimed,
-// Community verified at 3 counted confirmations. The level always matches
-// the count the page shows ("Confirmed by 3 people" means verified).
+// Community verified at 3 counted confirmations.
 func pageLevel(v VerificationRow) string {
-	switch {
-	case v.Claimed:
-		return LevelBusinessVerified
-	case v.Count >= confirmationsToVerify:
-		return LevelCommunityVerified
-	default:
-		return LevelCommunityAdded
-	}
-}
-
-func (v VerificationRow) verification(level string) Verification {
-	return Verification{
-		Level:             level,
-		ConfirmationCount: v.Count,
-		LastConfirmedAt:   v.LastConfirmedAt,
-		ConfirmedByMe:     v.ConfirmedByMe,
-	}
+	return v.Level()
 }
 
 // businessVerification reads and computes a business's verification for the
@@ -91,7 +50,7 @@ func (d *Deps) businessVerification(ctx context.Context, id, authUID string) (Ve
 	if err != nil {
 		return Verification{}, err
 	}
-	return row.verification(pageLevel(row)), nil
+	return row.Verification(), nil
 }
 
 // placeVerification reads and computes a place's verification for the caller.
@@ -100,7 +59,7 @@ func (d *Deps) placeVerification(ctx context.Context, id, authUID string) (Verif
 	if err != nil {
 		return Verification{}, err
 	}
-	return row.verification(pageLevel(row)), nil
+	return row.Verification(), nil
 }
 
 // itemVerification reads and computes an item's verification for the caller.
@@ -110,7 +69,7 @@ func (d *Deps) itemVerification(ctx context.Context, id, authUID string) (Verifi
 	if err != nil {
 		return Verification{}, err
 	}
-	return row.verification(pageLevel(row)), nil
+	return row.Verification(), nil
 }
 
 // AccountRequiredMiddleware rejects guests with 403 account_required, as
