@@ -51,6 +51,17 @@ type fakeStore struct {
 
 	// signalIDs records the IDs of the last SignalsByBusiness call.
 	signalIDs []string
+
+	// Confirmations (verification_test.go): callers by auth UID, the items
+	// that exist, and the verification rows each page reads.
+	callers          map[string]CallerRow
+	itemIDs          map[string]bool
+	verifications    map[string]VerificationRow // place and item rows, by ID
+	bizVerifications map[string]VerificationRow // by business ID
+	// confirmed records each Confirm call that stored a row.
+	confirmed []confirmCall
+	// verifySince records the since of the last verification read.
+	verifySince time.Time
 }
 
 func (f *fakeStore) PlaceVendors(_ context.Context, id string) ([]VendorRow, error) {

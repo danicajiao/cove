@@ -6,6 +6,48 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Verification levels (epic [#470](https://github.com/danicajiao/cove/issues/470))
+
+### Every page counts only its own confirmations
+**Decision:** a business, place or item is Community verified at 3 independent confirmations of its own page, from the last 6 months and after its own latest upheld report. A business's places' confirmations don't count toward it, and its confirmations don't count toward its places; a business with places and one without follow the same rule. A claim still makes a page Business verified. A business's `confirmation_count` is its own page's count, so the level still matches the count shown. The link between a business and the places it runs is checked from both sides: confirming a business confirms its list of locations, confirming a place confirms who runs it, and each counts toward its own page.
+**Why:** what you confirm is what gets verified. A business page vouches for the business's own facts (its description, website, Based in and locations) and a place for its own (that it exists and is open, its address and hours), so confirming a place's hours shouldn't verify a business's website or description. The level still matches the count shown, so "Confirmed by 3 people" always means verified.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#472](https://github.com/danicajiao/cove/issues/472)
+
+### Account age is settled when a confirmation is made
+**Decision:** each row in `directory.confirmations` keeps a copy of the account's `profile.users.created_at`, and a confirmation counts only if the account was at least 7 days old when it confirmed. Confirming again later, once the account is old enough, makes it count. The rule lives in the `directory.independent_confirmations` view, which cove-catalog reads for items.
+**Why:** `directory` can't join `profile.users` in a view, because cove-directory migrates before cove-user and the table doesn't exist yet on an empty database. Judging age at the time of confirming also stops a new account from confirming at once and counting a week later.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#472](https://github.com/danicajiao/cove/issues/472)
+
+### Upheld reports are rows, and only later confirmations count
+**Decision:** `directory.upheld_reports` holds one row per upheld report against a business, place or item. Only confirmations made after a page's latest upheld report count, so the page stays Community added until 3 people confirm it again. A report resets only the page it was upheld against: one against a business leaves its places alone, and one against a place leaves its business alone.
+**Why:** confirmations from before a report vouched for facts that turned out wrong, so they can't vouch for the corrected page. A table keeps the history and covers items without touching `catalog`.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · [#472](https://github.com/danicajiao/cove/issues/472)
+
+### cove-directory stores item confirmations and checks the item when writing
+**Decision:** `POST /items/{id}/confirmations` lives in cove-directory with the other confirm routes. `confirmations.item_id` is a plain uuid, and the insert selects the item from `catalog.items`, so an unknown or unlisted item stores nothing and returns 404.
+**Why:** `directory` has no foreign keys into other schemas, and cove-directory already reads `catalog.items`. One service owns every confirmation.
+**Detail:** [#472](https://github.com/danicajiao/cove/issues/472)
+
+### Planned: "Suggest an edit" is the one flow for a page's facts being wrong
+**Status:** planned, not built.
+**Decision:** "Suggest an edit" is the one flow for saying a page is wrong: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". It replaces "Report an issue" on claimed pages, so every page offers Confirm details and Suggest an edit. An accepted edit resets the page's confirmations, the same as an upheld report.
+**Why:** every way a page can be wrong ends in the same thing, a change to its facts, so one flow covers them all, claimed or not. An accepted edit means the confirmed facts changed, so earlier confirmations no longer vouch for the page, as with an upheld report.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · epic [#470](https://github.com/danicajiao/cove/issues/470)
+
+### Planned: Cove reviews suggested edits and reports
+**Status:** planned, not built.
+**Decision:** suggested edits and reports go to Cove's review queue, and Cove decides. When the page is claimed, the business is notified of the outcome.
+**Why:** a page's level depends on the outcome, so the decision stays with Cove rather than with whoever suggested it or the business. A claimed business still hears about changes to its page.
+**Detail:** [Data Model: Rollout](DATA_MODEL.md#rollout) · epic [#470](https://github.com/danicajiao/cove/issues/470)
+
+### Planned: a claim lapses to the community level without owner activity
+**Status:** planned, not built.
+**Decision:** a claimed page shows "Updated by owner · <time>" in its detail line. After 12 months with no owner activity (an edit in the owner portal, or a one-tap "Still accurate"), it falls back to its community level, with reminders to the owner at 10 and 11 months. Claiming is free; paid tiers, if any, add tools, never the badge.
+**Why:** Business verified should mean someone is looking after the page now, the same as Community verified means true now. "Visibility is never for sale", so the badge can't be part of a paid plan.
+**Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · epic [#470](https://github.com/danicajiao/cove/issues/470)
+
+---
+
 ## 2026-12 · Item view matches Figma (epic [#569](https://github.com/danicajiao/cove/issues/569))
 
 ### The item view's sections follow where it was opened

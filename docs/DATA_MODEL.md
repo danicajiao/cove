@@ -242,22 +242,30 @@ Every business, place and item page shows one of three levels, in its header bad
 - **Only signed-in people can confirm.** Guests are asked to sign in first.
 - **Only independent confirmations count.** Not from whoever added the page, not from the business's own members, and not from accounts under 7 days old. A person counts once per page.
 - **The bar is low on purpose.** Most local pages will never collect dozens of confirmations. The detail line shows the count ("Confirmed by 23 people · 2 days ago"), so busy places still read as stronger. Below the bar it shows progress instead ("Added by a Cove member · Confirmed by 2 people").
-- **It can fall back.** With no confirmation for 6 months, or after an upheld report that the place closed or a fact is wrong, the page returns to Community added. Verified means true now, not true once.
+- **It can fall back.** With no confirmation for 6 months, or after an upheld report that the place closed or a fact is wrong, the page returns to Community added. Only confirmations made after the latest upheld report count, so the page needs 3 new ones to be verified again: earlier confirmations vouched for facts that turned out wrong. Verified means true now, not true once.
 - **A claim replaces both levels.** A claimed page shows Business verified. Confirmations keep coming as the community's voice, but no longer set the level.
 
 What each page confirms:
 
-- **A place:** it exists and is open, and its address and hours. Each place counts its own confirmations, since they're facts about one address, so two locations of the same business can sit at different levels.
-- **A business:** it's real and what it does. It's community verified once any of its places is, because confirming a place confirms the business that runs it. A business with no places, such as a maker who sells only through others, needs 3 confirmations of its own. Its detail line counts the distinct people across its places.
-- **An item:** its name, price and maker, from people who bought or saw it. Whether it's at a given place is the place card's availability line ([Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)).
+- **A business:** its own facts: its description, website, Based in, and its list of locations (that these places are run by it).
+- **A place:** its own facts: it exists and is open, its address and hours, and that this business runs it.
+- **An item:** its details: name, price and maker, from people who bought or saw it.
+
+Every page counts only its own confirmations, after its own latest upheld report. Confirming a place doesn't raise its business, and confirming a business doesn't raise its places, so two locations of the same business can sit at different levels from each other and from the business. A business with no places, such as a maker who sells only through others, follows the same rule as one with places. A report resets only the page it was upheld against. Each page's detail line shows its own count, so "Confirmed by 3 people" always means verified.
+
+The link between a business and a place it runs is checked from both sides: the business's list of locations on the business page, and who runs it on the place page. Each answer counts toward its own page.
+
+Whether an item is at a given place is separate: it's the availability line on each place card ([Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)), not part of confirming the place.
 
 What the Verification section asks for:
 
 | Page | Unclaimed (Community added or verified) | Claimed (Business verified) |
 |---|---|---|
-| **Business** | "Confirm details" for visitors ("Been to Bonfire Burritos? Help others by confirming the details."), then a quieter "Claim this page" for the business ("Run Bonfire Burritos? Claim this page to manage it.") | "Report an issue" |
-| **Place** | "Confirm details" ("Been to this location? Help others by confirming the address and hours."), then "Claim this page". The claim names the operator, since claiming a place claims the business that runs it. | "Report an issue" |
-| **Item** | "Confirm details" only ("Bought or seen this lately? Help others by confirming the details."). Items are claimed through their business, so there's no claim prompt. | "Report an issue" |
+| **Business** | "Confirm details" for visitors ("Been to Bonfire Burritos? Help others by confirming the details."), then a quieter "Claim this page" for the business ("Run Bonfire Burritos? Claim this page to manage it.") | "Confirm details" and "Suggest an edit" (planned) |
+| **Place** | "Confirm details" ("Been to this location? Help others by confirming the address and hours."), then "Claim this page". The claim names the operator, since claiming a place claims the business that runs it. | "Confirm details" and "Suggest an edit" (planned) |
+| **Item** | "Confirm details" only ("Bought or seen this lately? Help others by confirming the details."). Items are claimed through their business, so there's no claim prompt. | "Confirm details" and "Suggest an edit" (planned) |
+
+Planned, not built: "Suggest an edit" is the one flow for a page being wrong, on every page: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". It replaces "Report an issue" on claimed pages. Suggested edits go to Cove's review queue, and an accepted edit resets the page's confirmations, like an upheld report ([Decisions](DECISIONS.md)).
 
 Confirming stays open after a page is verified: confirmations are what keep it from falling back after 6 months.
 

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -60,6 +61,22 @@ type Store interface {
 	// or sold at, and businesses without a place come last; otherwise by
 	// name.
 	FeaturedBusinesses(ctx context.Context, lat, lon *float64, limit int) ([]FeaturedBusinessRow, error)
+	// Caller returns the profile of the person signed in as authUID.
+	// ErrNotFound when they have no profile.
+	Caller(ctx context.Context, authUID string) (CallerRow, error)
+	// Confirm records the caller's confirmation of a page, or moves its
+	// confirmed_at when they've confirmed it before. ErrNotFound when the
+	// page has no page of its own: a business that isn't listed
+	// (entity.BusinessListed), an inactive place, or an item that isn't
+	// listed (entity.ItemListed) or doesn't exist.
+	Confirm(ctx context.Context, kind PageKind, pageID string, caller CallerRow) error
+	// BusinessVerification reads what a business's level is computed from,
+	// counting confirmations of its own page made at or after since.
+	BusinessVerification(ctx context.Context, businessID, authUID string, since time.Time) (VerificationRow, error)
+	// PlaceVerification reads what a place's level is computed from.
+	PlaceVerification(ctx context.Context, placeID, authUID string, since time.Time) (VerificationRow, error)
+	// ItemVerification reads what an item's level is computed from.
+	ItemVerification(ctx context.Context, itemID, authUID string, since time.Time) (VerificationRow, error)
 }
 
 // NearbyPlaceRow is a place in the nearby list, with its distance from the
