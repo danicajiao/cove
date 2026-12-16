@@ -125,15 +125,7 @@ private struct BusinessHeader: View {
             BusinessLogo(name: business.name, logo: business.logo)
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                HStack(spacing: Spacing.sm) {
-                    Text(business.name)
-                        .textStyle(.headingXL)
-                        .foregroundStyle(Color.Colors.Text.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let badge {
-                        VerificationBadge(level: badge)
-                    }
-                }
+                BadgedTitle(name: business.name, style: .headingXL, badge: badge)
 
                 if let area {
                     Text(area)

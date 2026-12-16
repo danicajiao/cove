@@ -179,15 +179,7 @@ private struct PlaceHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            HStack(spacing: Spacing.sm) {
-                Text(place.name)
-                    .textStyle(.headingXL)
-                    .foregroundStyle(Color.Colors.Text.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let badge {
-                    VerificationBadge(level: badge)
-                }
-            }
+            BadgedTitle(name: place.name, style: .headingXL, badge: badge)
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(meta)
