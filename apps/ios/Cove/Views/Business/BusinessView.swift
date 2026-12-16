@@ -14,6 +14,9 @@ import SwiftUI
 /// `GET /businesses/{id}` returns no items, so the item sections ("From
 /// {business}") aren't shown: a business that only runs places, like Jarman
 /// and Co, shows its locations and More details.
+///
+/// The header's badge and the Verification Section at the top of More
+/// details show the business's verification level, with "Confirm details".
 struct BusinessView: View {
     @StateObject private var viewModel: BusinessViewModel
 
@@ -26,7 +29,7 @@ struct BusinessView: View {
     var body: some View {
         Group {
             if let business = viewModel.business {
-                BusinessContent(business: business)
+                BusinessContent(business: business, viewModel: viewModel)
             } else {
                 DetailLoadState(isLoading: viewModel.isLoading || viewModel.errorMessage == nil, errorMessage: viewModel.errorMessage) {
                     await viewModel.fetchBusiness(forceRefresh: true)
@@ -39,6 +42,7 @@ struct BusinessView: View {
 
 private struct BusinessContent: View {
     let business: Components.Schemas.BusinessDetail
+    @ObservedObject var viewModel: BusinessViewModel
 
     private var area: String? {
         business.value1.area
@@ -46,7 +50,7 @@ private struct BusinessContent: View {
 
     var body: some View {
         DetailScreen(coverSymbol: "storefront") {
-            BusinessHeader(business: business.value1, area: area)
+            BusinessHeader(business: business.value1, area: area, badge: viewModel.verification?.badgeLevel)
 
             if !business.value2.places.isEmpty {
                 SectionRule()
@@ -62,9 +66,14 @@ private struct BusinessContent: View {
                 })
             }
 
-            if !detailRows.isEmpty {
+            if !detailRows.isEmpty || viewModel.verification != nil {
                 SectionRule()
-                MoreDetailsSection(rows: detailRows)
+                MoreDetailsSection(
+                    rows: detailRows,
+                    leading: viewModel.verification.map { _ in
+                        PageVerificationSection(page: .business(name: business.value1.name), viewModel: viewModel)
+                    }
+                )
             }
         }
     }
@@ -91,9 +100,9 @@ private struct BusinessContent: View {
         }
     }
 
-    private var detailRows: [MoreDetailsSection.Row] {
-        var rows: [MoreDetailsSection.Row] = []
-        if let website = MoreDetailsSection.Row.website(business.value2.website_url) {
+    private var detailRows: [MoreDetailsRow] {
+        var rows: [MoreDetailsRow] = []
+        if let website = MoreDetailsRow.website(business.value2.website_url) {
             rows.append(website)
         }
         if let area {
@@ -103,21 +112,20 @@ private struct BusinessContent: View {
     }
 }
 
-/// Top of the business page (Figma Business Header): logo, name, area,
-/// description and up to three signals.
+/// Top of the business page (Figma Business Header): logo, name with its
+/// Verification Badge, area, description and up to three signals.
 private struct BusinessHeader: View {
     let business: Components.Schemas.BusinessSummary
     let area: String?
+    /// The badge after the name; none when nil.
+    var badge: VerificationBadge.Level?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             BusinessLogo(name: business.name, logo: business.logo)
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text(business.name)
-                    .textStyle(.headingXL)
-                    .foregroundStyle(Color.Colors.Text.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                BadgedTitle(name: business.name, style: .headingXL, badge: badge)
 
                 if let area {
                     Text(area)
@@ -147,11 +155,20 @@ private struct BusinessHeader: View {
         TabNavigationStack {
             BusinessView(businessId: PreviewDirectory.IDs.jarman, businessRepository: PreviewBusinessRepository())
         }
+        .environmentObject(AppState())
     }
 
     #Preview("Mango Tree Coffee") {
         TabNavigationStack {
             BusinessView(businessId: PreviewDirectory.IDs.mangoTree, businessRepository: PreviewBusinessRepository())
         }
+        .environmentObject(AppState())
+    }
+
+    #Preview("Bonfire Burritos") {
+        TabNavigationStack {
+            BusinessView(businessId: PreviewDirectory.IDs.bonfire, businessRepository: PreviewBusinessRepository())
+        }
+        .environmentObject(AppState())
     }
 #endif

@@ -9,7 +9,8 @@ import Foundation
 /// `ItemRepository` implementation backed by the cove-api gateway.
 ///
 /// Calls `GET /discovery` for list feeds, `GET /items/{id}` for detail and
-/// `GET /items?business_id=` for a business's items.
+/// `GET /items?business_id=` for a business's items, and
+/// `POST /items/{id}/confirmations` for "Confirm details".
 /// Image URLs arrive pre-signed in the same payload, so views never need to
 /// call the image repository separately for item images.
 final class CoveAPIItemRepository: ItemRepository {
@@ -45,5 +46,13 @@ final class CoveAPIItemRepository: ItemRepository {
 
     func fetchCategories() async throws -> [Components.Schemas.CategoryNode] {
         try await api.categories()
+    }
+
+    func confirmItem(id: String) async throws -> Components.Schemas.Verification {
+        do {
+            return try await api.confirmItem(id: id)
+        } catch CoveAPIError.unexpectedStatus(404) {
+            throw RepositoryError.notFound
+        }
     }
 }

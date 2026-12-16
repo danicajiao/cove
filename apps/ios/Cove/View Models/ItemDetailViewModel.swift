@@ -20,7 +20,7 @@ import Foundation
 ///
 /// Every row shows up to `rowLimit`, and the view hides a section with nothing in it.
 @MainActor
-class ItemDetailViewModel: ObservableObject {
+class ItemDetailViewModel: ObservableObject, DetailsConfirming {
     /// Most places or items a row shows.
     static let rowLimit = 4
 
@@ -36,6 +36,9 @@ class ItemDetailViewModel: ObservableObject {
     @Published private(set) var originPlace: Components.Schemas.PlaceDetail?
     /// "Parent · Category" for the header, once the category tree has loaded.
     @Published private(set) var categoryPath: String?
+    /// The badge and Verification Section, from the item's page and then from "Confirm details".
+    @Published var verification: Components.Schemas.Verification?
+    @Published var confirmation = ConfirmationState()
 
     let itemId: String
     /// The place the item was opened from; nil from anywhere else.
@@ -81,6 +84,7 @@ class ItemDetailViewModel: ObservableObject {
         do {
             let fetched = try await itemRepository.fetchItem(id: itemId, lat: location.latitude, lon: location.longitude)
             detail = fetched
+            verification = fetched.value2.verification
             isLoading = false
             await fetchSections(for: fetched)
         } catch RepositoryError.notFound {
@@ -150,6 +154,12 @@ class ItemDetailViewModel: ObservableObject {
             }
         }
         return nil
+    }
+
+    // MARK: - Verification
+
+    func sendConfirmation() async throws -> Components.Schemas.Verification {
+        try await itemRepository.confirmItem(id: itemId)
     }
 
     // MARK: - Header

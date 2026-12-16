@@ -5,7 +5,8 @@
 
 import Foundation
 
-/// cove-directory reads through the gateway: businesses, places and cities.
+/// cove-directory through the gateway: businesses, places, cities, and
+/// confirmations ("Confirm details") of business, place and item pages.
 extension CoveAPIClient {
     // MARK: - Businesses
 
@@ -98,6 +99,73 @@ extension CoveAPIClient {
             throw CoveAPIError.unexpectedStatus(400)
         case .unauthorized:
             throw CoveAPIError.unexpectedStatus(401)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+
+    // MARK: - Confirmations
+
+    /// Confirms a business's details via `POST /businesses/{id}/confirmations`
+    /// and returns its new verification. Confirming again moves the date and
+    /// doesn't raise the count.
+    ///
+    /// - Throws: `CoveAPIError.accountRequired` for a guest, and
+    ///   `CoveAPIError.unexpectedStatus(404)` for an unknown business.
+    func confirmBusiness(id: String) async throws -> Components.Schemas.Verification {
+        let response = try await client.confirmBusiness(path: .init(id: id))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
+        case .forbidden:
+            throw CoveAPIError.accountRequired
+        case .notFound:
+            throw CoveAPIError.unexpectedStatus(404)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+
+    /// Confirms a place's details via `POST /places/{id}/confirmations` and
+    /// returns its new verification.
+    ///
+    /// - Throws: `CoveAPIError.accountRequired` for a guest, and
+    ///   `CoveAPIError.unexpectedStatus(404)` for an unknown place.
+    func confirmPlace(id: String) async throws -> Components.Schemas.Verification {
+        let response = try await client.confirmPlace(path: .init(id: id))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
+        case .forbidden:
+            throw CoveAPIError.accountRequired
+        case .notFound:
+            throw CoveAPIError.unexpectedStatus(404)
+        case let .undocumented(statusCode, _):
+            throw CoveAPIError.unexpectedStatus(statusCode)
+        }
+    }
+
+    /// Confirms an item's details via `POST /items/{id}/confirmations` and
+    /// returns its new verification. The gateway sends this one to
+    /// cove-directory, which stores every confirmation.
+    ///
+    /// - Throws: `CoveAPIError.accountRequired` for a guest, and
+    ///   `CoveAPIError.unexpectedStatus(404)` for an unknown or unlisted item.
+    func confirmItem(id: String) async throws -> Components.Schemas.Verification {
+        let response = try await client.confirmItem(path: .init(id: id))
+        switch response {
+        case let .ok(okResult):
+            return try okResult.body.json
+        case .unauthorized:
+            throw CoveAPIError.unexpectedStatus(401)
+        case .forbidden:
+            throw CoveAPIError.accountRequired
+        case .notFound:
+            throw CoveAPIError.unexpectedStatus(404)
         case let .undocumented(statusCode, _):
             throw CoveAPIError.unexpectedStatus(statusCode)
         }

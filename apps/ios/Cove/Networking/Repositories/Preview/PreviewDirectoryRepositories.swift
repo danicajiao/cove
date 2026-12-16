@@ -103,7 +103,8 @@
                 website_url: "https://mangotreecoffee.org",
                 items: [],
                 vendors: [],
-                other_locations: [.init(value1: mangoTreeLittletonSummary, value2: .init(distance_m: 15450))]
+                other_locations: [.init(value1: mangoTreeLittletonSummary, value2: .init(distance_m: 15450))],
+                verification: .preview(.business_verified, count: 5)
             )
         )
 
@@ -116,7 +117,8 @@
                 website_url: "https://mangotreecoffee.org",
                 items: [],
                 vendors: [],
-                other_locations: [.init(value1: mangoTreeEnglewoodSummary, value2: .init(distance_m: 11100))]
+                other_locations: [.init(value1: mangoTreeEnglewoodSummary, value2: .init(distance_m: 11100))],
+                verification: .preview(.community_verified, count: 4)
             )
         )
 
@@ -154,7 +156,8 @@
                 vendors: [
                     .init(value1: bonfireSummary, value2: .init(schedule: "Sundays")),
                     .init(value1: mangoTreeSummary, value2: .init(schedule: "Sundays", note: "Booth 12"))
-                ]
+                ],
+                verification: .preview(.community_added, count: 2)
             )
         )
 
@@ -163,19 +166,48 @@
             value2: .init(
                 website_url: "https://jarmanandcoevents.com",
                 places: [southPearlSummary],
-                sells_at: []
+                sells_at: [],
+                verification: .preview(.community_added, count: 2)
             )
         )
 
         static let mangoTree = Components.Schemas.BusinessDetail(
             value1: mangoTreeSummary,
-            value2: .init(places: [], sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays"))])
+            value2: .init(
+                places: [],
+                sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays"))],
+                verification: .preview(.business_verified, count: 3)
+            )
         )
 
         static let bonfire = Components.Schemas.BusinessDetail(
             value1: bonfireSummary,
-            value2: .init(places: [], sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays"))])
+            value2: .init(
+                places: [],
+                sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays"))],
+                verification: .preview(.community_verified, count: 23)
+            )
         )
+    }
+
+    extension Components.Schemas.Verification {
+        /// A verification for previews, last confirmed two days ago when anyone has.
+        static func preview(_ level: levelPayload, count: Int, mine: Bool = false) -> Self {
+            .init(
+                level: level,
+                confirmation_count: count,
+                last_confirmed_at: count > 0 ? Date.now.addingTimeInterval(-2 * 24 * 60 * 60) : nil,
+                confirmed_by_me: mine
+            )
+        }
+
+        /// What confirming returns: one more counted confirmation (none when
+        /// already confirmed), made now, and the level that follows from it.
+        func confirmedInPreview() -> Self {
+            let count = confirmed_by_me ? confirmation_count : confirmation_count + 1
+            let newLevel: levelPayload = level == .business_verified ? level : (count >= 3 ? .community_verified : .community_added)
+            return .init(level: newLevel, confirmation_count: count, last_confirmed_at: .now, confirmed_by_me: true)
+        }
     }
 
     /// `PlaceRepository` that serves `PreviewDirectory` data.
@@ -188,6 +220,13 @@
             default: throw RepositoryError.notFound
             }
         }
+
+        /// Returns the place's verification with one more confirmation, after a moment.
+        func confirmPlace(id: String) async throws -> Components.Schemas.Verification {
+            try await Task.sleep(for: .milliseconds(600))
+            let place = try await fetchPlace(id: id, lat: nil, lon: nil)
+            return (place.value2.verification ?? .preview(.community_added, count: 0)).confirmedInPreview()
+        }
     }
 
     /// `BusinessRepository` that serves `PreviewDirectory` data.
@@ -199,6 +238,13 @@
             case PreviewDirectory.IDs.bonfire: PreviewDirectory.bonfire
             default: throw RepositoryError.notFound
             }
+        }
+
+        /// Returns the business's verification with one more confirmation, after a moment.
+        func confirmBusiness(id: String) async throws -> Components.Schemas.Verification {
+            try await Task.sleep(for: .milliseconds(600))
+            let business = try await fetchBusiness(id: id)
+            return (business.value2.verification ?? .preview(.community_added, count: 0)).confirmedInPreview()
         }
     }
 
