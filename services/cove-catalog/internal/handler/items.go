@@ -21,6 +21,9 @@ type itemDetail struct {
 	Signals     []Signal        `json:"signals"`
 	Places      []itemPlace     `json:"places"`
 	Media       []ItemMedia     `json:"media"`
+	// Verification is the item's verification level for the caller. Always
+	// sent.
+	Verification entity.Verification `json:"verification"`
 }
 
 // itemPlace is a place that has an item, on the item's page (the spec's
@@ -36,8 +39,9 @@ type itemPlace struct {
 
 // ItemHandler handles GET /items/{id}?lat=&lon=.
 // Returns full item detail: signals (item + maker + operators of the places
-// that have it), every place that has it as a PlaceSummary, and signed
-// imgproxy URLs for all five media variants. lat and lon are optional and go
+// that have it), every place that has it as a PlaceSummary, signed imgproxy
+// URLs for all five media variants, and the item's verification for the
+// caller (X-Cove-Uid). lat and lon are optional and go
 // together: with them, each place has distance_m and the nearest comes first;
 // without them, places are ordered by name.
 func (d *Deps) ItemHandler(w http.ResponseWriter, r *http.Request) {
@@ -192,17 +196,32 @@ ORDER  BY sort_order`
 		return
 	}
 
+	// ── Verification ───────────────────────────────────────────────────────
+	// The item's details (name, price, maker) only: whether it's at a place
+	// stays with each place's availability line above.
+	verification, err := itemVerification(r.Context(), d.DB, id, r.Header.Get("X-Cove-Uid"), time.Now())
+	if err != nil {
+		if isNotFound(err) {
+			writeError(w, http.StatusNotFound, "item not found")
+			return
+		}
+		log.Printf("ERROR verification query item=%s: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "verification query failed")
+		return
+	}
+
 	// ── Assemble response ──────────────────────────────────────────────────
 	// The summary leaves out a maker without a page (Other, or inactive);
 	// the app shows "Other".
 	detail := itemDetail{
-		ItemSummary: sc.Row().Summary(d.Signer),
-		Description: description,
-		Attributes:  attributes,
-		Details:     details,
-		Signals:     nonNil(signals),
-		Places:      nonNil(places),
-		Media:       nonNil(media),
+		ItemSummary:  sc.Row().Summary(d.Signer),
+		Description:  description,
+		Attributes:   attributes,
+		Details:      details,
+		Signals:      nonNil(signals),
+		Places:       nonNil(places),
+		Media:        nonNil(media),
+		Verification: verification,
 	}
 
 	writeJSON(w, http.StatusOK, detail)

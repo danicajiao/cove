@@ -94,35 +94,9 @@ func (s *PGStore) Confirm(ctx context.Context, kind PageKind, pageID string, cal
 	return nil
 }
 
-// pageVerificationSQL reads a page's verification: $1 the page, $2 the
-// caller's auth UID, $3 the window's start. Every page counts only its own
-// confirmations, after its own latest upheld report. column is the
-// confirmation column for the page; claimed and from give whether it's
-// claimed and the rows that decide it.
-func pageVerificationSQL(column, claimed, from string) string {
-	return `
-WITH report AS (
-    SELECT max(upheld_at) AS at
-    FROM   directory.upheld_reports
-    WHERE  ` + column + ` = $1
-),
-counted AS (
-    SELECT c.confirmed_at
-    FROM   directory.independent_confirmations c, report r
-    WHERE  c.` + column + ` = $1 AND c.confirmed_at >= $3
-      AND  (r.at IS NULL OR c.confirmed_at > r.at)
-)
-SELECT ` + claimed + `,
-       (SELECT count(*) FROM counted),
-       (SELECT max(confirmed_at) FROM counted),
-       EXISTS (
-           SELECT 1
-           FROM   directory.confirmations c
-           JOIN   profile.users u ON u.id = c.user_id
-           WHERE  c.` + column + ` = $1 AND u.auth_uid = $2
-       )
-` + from
-}
+// pageVerificationSQL reads a page's verification; see
+// entity.PageVerificationSQL, shared with cove-catalog.
+var pageVerificationSQL = entity.PageVerificationSQL
 
 // A place is claimed when it or its operator is.
 var placeVerificationSQL = pageVerificationSQL("place_id",
@@ -131,12 +105,9 @@ FROM   directory.places pl
 JOIN   directory.businesses op ON op.id = pl.operated_by
 WHERE  pl.id = $1`)
 
-// An item is claimed through its maker.
-var itemVerificationSQL = pageVerificationSQL("item_id",
-	`mk.claimed_at IS NOT NULL`, `
-FROM   catalog.items i
-JOIN   directory.businesses mk ON mk.id = i.business_id
-WHERE  i.id = $1`)
+// An item is claimed through its maker. cove-catalog reads the same query
+// for item detail.
+var itemVerificationSQL = entity.ItemVerificationSQL
 
 // PlaceVerification implements Store.
 func (s *PGStore) PlaceVerification(ctx context.Context, placeID, authUID string, since time.Time) (VerificationRow, error) {
@@ -150,7 +121,7 @@ func (s *PGStore) ItemVerification(ctx context.Context, itemID, authUID string, 
 
 func (s *PGStore) pageVerification(ctx context.Context, q, id, authUID string, since time.Time) (VerificationRow, error) {
 	var v VerificationRow
-	err := s.DB.QueryRow(ctx, q, id, authUID, since).Scan(&v.Claimed, &v.Count, &v.LastConfirmedAt, &v.ConfirmedByMe)
+	err := s.DB.QueryRow(ctx, q, id, authUID, since).Scan(v.Dest()...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return VerificationRow{}, ErrNotFound
 	}

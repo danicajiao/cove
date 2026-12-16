@@ -166,12 +166,12 @@ func TestConfirmationsSince(t *testing.T) {
 
 func TestVerification_JSON(t *testing.T) {
 	last := time.Date(2026, 12, 1, 15, 4, 5, 0, time.UTC)
-	b, _ := json.Marshal(VerificationRow{Count: 2, LastConfirmedAt: &last}.verification(LevelCommunityAdded))
+	b, _ := json.Marshal(VerificationRow{Count: 2, LastConfirmedAt: &last}.Verification())
 	if got, want := string(b), `{"level":"community_added","confirmation_count":2,"last_confirmed_at":"2026-12-01T15:04:05Z","confirmed_by_me":false}`; got != want {
 		t.Errorf("json = %s, want %s", got, want)
 	}
 	// No confirmations: last_confirmed_at is left out.
-	b, _ = json.Marshal(VerificationRow{}.verification(LevelCommunityAdded))
+	b, _ = json.Marshal(VerificationRow{}.Verification())
 	if strings.Contains(string(b), "last_confirmed_at") {
 		t.Errorf("json = %s, want no last_confirmed_at", b)
 	}

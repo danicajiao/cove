@@ -219,8 +219,9 @@ paths:
         Returns full item detail including: all fields, trust signals
         (the item's own, its maker's, and those of the businesses that
         operate the places that carry it, each business once), every place that
-        carries the item as a PlaceSummary, and signed imgproxy URLs for all
-        five image variants across all media rows.
+        carries the item as a PlaceSummary, signed imgproxy URLs for all
+        five image variants across all media rows, and the item's
+        verification for the caller (`verification`).
 
         With lat and lon, each place has its distance and the nearest comes
         first; without them, places are ordered by name.
@@ -548,6 +549,14 @@ components:
               description: Full gallery with all five signed variant URLs per image.
               items:
                 $ref: "#/components/schemas/ItemMedia"
+            verification:
+              description: |
+                How sure Cove is that this item's details (name, price, maker)
+                are right, for the caller. Always sent. Whether the item is at a
+                place stays with each place's availability line, not this. It is
+                left out of `required` so the generated Swift initializer for
+                ItemDetail keeps its signature.
+              $ref: "#/components/schemas/Verification"
 
     ItemPlace:
       description: A place that has an item, on the item's page.
@@ -595,6 +604,46 @@ components:
               description: Every active place that sells the item ("Sold at"), nearest first when a location is given.
               items:
                 $ref: "#/components/schemas/DiscoveryPlace"
+
+    Verification:
+      description: |
+        An item's verification level and the confirmations behind it, computed
+        when it's read. The same shape and rules as cove-directory's
+        Verification, which records the confirmations (POST
+        /items/{id}/confirmations there). See "Verification levels" in
+        docs/DATA_MODEL.md.
+
+        Only independent confirmations count: one per person, and not from an
+        account under 7 days old when it confirmed. Those made in the last 6
+        months and after the item's latest upheld report are counted.
+      required: [level, confirmation_count, confirmed_by_me]
+      properties:
+        level:
+          type: string
+          description: |
+            business_verified: the item's maker is claimed.
+            community_verified: at least 3 counted confirmations of the item
+            itself. community_added: otherwise.
+          enum: [community_added, community_verified, business_verified]
+          example: community_verified
+        confirmation_count:
+          type: integer
+          description: |
+            The counted confirmations of this item ("Confirmed by 3
+            people"). An item counts only its own, and a report resets only
+            the item it was upheld against. The level is community_verified
+            exactly when this reaches 3, unless the maker is claimed.
+          example: 3
+        last_confirmed_at:
+          type: string
+          format: date-time
+          description: The most recent counted confirmation. Absent when none counts.
+          example: "2026-12-01T15:04:05Z"
+        confirmed_by_me:
+          type: boolean
+          description: |
+            Whether the caller (X-Cove-Uid) has confirmed this item, whether
+            or not it counts. False for guests, who can't confirm.
 
     ItemsResponse:
       description: A list of items (GET /items).
