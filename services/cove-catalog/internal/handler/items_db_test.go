@@ -25,8 +25,8 @@ func placeIDs(places []itemPlaceBody) []string {
 	return ids
 }
 
-// The item at both places is also at Other's place, which has no location
-// (like an online store). The operator's place is the nearest to the point.
+// The item at both places is also at Other's place, in Boulder. The
+// operator's place is the nearest to the point, Other's the farthest.
 func setupItemPlaces(t *testing.T) (*Deps, fixture) {
 	t.Helper()
 	db := testPool(t)
@@ -86,18 +86,15 @@ func TestItemPlaces_NearestFirst(t *testing.T) {
 	}
 	getJSON(t, d, "/items/"+f.itemAtBothPlaces+"?lat=39.59&lon=-104.98", &body)
 
-	// The operator's place is about 1 km away, the maker's about 12 km, and
-	// Other's place has no location, so it comes last with no distance.
+	// The operator's place is about 1 km away, the maker's about 12 km and
+	// Other's, in Boulder, about 50 km.
 	want := []string{f.operatorPlace, f.makerPlace, f.otherPlace}
 	if got := placeIDs(body.Places); !equal(got, want) {
 		t.Fatalf("places = %v, want %v (nearest first)", got, want)
 	}
-	near, far, none := body.Places[0].DistanceM, body.Places[1].DistanceM, body.Places[2].DistanceM
-	if near == nil || far == nil || *near < 1000 || *near > 1300 || *far < *near {
-		t.Errorf("distances = %v, %v; want about 1.1 km then farther", near, far)
-	}
-	if none != nil {
-		t.Errorf("place without a location: distance_m = %v, want none", *none)
+	near, far, farthest := body.Places[0].DistanceM, body.Places[1].DistanceM, body.Places[2].DistanceM
+	if near == nil || far == nil || farthest == nil || *near < 1000 || *near > 1300 || *far < *near || *farthest < *far {
+		t.Errorf("distances = %v, %v, %v; want about 1.1 km, then farther, then farthest", near, far, farthest)
 	}
 }
 

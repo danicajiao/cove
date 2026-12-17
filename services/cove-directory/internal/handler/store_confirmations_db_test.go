@@ -65,10 +65,11 @@ func newConfirmFixture(t *testing.T) *confirmFixture {
 
 	f.exec(t, `INSERT INTO directory.businesses (id, name) VALUES ($1, 'Confirm test operator'), ($2, 'Confirm test solo')`,
 		f.operator, f.solo)
-	f.exec(t, `INSERT INTO directory.places (id, name, type, operated_by) VALUES
-	        ($1, 'Confirm test cafe', 'cafe', $3), ($2, 'Confirm test bar', 'bar', $3)`,
+	f.exec(t, `INSERT INTO directory.places (id, name, type, operated_by, location) VALUES
+	        ($1, 'Confirm test cafe', 'cafe', $3, ST_Point(-104.99, 39.74)::geography), ($2, 'Confirm test bar', 'bar', $3, ST_Point(-104.99, 39.74)::geography)`,
 		f.place, f.place2, f.operator)
-	f.exec(t, `INSERT INTO directory.places (id, name, type, operated_by, is_active) VALUES ($1, 'Confirm test closed', 'shop', $2, false)`,
+	f.exec(t, `INSERT INTO directory.places (id, name, type, operated_by, location, is_active)
+	        VALUES ($1, 'Confirm test closed', 'shop', $2, ST_Point(-104.99, 39.74)::geography, false)`,
 		f.closed, f.operator)
 	f.exec(t, `INSERT INTO catalog.categories (id, name, path) VALUES ($1, 'Confirm test', $2::ltree)`,
 		f.categoryID, "confirm_test_"+strings.ReplaceAll(f.categoryID, "-", ""))

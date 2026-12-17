@@ -30,9 +30,8 @@ type featuredBusiness struct {
 	DistanceM *float64 `json:"distance_m,omitempty"`
 }
 
-// NearbyPlacesHandler handles GET /places?lat=&lon=&limit=: active places
-// with a location, nearest first, for Home's "Places near you". Online
-// stores are never listed. lat and lon are required.
+// NearbyPlacesHandler handles GET /places?lat=&lon=&limit=: active places,
+// nearest first, for Home's "Places near you". lat and lon are required.
 func (d *Deps) NearbyPlacesHandler(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	lat, okLat := parseCoord(q.Get("lat"), 90)

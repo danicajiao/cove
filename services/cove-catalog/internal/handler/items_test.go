@@ -158,7 +158,7 @@ func TestItemPlace_JSON(t *testing.T) {
 		t.Errorf("signals = %s, want the operator's", got["signals"])
 	}
 
-	b, _ = json.Marshal(itemPlace{PlaceSummary: entity.PlaceRow{ID: "p2", Name: "Online", Type: "online"}.Summary(nil, nil)})
+	b, _ = json.Marshal(itemPlace{PlaceSummary: entity.PlaceRow{ID: "p2", Name: "Corner Shop", Type: "shop"}.Summary(nil, nil)})
 	if s := string(b); strings.Contains(s, "listing_url") || strings.Contains(s, "distance_m") ||
 		!strings.Contains(s, `"operated_by":null`) || !strings.Contains(s, `"signals":[]`) {
 		t.Errorf("no listing or distance: %s", s)

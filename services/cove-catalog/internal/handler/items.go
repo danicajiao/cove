@@ -32,8 +32,7 @@ type itemDetail struct {
 type itemPlace struct {
 	entity.PlaceSummary
 	ListingURL *string `json:"listing_url,omitempty"`
-	// DistanceM is set only when the request has a location and the place
-	// has one (online stores don't).
+	// DistanceM is set only when the request has a location.
 	DistanceM *float64 `json:"distance_m,omitempty"`
 }
 
@@ -230,8 +229,7 @@ ORDER  BY sort_order`
 // itemPlacesSQL selects the active places with an active listing of the item
 // ($1), as PlaceSummary columns plus the listing URL and the distance from
 // the point ($2 lat, $3 lon). A NULL point makes every distance NULL, so
-// without a location the order falls through to the name. Online stores have
-// no location, so they come last with one.
+// without a location the order falls through to the name.
 //
 // It reads catalog.availability: the catalog.item_places view in
 // docs/ITEM_AVAILABILITY.md, which adds house-made items at every place their
@@ -245,7 +243,7 @@ FROM   catalog.availability a
 JOIN   directory.places     pl ON pl.id = a.place_id
 ` + entity.PlaceJoins + `
 WHERE  a.item_id = $1 AND a.is_active AND ` + entity.PlaceListed + `
-ORDER  BY distance_m NULLS LAST, pl.name, pl.id`
+ORDER  BY distance_m, pl.name, pl.id`
 
 // itemPlaces returns the places that have an item, nearest first with a
 // location and by name without, each with its operator's signals.

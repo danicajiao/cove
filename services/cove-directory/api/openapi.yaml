@@ -253,8 +253,8 @@ paths:
       operationId: listNearbyPlaces
       summary: List places near a location
       description: |
-        Active places with a location, nearest first, for Home's "Places near
-        you". Online stores are never listed. Each place carries its
+        Active places, nearest first, for Home's "Places near
+        you". Each place carries its
         operator's signals, as on the place view.
       parameters:
         - name: X-Cove-Uid
@@ -710,8 +710,8 @@ components:
 
     PlaceType:
       type: string
-      description: What kind of place it is. The online value is temporary, used only by the placeholder seed places.
-      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
+      description: What kind of place it is. Every place is a physical place with an address.
+      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom]
       example: cafe
 
     BusinessRef:
@@ -876,8 +876,7 @@ components:
               description: |
                 The other active places this place's operator runs ("Other
                 {business} locations"), never this place. With a location,
-                nearest first, and places without one (online stores) last;
-                without, by name. Empty when `operated_by` is null or the
+                nearest first; without, by name. Empty when `operated_by` is null or the
                 operator runs only this place. Always sent. It is left out of
                 `required` so the generated Swift initializer for PlaceDetail
                 keeps its signature.
@@ -897,7 +896,7 @@ components:
         - properties:
             distance_m:
               type: number
-              description: Distance in metres from the requested point. Absent without a location, and for a place without one (an online store).
+              description: Distance in metres from the requested point. Absent when the request has no location.
               example: 1234.5
 
     PlaceItem:

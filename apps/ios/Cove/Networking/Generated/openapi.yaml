@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: cove-api
-  version: "0.6.0"
+  version: "0.7.0"
   description: |
     Backend-for-frontend gateway for the Cove iOS app.
     Validates Firebase ID tokens and routes traffic to internal services:
@@ -154,10 +154,6 @@ paths:
 
         Proximity scoring requires lat and lon together. radius defaults to
         50 000 m (50 km) when lat/lon are supplied without an explicit value.
-
-        Places with a null location (the placeholder online places) are
-        excluded when a geo filter is active but are included in text-only
-        queries.
       parameters:
         - name: q
           in: query
@@ -542,8 +538,8 @@ paths:
       operationId: listNearbyPlaces
       summary: List places near a location
       description: |
-        Proxied to cove-directory. Active places with a location, nearest first, for Home's "Places near
-        you". Online stores are never listed. Each place carries its
+        Proxied to cove-directory. Active places, nearest first, for Home's "Places near
+        you". Each place carries its
         operator's signals, as on the place view.
       parameters:
         - name: lat
@@ -1508,8 +1504,8 @@ components:
 
     PlaceType:
       type: string
-      description: What kind of place it is. The online value is temporary, used only by the placeholder seed places.
-      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
+      description: What kind of place it is. Every place is a physical place with an address.
+      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom]
       example: cafe
 
     BusinessRef:
@@ -1679,8 +1675,7 @@ components:
               type: array
               description: |
                 Every active place with an active listing of the item ("Sold
-                at"). With a location, nearest first, and places without one
-                (online stores) last; without, by name.
+                at"). With a location, nearest first; without, by name.
               items:
                 $ref: "#/components/schemas/ItemPlace"
             media:
@@ -1708,7 +1703,7 @@ components:
               description: The item's page on the place's own site. Absent without one.
             distance_m:
               type: number
-              description: Distance in metres from the requested point. Absent without a location, and for a place without one (an online store).
+              description: Distance in metres from the requested point. Absent when the request has no location.
               example: 1234.5
 
     DiscoveryPlace:
@@ -1758,8 +1753,7 @@ components:
               description: |
                 The other active places this place's operator runs ("Other
                 {business} locations"), never this place. With a location,
-                nearest first, and places without one (online stores) last;
-                without, by name. Empty when `operated_by` is null or the
+                nearest first; without, by name. Empty when `operated_by` is null or the
                 operator runs only this place. Always sent. It is left out of
                 `required` so the generated Swift initializer for PlaceDetail
                 keeps its signature.
@@ -1779,7 +1773,7 @@ components:
         - properties:
             distance_m:
               type: number
-              description: Distance in metres from the requested point. Absent without a location, and for a place without one (an online store).
+              description: Distance in metres from the requested point. Absent when the request has no location.
               example: 1234.5
 
     PlaceItem:

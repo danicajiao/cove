@@ -76,8 +76,8 @@ func newVendorFixture(t *testing.T, db *pgxpool.Pool, ctx context.Context) vendo
 	        ($4, 'Vendor test Alpine')`,
 		f.operator, f.rowVendor, f.itemMaker, f.rowWithItems)
 	exec(`INSERT INTO directory.businesses (id, name, is_active) VALUES ($1, 'Vendor test Closed', false)`, f.inactive)
-	exec(`INSERT INTO directory.places (id, name, type, operated_by) VALUES
-	        ($1, 'Vendor test market', 'market', $3), ($2, 'Vendor test cafe', 'cafe', $3)`,
+	exec(`INSERT INTO directory.places (id, name, type, operated_by, location) VALUES
+	        ($1, 'Vendor test market', 'market', $3, ST_Point(-104.99, 39.74)::geography), ($2, 'Vendor test cafe', 'cafe', $3, ST_Point(-104.99, 39.74)::geography)`,
 		f.market, f.cafe, f.operator)
 	exec(`INSERT INTO catalog.categories (id, name, path) VALUES ($1, 'Vendor test', $2::ltree)`, f.categoryID, path)
 

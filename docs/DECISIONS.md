@@ -6,6 +6,15 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Places
+
+### Online stores aren't places, for now
+**Decision:** every place is a physical place with an address and a map point. The temporary `online` place type and the last placeholder online store (Onyx Coffee Lab's) are gone, and `directory.places.location` is `NOT NULL`. A business that sells online reaches Cove through the local places that carry its items. How an online store could be listed on Cove is a design question for later, answered on its own rather than by bringing the type back.
+**Why:** a place without a location showed up in "Also available at" with no distance, and contradicted the rule that every place has a verifiable local address.
+**Detail:** [Data Model](DATA_MODEL.md#geospatial-the-local-availability-gate) · [#595](https://github.com/danicajiao/cove/issues/595)
+
+---
+
 ## 2026-12 · Verification levels (epic [#470](https://github.com/danicajiao/cove/issues/470))
 
 ### Levels are computed on read, from one shared rule
