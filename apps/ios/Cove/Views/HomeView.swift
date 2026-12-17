@@ -162,7 +162,7 @@ private struct HeaderPhoto: View {
                 endPoint: .bottomTrailing
             )
 
-            if let url = image.flatMap({ URL(string: $0.lg ?? $0.md) }) {
+            if let url = image.flatMap({ URL(string: $0.lg) }) {
                 AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
                     switch phase {
                     case let .success(photo):

@@ -42,6 +42,8 @@ type ItemMedia struct {
 	AltText string `json:"alt_text,omitempty"`
 	Width   int    `json:"width"`
 	Height  int    `json:"height"`
+	// Fit is catalog.media.fit: cover for photos, contain for cutouts.
+	Fit string `json:"fit"`
 	Thumb   string `json:"thumb"`
 	Sm      string `json:"sm"`
 	Md      string `json:"md"`
@@ -80,13 +82,14 @@ func formatUUID(u pgtype.UUID) string {
 }
 
 // signAllVariants signs all five variants for a media_key and returns an ItemMedia.
-func (d *Deps) signAllVariants(mediaKey string, role string, altText string, width, height int) ItemMedia {
+func (d *Deps) signAllVariants(mediaKey, role, altText string, width, height int, fit string) ItemMedia {
 	urls := d.Signer.SignVariants(mediaKey, "thumb", "sm", "md", "lg", "xl")
 	return ItemMedia{
 		Role:    role,
 		AltText: altText,
 		Width:   width,
 		Height:  height,
+		Fit:     fit,
 		Thumb:   urls["thumb"],
 		Sm:      urls["sm"],
 		Md:      urls["md"],

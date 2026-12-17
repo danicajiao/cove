@@ -19,20 +19,20 @@ type BusinessSummary struct {
 // BusinessColumns selects a BusinessSummary's columns, in BusinessRow.Dest's
 // order. It needs the business aliased b and the joins in BusinessJoins.
 const BusinessColumns = `b.id::text, b.name, b.type, b.kind, b.tier, b.city, b.state, b.description, b.is_active,
-    biz_logo.media_key, biz_logo.width, biz_logo.height,
-    biz_cover.media_key, biz_cover.width, biz_cover.height`
+    biz_logo.media_key, biz_logo.width, biz_logo.height, biz_logo.fit,
+    biz_cover.media_key, biz_cover.width, biz_cover.height, biz_cover.fit`
 
 // BusinessJoins joins a business (aliased b) to its logo (biz_logo) and cover
 // (biz_cover), for BusinessColumns.
 const BusinessJoins = `LEFT JOIN LATERAL (
-    SELECT media_key, width, height
+    SELECT media_key, width, height, fit
     FROM   catalog.media
     WHERE  business_id = b.id AND role = 'logo'
     ORDER  BY sort_order, created_at
     LIMIT  1
 ) biz_logo ON TRUE
 LEFT JOIN LATERAL (
-    SELECT media_key, width, height
+    SELECT media_key, width, height, fit
     FROM   catalog.media
     WHERE  business_id = b.id AND role = 'cover'
     ORDER  BY sort_order, created_at
@@ -61,6 +61,8 @@ type BusinessRow struct {
 	CoverKey              *string
 	CoverWidth            int
 	CoverHeight           int
+	// LogoFit and CoverFit are catalog.media.fit; nil without the image.
+	LogoFit, CoverFit *string
 }
 
 // Listed reports whether the business has a page: it is active and isn't
@@ -81,8 +83,8 @@ func (s *BusinessScan) Dest() []any {
 	return []any{
 		&s.row.ID, &s.row.Name, &s.row.Type, &s.row.Kind, &s.row.Tier,
 		&s.row.City, &s.row.State, &s.row.Description, &s.row.Active,
-		&s.row.LogoKey, &s.lw, &s.lh,
-		&s.row.CoverKey, &s.cw, &s.ch,
+		&s.row.LogoKey, &s.lw, &s.lh, &s.row.LogoFit,
+		&s.row.CoverKey, &s.cw, &s.ch, &s.row.CoverFit,
 	}
 }
 
@@ -107,8 +109,8 @@ func (r BusinessRow) Summary(s Signer, signals map[string][]Signal) BusinessSumm
 		City:        r.City,
 		State:       r.State,
 		Description: r.Description,
-		Logo:        SignListVariants(s, r.LogoKey, r.LogoWidth, r.LogoHeight),
-		Cover:       SignListVariants(s, r.CoverKey, r.CoverWidth, r.CoverHeight),
+		Logo:        SignListVariants(s, r.LogoKey, r.LogoWidth, r.LogoHeight, r.LogoFit),
+		Cover:       SignListVariants(s, r.CoverKey, r.CoverWidth, r.CoverHeight, r.CoverFit),
 		Signals:     []Signal{},
 	}
 	if signals[r.ID] != nil {

@@ -51,7 +51,8 @@ struct BusinessLogo: View {
             .strokeBorder(Color.Colors.Strokes.primary, lineWidth: 1)
             .frame(width: size.diameter, height: size.diameter)
             .overlay {
-                if let url = logo?.url(forTargetPointSize: size.imageSize) {
+                // A logo is always shown whole.
+                if let url = logo?.url(forSlot: CGSize(width: size.imageSize, height: size.imageSize), mode: .fit) {
                     AsyncImage(url: url) { image in
                         image
                             .resizable()

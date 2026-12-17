@@ -77,26 +77,11 @@ func formatUUID(u pgtype.UUID) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-// headerLgSize bounds a header photo's lg variant, like the catalog lg.
-const headerLgSize = 1600
-
-// signHeaderVariants signs thumb through lg for a full-width image. Returns
-// nil when key is empty. lg keeps the photo's shape (fit within 1600x1600)
-// rather than the catalog's square crop, since the app crops it to a wide
-// header itself.
-func (d *Deps) signHeaderVariants(key string, width, height int) *ImageVariants {
-	v := d.signListVariants(key, width, height)
-	if v == nil {
-		return nil
-	}
-	v.Lg = d.Signer.Sign(key, headerLgSize, headerLgSize, imgproxy.FitContain).URL
-	return v
-}
-
-// signListVariants signs thumb, sm, and md for a media_key.
-// Returns nil if mediaKey is empty (no primary image on record).
-func (d *Deps) signListVariants(mediaKey string, width, height int) *ImageVariants {
-	return entity.SignListVariants(d.Signer, &mediaKey, width, height)
+// signPhotoVariants signs thumb through lg for a photo outside catalog.media,
+// such as a city's header photo, which the app fills its slot with. Returns
+// nil when key is empty.
+func (d *Deps) signPhotoVariants(key string, width, height int) *ImageVariants {
+	return entity.SignListVariants(d.Signer, &key, width, height, nil)
 }
 
 // placeSummaries builds the PlaceSummary of each row, with its operator's

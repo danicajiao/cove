@@ -53,8 +53,10 @@ type Variant struct {
 }
 
 // Catalog is the canonical set of five image variants for the Cove platform.
-// All use FitCover (fill-and-crop to exact square) and @webp output. The sizes
-// are documented in docs/MEDIA_ARCHITECTURE.md §Serving variants.
+// Each scales the image to fit within a square box, keeping its shape (no
+// crop), with @webp output. The app crops or letterboxes it for its slot, as
+// the media row's fit says. The sizes are documented in
+// docs/MEDIA_ARCHITECTURE.md §Serving variants.
 var Catalog = []Variant{
 	{"thumb", 200, 200},
 	{"sm", 400, 400},
@@ -128,7 +130,7 @@ func (s *Signer) SignVariants(objectKey string, names ...string) map[string]stri
 	for _, v := range Catalog {
 		for _, name := range names {
 			if v.Name == name {
-				out[v.Name] = s.Sign(objectKey, v.Width, v.Height, FitCover).URL
+				out[v.Name] = s.Sign(objectKey, v.Width, v.Height, FitContain).URL
 				break
 			}
 		}

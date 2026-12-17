@@ -81,12 +81,12 @@ struct BusinessCard: View {
     /// The cover photo, or the placeholder when there's none or it fails to load.
     @ViewBuilder
     private var coverImage: some View {
-        if let url = business.cover?.url(forTargetPointSize: 330) {
+        if let cover = business.cover, let url = cover.url(forSlot: CGSize(width: 330, height: 140)) {
             AsyncImage(url: url) { phase in
                 if let loaded = phase.image {
                     loaded
                         .resizable()
-                        .scaledToFill()
+                        .aspectRatio(contentMode: cover.contentMode)
                 } else {
                     ItemImagePlaceholder()
                 }

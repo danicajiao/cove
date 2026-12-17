@@ -54,7 +54,7 @@
         private static func photo(_ name: String, role: Components.Schemas.ItemMedia.rolePayload) -> Components.Schemas.ItemMedia? {
             Bundle.main.url(forResource: name, withExtension: "jpg").map {
                 let url = $0.absoluteString
-                return .init(role: role, width: 390, height: 180, thumb: url, sm: url, md: url, lg: url, xl: url)
+                return .init(role: role, width: 390, height: 180, fit: .cover, thumb: url, sm: url, md: url, lg: url, xl: url)
             }
         }
 

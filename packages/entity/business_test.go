@@ -22,7 +22,7 @@ func TestBusinessSummary(t *testing.T) {
 		t.Errorf("signals = %+v, want its own", s.Signals)
 	}
 	b, _ := json.Marshal(r.Summary(fakeSigner{}, nil))
-	if !strings.Contains(string(b), `"signals":[]`) || strings.Contains(string(b), `"cover"`) {
+	if !strings.Contains(string(b), `"signals":[]`) || strings.Contains(string(b), `"cover":`) {
 		t.Errorf("no signals: %s, want signals [] and no cover", b)
 	}
 }
@@ -45,13 +45,14 @@ func TestBusinessRow_Listed(t *testing.T) {
 func TestBusinessScan_Row(t *testing.T) {
 	var s BusinessScan
 	d := s.Dest()
-	if len(d) != 15 {
-		t.Fatalf("Dest has %d targets, want 15 (BusinessColumns)", len(d))
+	if len(d) != 17 {
+		t.Fatalf("Dest has %d targets, want 17 (BusinessColumns)", len(d))
 	}
 	*d[10].(**int32) = ptr(int32(64))
-	*d[14].(**int32) = ptr(int32(900))
+	*d[15].(**int32) = ptr(int32(900))
+	*d[12].(**string) = ptr(FitContain)
 	r := s.Row()
-	if r.LogoWidth != 64 || r.CoverHeight != 900 || r.LogoHeight != 0 {
+	if r.LogoWidth != 64 || r.CoverHeight != 900 || r.LogoHeight != 0 || *r.LogoFit != FitContain || r.CoverFit != nil {
 		t.Fatalf("row = %+v", r)
 	}
 }

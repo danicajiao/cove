@@ -306,10 +306,12 @@ components:
 
     ImageVariants:
       description: |
-        Signed imgproxy URLs for the three list-view variants (thumb, sm, md),
-        plus lg on header images such as a city photo.
-        width and height are the source image dimensions in pixels.
-      required: [width, height, thumb, sm, md]
+        Signed imgproxy URLs for an image at four sizes. Each keeps the image's
+        shape, scaled to fit a square box; the client crops or letterboxes it
+        for its slot, as fit says. width and height are the source image's
+        dimensions in pixels, so the client can pick the smallest size that
+        covers its slot.
+      required: [width, height, fit, thumb, sm, md, lg]
       properties:
         width:
           type: integer
@@ -319,28 +321,36 @@ components:
           type: integer
           description: Source image height in pixels.
           example: 800
+        fit:
+          type: string
+          enum: [cover, contain]
+          description: |
+            How to show the image in a slot of another shape. cover: fill the
+            slot, cropping the edges (photos). contain: show the whole image
+            over fills/image (product cutouts on a transparent background).
         thumb:
           type: string
           format: uri
-          description: 200×200 crop — search result thumbnails, small grid (1×).
+          description: Fits within 200×200, keeping the image's shape (no crop). Small thumbnails.
         sm:
           type: string
           format: uri
-          description: 400×400 crop — list views (2×), avatar-like contexts.
+          description: Fits within 400×400, keeping the image's shape (no crop). Cards and rows at 2×.
         md:
           type: string
           format: uri
-          description: 800×800 crop — detail hero (1×) / list views (3× Pro).
+          description: Fits within 800×800, keeping the image's shape (no crop). Cards at 3×.
         lg:
           type: string
           format: uri
-          description: 1600×1600 crop. Set only on header images (city photos).
+          description: Fits within 1600×1600, keeping the image's shape (no crop). Full-width photos, such as covers and headers.
 
     ItemMedia:
       description: |
         One media item from the gallery, with signed URLs for all five variants.
-        Used in item detail responses.
-      required: [role, width, height, thumb, sm, md, lg, xl]
+        Each keeps the image's shape, scaled to fit a square box. Used in item
+        detail responses.
+      required: [role, width, height, fit, thumb, sm, md, lg, xl]
       properties:
         role:
           type: string
@@ -353,26 +363,33 @@ components:
         height:
           type: integer
           description: Source image height in pixels.
+        fit:
+          type: string
+          enum: [cover, contain]
+          description: |
+            How to show the image in a slot of another shape. cover: fill the
+            slot, cropping the edges (photos). contain: show the whole image
+            over fills/image (product cutouts on a transparent background).
         thumb:
           type: string
           format: uri
-          description: 200×200 fill crop.
+          description: Fits within 200×200, keeping the image's shape (no crop).
         sm:
           type: string
           format: uri
-          description: 400×400 fill crop.
+          description: Fits within 400×400, keeping the image's shape (no crop).
         md:
           type: string
           format: uri
-          description: 800×800 fill crop.
+          description: Fits within 800×800, keeping the image's shape (no crop).
         lg:
           type: string
           format: uri
-          description: 1600×1600 fill crop.
+          description: Fits within 1600×1600, keeping the image's shape (no crop).
         xl:
           type: string
           format: uri
-          description: 3200×3200 fill crop — retina desktop / future web client.
+          description: Fits within 3200×3200, keeping the image's shape (no crop). Retina desktop / future web client.
 
     # ── Shared sub-schemas ───────────────────────────────────────────────────
 

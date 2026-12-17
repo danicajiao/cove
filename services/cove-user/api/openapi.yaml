@@ -629,10 +629,12 @@ components:
 
     ImageVariants:
       description: |
-        Signed imgproxy URLs for the three list-view variants (thumb, sm, md),
-        plus lg on header images such as a city photo.
-        width and height are the source image dimensions in pixels.
-      required: [width, height, thumb, sm, md]
+        Signed imgproxy URLs for an image at four sizes. Each keeps the image's
+        shape, scaled to fit a square box; the client crops or letterboxes it
+        for its slot, as fit says. width and height are the source image's
+        dimensions in pixels, so the client can pick the smallest size that
+        covers its slot.
+      required: [width, height, fit, thumb, sm, md, lg]
       properties:
         width:
           type: integer
@@ -642,22 +644,29 @@ components:
           type: integer
           description: Source image height in pixels.
           example: 800
+        fit:
+          type: string
+          enum: [cover, contain]
+          description: |
+            How to show the image in a slot of another shape. cover: fill the
+            slot, cropping the edges (photos). contain: show the whole image
+            over fills/image (product cutouts on a transparent background).
         thumb:
           type: string
           format: uri
-          description: 200×200 crop — search result thumbnails, small grid (1×).
+          description: Fits within 200×200, keeping the image's shape (no crop). Small thumbnails.
         sm:
           type: string
           format: uri
-          description: 400×400 crop — list views (2×), avatar-like contexts.
+          description: Fits within 400×400, keeping the image's shape (no crop). Cards and rows at 2×.
         md:
           type: string
           format: uri
-          description: 800×800 crop — detail hero (1×) / list views (3× Pro).
+          description: Fits within 800×800, keeping the image's shape (no crop). Cards at 3×.
         lg:
           type: string
           format: uri
-          description: Fits within 1600×1600, keeping the photo's shape (no crop). Set only on header images (city photos), which the client crops to its header.
+          description: Fits within 1600×1600, keeping the image's shape (no crop). Full-width photos, such as covers and headers.
 
     Signal:
       description: A trust signal attached to a business or an item.

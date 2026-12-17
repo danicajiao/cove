@@ -102,17 +102,26 @@ The child-table cost is one JOIN per item on list queries — indexed, negligibl
 
 A small, fixed catalog of sizes. Server-defined; clients pick by name.
 
-| Variant | Dimensions | Used for |
+| Variant | Fits within | Used for |
 |---|---|---|
-| `thumb` | 200 × 200 | Search result thumbnails, small grid views (1×) |
-| `sm` | 400 × 400 | List views (2×), avatar-like contexts |
-| `md` | 800 × 800 | Detail hero (1×) / list views (3× on Pro iPhones) |
-| `lg` | 1600 × 1600 | Detail hero / carousel (2×) |
-| `xl` | 3200 × 3200 | Retina desktop / future web client |
+| `thumb` | 200 × 200 | Small thumbnails |
+| `sm` | 400 × 400 | Cards and rows (2×) |
+| `md` | 800 × 800 | Cards (3×) |
+| `lg` | 1600 × 1600 | Full-width photos: covers, headers, the item view |
+| `xl` | 3200 × 3200 | Item gallery only; retina desktop / future web client |
 
-All variants resize with `fill` mode (crop overflow to exact square dimensions). Output format is WebP for v1; AVIF support can be added with a new variant suffix without disturbing existing URLs.
+Every variant resizes with `fit` (`rs:fit:<n>:<n>`): the image keeps its shape and is scaled down until its long side fits the box. Nothing is cropped on the server, because only the app knows the shape of the slot it draws into. A square crop used to cut the ends off wide photos (the 600×300 burritos) and most of a cover before the app cropped it again ([#598](https://github.com/danicajiao/cove/issues/598)). imgproxy never enlarges, so a variant bigger than the source returns the source size. Output format is WebP for v1; AVIF support can be added with a new variant suffix without disturbing existing URLs.
 
-One exception: a city's header photo signs `lg` with `fit` instead (`rs:fit:1600:1600`), so it keeps its own shape. The app crops it to the wide header itself; a square crop would throw away most of a skyline first.
+### Fit: cover or contain
+
+Each `catalog.media` row has a `fit`, returned with its variants, that tells the app how to draw the image in a slot of another shape:
+
+| `fit` | The app | For |
+|---|---|---|
+| `cover` (default) | Fills the slot, cropping the image's edges | Photos |
+| `contain` | Shows the whole image over `fills/image`, which shows around it | Logos, and product cutouts on a transparent background |
+
+A cutout's transparent padding shows the same `fills/image` as the bands `contain` adds, so the background looks seamless and the product is never cropped. A photo with bands would look broken, so photos fill. The seed sets `contain` on logos and on images with see-through pixels. Images uploaded through `POST /images` get the default, `cover`, until uploads set it.
 
 ### Why a fixed catalog, not arbitrary client-requested dimensions
 
@@ -154,14 +163,15 @@ ItemSummary:
       $ref: '#/components/schemas/ImageVariants'
 
 ImageVariants:
-  required: [width, height]
+  required: [width, height, fit, thumb, sm, md, lg]
   properties:
     width:   { type: integer }
     height:  { type: integer }
-    altText: { type: string }
+    fit:     { type: string, enum: [cover, contain] }
     thumb:   { type: string, format: uri }
     sm:      { type: string, format: uri }
     md:      { type: string, format: uri }
+    lg:      { type: string, format: uri }
 ```
 
 SQL backing it (search query, primary image only):
@@ -170,11 +180,11 @@ SQL backing it (search query, primary image only):
 SELECT
     p.id, p.name, p.price_cents,
     b.name AS business_name,
-    img.media_key, img.width, img.height, img.alt_text
+    img.media_key, img.width, img.height, img.fit
 FROM catalog.items p
 LEFT JOIN directory.businesses b ON b.id = p.business_id
 LEFT JOIN LATERAL (
-    SELECT media_key, width, height, alt_text
+    SELECT media_key, width, height, fit
     FROM catalog.media
     WHERE item_id = p.id AND role = 'primary'
     LIMIT 1
@@ -185,7 +195,7 @@ ORDER BY ts_rank(p.search_vec, websearch_to_tsquery('english', $1)) DESC
 LIMIT $2;
 ```
 
-The Go handler then signs three imgproxy URLs per result (`thumb`, `sm`, `md`) and assembles the response.
+The Go handler then signs four imgproxy URLs per result (`thumb`, `sm`, `md`, `lg`) and assembles the response. `lg` lets a full-width cover on a 3× screen get a big enough image.
 
 ### Detail endpoint
 
@@ -200,12 +210,13 @@ ItemDetail:
       items: { $ref: '#/components/schemas/ItemMedia' }
 
 ItemMedia:
-  required: [role, width, height]
+  required: [role, width, height, fit]
   properties:
     role:    { type: string, enum: [primary, gallery] }
     altText: { type: string }
     width:   { type: integer }
     height:  { type: integer }
+    fit:     { type: string, enum: [cover, contain] }
     variants:
       properties:
         thumb: { type: string, format: uri }
@@ -218,7 +229,7 @@ ItemMedia:
 SQL fetches the full gallery for the item:
 
 ```sql
-SELECT id, media_key, role, sort_order, alt_text, width, height
+SELECT media_key, role, alt_text, width, height, fit
 FROM catalog.media
 WHERE item_id = $1
 ORDER BY sort_order;
@@ -228,53 +239,36 @@ The handler signs all five variants per media item.
 
 ### Payload size
 
-A list response with 25 results × 3 variant URLs (~200 chars each) is ~15 KB just in image URLs — fine over modern mobile networks, cheaper than fetching extra metadata. Detail responses with 6 media items × 5 variants are ~6 KB — also fine.
+A list response with 25 results × 4 variant URLs (~200 chars each) is ~20 KB just in image URLs — fine over modern mobile networks, cheaper than fetching extra metadata. Detail responses with 6 media items × 5 variants are ~6 KB — also fine.
 
 ---
 
 ## Picking variants on iOS
 
-The client knows two things: the rendering context (target point size) and the device pixel scale (`UIScreen.main.scale` or the SwiftUI environment equivalent).
+Every variant keeps the image's shape, so the size a slot needs depends on three things: the slot's size in points, the screen's scale, and the image's own `width`, `height` and `fit`. `ImageVariants.url(forSlot:mode:)` (`Models/DiscoveryItem.swift`) works out the long side the image needs and picks the smallest variant whose box covers it:
+
+- **Filling (`cover`):** the image is scaled until it covers the slot in both directions, so a wide photo in a square slot needs a long side as many times the slot as the photo is wide.
+- **Fitting (`contain`):** the image is scaled until it fits inside the slot, so it never needs more than the slot's long side.
+
+`contentMode` turns `fit` into SwiftUI's `.fill` or `.fit`, and views draw with `.aspectRatio(contentMode: image.contentMode)` over `fills/image`. `ItemMedia` has the same two members, up to `xl`.
 
 ```swift
-extension ImageVariants {
-    /// Pick the smallest variant whose width meets or exceeds the target pixel size.
-    /// Falls back to the largest available if the target exceeds the catalog.
-    func url(forTargetPointSize size: CGFloat,
-             scale: CGFloat = UIScreen.main.scale) -> URL? {
-        let target = size * scale
-        let candidate: String?
-        switch target {
-        case ..<300:   candidate = thumb
-        case ..<600:   candidate = sm
-        case ..<1200:  candidate = md
-        case ..<2400:  candidate = lg
-        default:       candidate = xl
+if let image = item.image, let url = image.url(forSlot: CGSize(width: 175, height: 175)) {
+    AsyncImage(url: url) { phase in
+        if let loaded = phase.image {
+            loaded.resizable().aspectRatio(contentMode: image.contentMode)
+        } else {
+            ItemImagePlaceholder()
         }
-        return candidate.flatMap(URL.init(string:))
     }
 }
-
-// Usage
-AsyncImage(url: item.primaryImage.url(forTargetPointSize: 150)) { phase in
-    switch phase {
-    case .success(let image): image.resizable().scaledToFill()
-    case .failure:            Color.gray
-    case .empty:              ProgressView()
-    @unknown default:         EmptyView()
-    }
-}
-.aspectRatio(
-    item.primaryImage.width / item.primaryImage.height,
-    contentMode: .fill
-)
-.frame(width: 150, height: 150)
-.clipped()
 ```
 
-The `width`/`height` from the response means the `AsyncImage` reserves its space before the bytes arrive — no layout shift when the image loads in.
+Two worked examples:
+- A 600×300 burrito cutout (`contain`) on a 175 pt card at 3× needs a 525 px long side, so it gets `md`.
+- A 2000×1500 cover photo (`cover`) filling a 440×300 pt header at 3× needs 1320 px, so it gets `lg`.
 
-For a future web client, the same response shape maps directly to `<picture>` with `srcset` (no client-side variant-selection logic needed; the browser does it).
+Slots: item cards 175 × 175, large place cards 280 × 160, compact place rows 64 × 64, business cards 330 × 140, the place and business covers their measured size, the item view 440 × 340 (the widest iPhone). Logos always fit their circle, whatever their `fit`.
 
 ---
 
