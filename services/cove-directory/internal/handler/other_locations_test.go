@@ -30,7 +30,7 @@ func withMangoLocations(store *fakeStore) *fakeStore {
 	return store
 }
 
-func otherLocations(t *testing.T, store *fakeStore, path string) []otherLocation {
+func otherLocations(t *testing.T, store *fakeStore, path string) []locatedPlace {
 	t.Helper()
 	rec := serve(t, store, path)
 	if rec.Code != http.StatusOK {
@@ -151,4 +151,74 @@ type erroringLocations struct{ *fakeStore }
 
 func (e *erroringLocations) OtherLocations(_ context.Context, _, _ string, _, _ *float64) ([]LocationRow, error) {
 	return nil, errors.New("boom")
+}
+
+func TestBusinessHandler_PlacesWithDistances(t *testing.T) {
+	store := newTestStore()
+	store.opDistances = map[string]*float64{cafeID: float64Ptr(1250.5), marketID: float64Ptr(4200)}
+	store.sellsAt[mangoID][0].DistanceM = float64Ptr(3100)
+
+	rec := serve(t, store, "/businesses/"+mangoID+"?lat=39.6&lon=-104.99")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	if store.bizLat == nil || *store.bizLat != 39.6 || store.bizLon == nil || *store.bizLon != -104.99 {
+		t.Errorf("store got %v, %v; want the point", store.bizLat, store.bizLon)
+	}
+	var got businessDetail
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	// The store's order (nearest first) is kept, each with its distance.
+	if len(got.Places) != 2 || got.Places[0].ID != cafeID || got.Places[1].ID != marketID ||
+		got.Places[0].DistanceM == nil || *got.Places[0].DistanceM != 1250.5 ||
+		got.Places[1].DistanceM == nil || *got.Places[1].DistanceM != 4200 {
+		t.Errorf("places = %+v, want both cafés with distances, in the store's order", got.Places)
+	}
+	if got.Places[0].OperatedBy == nil || got.Places[0].OperatedBy.ID != mangoID {
+		t.Errorf("places[0] operated_by = %+v, want Mango Tree Coffee", got.Places[0].OperatedBy)
+	}
+	if len(got.SellsAt) != 1 || got.SellsAt[0].DistanceM == nil || *got.SellsAt[0].DistanceM != 3100 ||
+		got.SellsAt[0].Schedule == nil || *got.SellsAt[0].Schedule != "Sundays, May–Nov" {
+		t.Errorf("sells_at = %+v, want the market with its distance and schedule", got.SellsAt)
+	}
+}
+
+func TestBusinessHandler_NoLocationNoDistances(t *testing.T) {
+	store := newTestStore()
+	rec := serve(t, store, "/businesses/"+mangoID)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	if store.bizLat != nil || store.bizLon != nil {
+		t.Errorf("store got %v, %v; want no point", store.bizLat, store.bizLon)
+	}
+	var raw struct {
+		Places  []map[string]json.RawMessage `json:"places"`
+		SellsAt []map[string]json.RawMessage `json:"sells_at"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range append(raw.Places, raw.SellsAt...) {
+		if _, ok := p["distance_m"]; ok {
+			t.Errorf("place %s has distance_m without a location", p["id"])
+		}
+	}
+}
+
+func TestBusinessHandler_BadLocationIs400(t *testing.T) {
+	for _, query := range []string{"lat=39.6", "lon=-104.99", "lat=91&lon=0", "lat=0&lon=181", "lat=x&lon=0"} {
+		store := newTestStore()
+		store.err = errors.New("store must not be called")
+		rec := serve(t, store, "/businesses/"+mangoID+"?"+query)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400: %s", query, rec.Code, rec.Body)
+			continue
+		}
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] != errLocation {
+			t.Errorf("%s: body = %s, want error %q", query, rec.Body, errLocation)
+		}
+	}
 }

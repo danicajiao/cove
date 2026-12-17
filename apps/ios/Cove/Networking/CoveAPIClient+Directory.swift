@@ -12,15 +12,21 @@ extension CoveAPIClient {
 
     /// Fetches business detail from `GET /businesses/{id}`.
     ///
-    /// Returns business profile fields, trust signals, and the list of places
-    /// this business operates.
+    /// Returns business profile fields, trust signals, the places this
+    /// business operates and the places where it is a vendor. With a point,
+    /// each place has its distance and both lists are nearest first.
     ///
-    /// - Parameter id: Business UUID string.
-    func business(id: String) async throws -> Components.Schemas.BusinessDetail {
-        let response = try await client.getBusiness(path: .init(id: id))
+    /// - Parameters:
+    ///   - id: Business UUID string.
+    ///   - lat: Latitude in decimal degrees. Send with `lon`, or neither.
+    ///   - lon: Longitude in decimal degrees. Send with `lat`, or neither.
+    func business(id: String, lat: Double? = nil, lon: Double? = nil) async throws -> Components.Schemas.BusinessDetail {
+        let response = try await client.getBusiness(path: .init(id: id), query: .init(lat: lat, lon: lon))
         switch response {
         case let .ok(okResult):
             return try okResult.body.json
+        case .badRequest:
+            throw CoveAPIError.unexpectedStatus(400)
         case .unauthorized:
             throw CoveAPIError.unexpectedStatus(401)
         case .notFound:

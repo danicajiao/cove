@@ -119,7 +119,10 @@
             value1: PreviewDirectory.mangoTreeSummary,
             value2: .init(
                 website_url: "https://mangotreecoffee.org",
-                places: [englewood, littleton],
+                places: [
+                    .init(value1: englewood, value2: .init(distance_m: 11100)),
+                    .init(value1: littleton, value2: .init(distance_m: 15400))
+                ],
                 sells_at: [.init(value1: PreviewDirectory.southPearlSummary, value2: .init(schedule: "Sundays"))]
             )
         )
@@ -164,9 +167,9 @@
     /// `BusinessRepository` for item previews: Mango Tree Coffee runs its
     /// cafés here; other businesses come from `PreviewBusinessRepository`.
     struct PreviewMakerRepository: BusinessRepository {
-        func fetchBusiness(id: String) async throws -> Components.Schemas.BusinessDetail {
+        func fetchBusiness(id: String, lat: Double?, lon: Double?) async throws -> Components.Schemas.BusinessDetail {
             if id == PreviewDirectory.IDs.mangoTree { return PreviewCatalog.mangoTreeMaker }
-            return try await PreviewBusinessRepository().fetchBusiness(id: id)
+            return try await PreviewBusinessRepository().fetchBusiness(id: id, lat: lat, lon: lon)
         }
 
         func confirmBusiness(id: String) async throws -> Components.Schemas.Verification {

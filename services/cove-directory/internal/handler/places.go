@@ -28,7 +28,7 @@ type placeDetail struct {
 	// OtherLocations are the other places the operator runs ("Other
 	// {business} locations"). Always sent; empty when the operator has no
 	// page or runs only this place.
-	OtherLocations []otherLocation `json:"other_locations"`
+	OtherLocations []locatedPlace `json:"other_locations"`
 	// Verification is always sent.
 	Verification Verification `json:"verification"`
 }
@@ -76,10 +76,10 @@ func hoursOf(p PlaceDetailRow) *placeHours {
 	return h
 }
 
-// otherLocation is another place run by a place's operator (the spec's
-// OtherLocation): the shared PlaceSummary plus, with a location, its
-// distance.
-type otherLocation struct {
+// locatedPlace is a place with its distance from the requested point, left
+// out when the request has no location: another place on a place's page (the
+// spec's OtherLocation), or one of the places a business runs (BusinessPlace).
+type locatedPlace struct {
 	entity.PlaceSummary
 	DistanceM *float64 `json:"distance_m,omitempty"`
 }
@@ -162,9 +162,9 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "signals query failed")
 		return
 	}
-	others := make([]otherLocation, len(locations))
+	others := make([]locatedPlace, len(locations))
 	for i, l := range locations {
-		others[i] = otherLocation{PlaceSummary: summaries[i+1], DistanceM: l.DistanceM}
+		others[i] = locatedPlace{PlaceSummary: summaries[i+1], DistanceM: l.DistanceM}
 	}
 
 	rows, err := d.Store.PlaceItems(ctx, id)

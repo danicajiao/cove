@@ -113,6 +113,10 @@ paths:
         the list of places this business operates, the places where it
         is a vendor (`sells_at`), and its verification for the caller.
 
+        With `lat` and `lon`, each place in `places` and `sells_at` has
+        `distance_m` and both lists are nearest first; without them, both
+        lists are by name.
+
         The fallback business "Other" (slug `other`), used for items whose
         maker is unknown, has no page: this returns 404 for it.
       parameters:
@@ -128,6 +132,20 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: lat
+          in: query
+          required: false
+          description: Latitude in decimal degrees (-90 to 90). Optional; send with lon.
+          schema:
+            type: number
+            format: double
+        - name: lon
+          in: query
+          required: false
+          description: Longitude in decimal degrees (-180 to 180). Optional; send with lat.
+          schema:
+            type: number
+            format: double
       responses:
         "200":
           description: Business detail
@@ -135,6 +153,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BusinessDetail"
+        "400":
+          description: Only one of lat and lon, or a coordinate out of range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Missing or empty X-Cove-Uid header
           content:
@@ -993,15 +1017,18 @@ components:
               format: uri
             places:
               type: array
-              description: The places this business operates.
+              description: |
+                The places this business operates. Nearest first when the
+                request has a location, otherwise by name.
               items:
-                $ref: "#/components/schemas/PlaceSummary"
+                $ref: "#/components/schemas/BusinessPlace"
             sells_at:
               type: array
               description: |
                 The active places where this business is a vendor without
                 operating them ("Also available at"). Only places with a "sells
                 at" link; places that carry its items without one aren't listed.
+                Nearest first when the request has a location, otherwise by name.
               items:
                 $ref: "#/components/schemas/VendorPlace"
             verification:
@@ -1010,6 +1037,16 @@ components:
                 caller. Always sent. It is left out of `required` so the
                 generated Swift initializer for BusinessDetail keeps its signature.
               $ref: "#/components/schemas/Verification"
+
+    BusinessPlace:
+      description: A place a business operates, on the business's page.
+      allOf:
+        - $ref: "#/components/schemas/PlaceSummary"
+        - properties:
+            distance_m:
+              type: number
+              description: Distance in metres from the requested point. Absent when the request has no location.
+              example: 1234.5
 
     VendorPlace:
       description: A place where a business is a vendor, on the business's page.
@@ -1024,6 +1061,10 @@ components:
               type: string
               description: A note from its "sells at" link, such as a booth number.
               example: Booth 12
+            distance_m:
+              type: number
+              description: Distance in metres from the requested point. Absent when the request has no location.
+              example: 1234.5
 
     # ── Home lists ──────────────────────────────────────────────────────────
 

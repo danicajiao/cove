@@ -21,31 +21,40 @@ const OtherBusinessID = entity.OtherBusinessID
 // shows.
 type businessDetail struct {
 	entity.BusinessSummary
-	WebsiteURL *string               `json:"website_url,omitempty"`
-	Places     []entity.PlaceSummary `json:"places"`
-	SellsAt    []vendorPlace         `json:"sells_at"`
+	WebsiteURL *string        `json:"website_url,omitempty"`
+	Places     []locatedPlace `json:"places"`
+	SellsAt    []vendorPlace  `json:"sells_at"`
 	// Verification is always sent.
 	Verification Verification `json:"verification"`
 }
 
 // vendorPlace is a place where a business is a vendor ("Also available at";
 // the spec's VendorPlace): the shared PlaceSummary plus the "sells at" row's
-// schedule and note.
+// schedule and note, and its distance when the request has a location.
 type vendorPlace struct {
 	entity.PlaceSummary
-	Schedule *string `json:"schedule,omitempty"`
-	Note     *string `json:"note,omitempty"`
+	Schedule  *string  `json:"schedule,omitempty"`
+	Note      *string  `json:"note,omitempty"`
+	DistanceM *float64 `json:"distance_m,omitempty"`
 }
 
-// BusinessHandler handles GET /businesses/{id} (and the deprecated
+// BusinessHandler handles GET /businesses/{id}?lat=&lon= (and the deprecated
 // GET /producers/{id} alias). Returns the business's summary (with its
 // signals), the places it operates, the places where it is a vendor and its
 // verification for the caller.
+// lat and lon are optional and go together, as on PlaceHandler: with them,
+// each place in both lists has distance_m and the nearest comes first;
+// without them, both lists are by name.
 func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 	// A malformed ID can't match a business. The fallback business has no page.
 	id, ok := parseID(chi.URLParam(r, "id"))
 	if !ok || id == OtherBusinessID {
 		writeError(w, http.StatusNotFound, "business not found")
+		return
+	}
+	lat, lon, ok := parseLocation(r.URL.Query())
+	if !ok {
+		writeError(w, http.StatusBadRequest, errLocation)
 		return
 	}
 	ctx := r.Context()
@@ -67,14 +76,14 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	places, err := d.Store.BusinessPlaces(ctx, id)
+	places, err := d.Store.BusinessPlaces(ctx, id, lat, lon)
 	if err != nil {
 		log.Printf("ERROR business places id=%s: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "places query failed")
 		return
 	}
 
-	sellsAtRows, err := d.Store.BusinessSellsAt(ctx, id)
+	sellsAtRows, err := d.Store.BusinessSellsAt(ctx, id, lat, lon)
 	if err != nil {
 		log.Printf("ERROR business sells at id=%s: %v", id, err)
 		writeError(w, http.StatusInternalServerError, "sells at query failed")
@@ -82,7 +91,10 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// One summary call for both lists, so the operators' signals load once.
-	rows := append([]entity.PlaceRow{}, places...)
+	rows := make([]entity.PlaceRow, 0, len(places)+len(sellsAtRows))
+	for _, p := range places {
+		rows = append(rows, p.PlaceRow)
+	}
 	for _, p := range sellsAtRows {
 		rows = append(rows, p.PlaceRow)
 	}
@@ -92,9 +104,13 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "signals query failed")
 		return
 	}
+	operated := make([]locatedPlace, len(places))
+	for i, p := range places {
+		operated[i] = locatedPlace{PlaceSummary: summaries[i], DistanceM: p.DistanceM}
+	}
 	sellsAt := make([]vendorPlace, len(sellsAtRows))
 	for i, p := range sellsAtRows {
-		sellsAt[i] = vendorPlace{PlaceSummary: summaries[len(places)+i], Schedule: p.Schedule, Note: p.Note}
+		sellsAt[i] = vendorPlace{PlaceSummary: summaries[len(places)+i], Schedule: p.Schedule, Note: p.Note, DistanceM: p.DistanceM}
 	}
 
 	verification, err := d.businessVerification(ctx, id, r.Header.Get("X-Cove-Uid"))
@@ -107,7 +123,7 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, businessDetail{
 		BusinessSummary: business[0],
 		WebsiteURL:      b.WebsiteURL,
-		Places:          nonNil(summaries[:len(places)]),
+		Places:          nonNil(operated),
 		SellsAt:         nonNil(sellsAt),
 		Verification:    verification,
 	})

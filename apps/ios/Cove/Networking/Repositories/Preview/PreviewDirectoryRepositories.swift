@@ -170,7 +170,7 @@
             value1: jarmanSummary,
             value2: .init(
                 website_url: "https://jarmanandcoevents.com",
-                places: [southPearlSummary],
+                places: [.init(value1: southPearlSummary, value2: .init(distance_m: 7240))],
                 sells_at: [],
                 verification: .preview(.community_added, count: 2)
             )
@@ -180,7 +180,7 @@
             value1: mangoTreeSummary,
             value2: .init(
                 places: [],
-                sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays"))],
+                sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays", distance_m: 7240))],
                 verification: .preview(.business_verified, count: 3)
             )
         )
@@ -189,7 +189,7 @@
             value1: bonfireSummary,
             value2: .init(
                 places: [],
-                sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays"))],
+                sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays", distance_m: 7240))],
                 verification: .preview(.community_verified, count: 23)
             )
         )
@@ -236,7 +236,7 @@
 
     /// `BusinessRepository` that serves `PreviewDirectory` data.
     struct PreviewBusinessRepository: BusinessRepository {
-        func fetchBusiness(id: String) async throws -> Components.Schemas.BusinessDetail {
+        func fetchBusiness(id: String, lat _: Double?, lon _: Double?) async throws -> Components.Schemas.BusinessDetail {
             switch id {
             case PreviewDirectory.IDs.jarman: PreviewDirectory.jarman
             case PreviewDirectory.IDs.mangoTree: PreviewDirectory.mangoTree
@@ -248,7 +248,7 @@
         /// Returns the business's verification with one more confirmation, after a moment.
         func confirmBusiness(id: String) async throws -> Components.Schemas.Verification {
             try await Task.sleep(for: .milliseconds(600))
-            let business = try await fetchBusiness(id: id)
+            let business = try await fetchBusiness(id: id, lat: nil, lon: nil)
             return (business.value2.verification ?? .preview(.community_added, count: 0)).confirmedInPreview()
         }
     }

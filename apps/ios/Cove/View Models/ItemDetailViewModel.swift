@@ -110,7 +110,7 @@ class ItemDetailViewModel: ObservableObject, DetailsConfirming {
     private func fetchMaker(id: String?) async {
         guard let id else { return }
         do {
-            maker = try await businessRepository.fetchBusiness(id: id)
+            maker = try await businessRepository.fetchBusiness(id: id, lat: nil, lon: nil)
         } catch {
             print("⚠️ maker fetch failed: \(error)")
         }
