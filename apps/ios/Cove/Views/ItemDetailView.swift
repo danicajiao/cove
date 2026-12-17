@@ -256,6 +256,14 @@ private struct ItemPhotoCarousel: View {
                 .tabViewStyle(.page(indexDisplayMode: .never))
             }
         }
+        .visualEffect { content, proxy in
+            // Pulling down past the top grows the photo from its bottom edge, as
+            // Home's header photo does, so it fills the gap instead of showing the
+            // background, and the edge stays under the sheet's rounded corners.
+            // The page dots sit outside the effect and keep their size.
+            let pull = max(0, proxy.frame(in: .global).minY)
+            return content.scaleEffect(1 + pull / proxy.size.height, anchor: .bottom)
+        }
         .overlay(alignment: .bottom) {
             if urls.count > 1 {
                 PageDots(count: urls.count, current: page)
