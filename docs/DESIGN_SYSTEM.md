@@ -122,6 +122,7 @@ Surface colors for UI components (buttons, cards, chips, sheets, overlays) that 
 | `fills/quaternary` | `Color.Colors.Fills.quaternary` | Charcoal 30% opacity |
 | `fills/quinary` | `Color.Colors.Fills.quinary` | Charcoal 10% opacity |
 | `fills/senary` | `Color.Colors.Fills.senary` | Charcoal 5% opacity — Business Logo and Place Card surfaces |
+| `fills/image` | `Color.Colors.Fills.image` | `#F0F6FF` (`blue/50`) — behind item photos on the Item card and the item view, showing through transparent backgrounds |
 
 ### Text
 
@@ -333,7 +334,7 @@ All components are defined in the **Components page** of the Figma file. Views s
 | Section Header | `apps/ios/Cove/Components/SectionHeader.swift` | Title (Body LG) + optional link (Body MD) in `brand/accent`: "See all →" or "Map →". See [Section header links](#section-header-links) |
 | Wordmark | `apps/ios/Cove/Components/Wordmark.swift` | The "Cove." logo in Gazpacho Heavy: `.large` (60/66) on Welcome and `.regular` (40/44) above the auth and onboarding forms, both at -4.2%. Not a text style |
 | Divider | `apps/ios/Cove/Components/OrDivider.swift` | Plain line and "OR" variants. `OrDivider` is the "OR" variant (Caption in `text/quaternary` between two `fills/quaternary` rules), used in the sign-up sheet |
-| Item | `apps/ios/Cove/Components/ItemCard.swift` | Name (Heading XS), maker (Caption), price (Body SM Bold). `On Sale=Yes` when the item has a sale price: the regular price in `text/quaternary`, then the sale price in `brand/sage` |
+| Item | `apps/ios/Cove/Components/ItemCard.swift` | Photo filling its slot over `fills/image`, then name (Heading XS), maker (Caption), price (Body SM Bold). `On Sale=Yes` when the item has a sale price: the regular price in `text/quaternary`, then the sale price in `brand/sage` |
 | Category Card | `apps/ios/Cove/Components/CategoryCard.swift` | Home shelf card, 130×60: parent (Caption SM), name (Heading XS). One variant per category image |
 | Interest Category Card | `apps/ios/Cove/Components/InterestCategoryCard.swift` | Onboarding card: name (Heading MD), selected badge |
 | Chip | `apps/ios/Cove/Components/Chip.swift` | Onboarding interest pill (Body SM) |

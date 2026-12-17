@@ -6,13 +6,6 @@
 
 import SwiftUI
 
-private struct RGBAComponents {
-    let red: CGFloat
-    let green: CGFloat
-    let blue: CGFloat
-    let alpha: CGFloat
-}
-
 /// An item, matching the Figma Item card: photo, name, the maker (or
 /// "Other"), and the price or sale price. Opens the item view.
 struct ItemCard: View {
@@ -24,7 +17,6 @@ struct ItemCard: View {
     @State private var uiImage: UIImage?
     /// True once loading finished without a photo: the item has none, or it failed to load.
     @State private var hasNoImage = false
-    @State private var averageColor: Color = .white // Default background color
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -41,9 +33,15 @@ struct ItemCard: View {
     private var cardContent: some View {
         VStack(spacing: 0) {
             if let uiImage {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit) // Maintain aspect ratio
+                // As in Figma, the photo fills its slot over `fills/image`, which
+                // shows through transparent backgrounds.
+                Color.Colors.Fills.image
+                    .overlay {
+                        Image(uiImage: uiImage)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                    .clipped()
                     .frame(maxHeight: .infinity)
             } else if hasNoImage || item.image == nil {
                 ItemImagePlaceholder()
@@ -83,7 +81,7 @@ struct ItemCard: View {
         .frame(maxWidth: .infinity) // Take up the full width of the column
         .frame(minWidth: 171)
         .frame(height: 239)
-        .background(averageColor)
+        .background(Color.Colors.Fills.image)
         .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
         .customShadow()
     }
@@ -123,63 +121,10 @@ struct ItemCard: View {
             let (data, _) = try await URLSession.shared.data(from: url)
             if let image = UIImage(data: data) {
                 uiImage = image
-                if let uiColor = image.averageColor {
-                    print("✅ Got average color: \(uiColor)")
-                    averageColor = Color(uiColor)
-                } else {
-                    print("❌ averageColor returned nil")
-                }
             }
         } catch {
             print("Error loading image: \(error.localizedDescription)")
         }
-    }
-}
-
-extension UIImage {
-    var averageColor: UIColor? {
-        guard let inputImage = CIImage(image: self) else {
-            print("❌ Failed to create CIImage")
-            return nil
-        }
-
-        // Calculate average color for the entire image
-        guard let color = averageColor(for: inputImage, in: inputImage.extent) else {
-            return nil
-        }
-
-        // Convert RGB to HSB to boost vibrancy
-        let averageUIColor = UIColor(red: color.red, green: color.green, blue: color.blue, alpha: 1.0)
-        var hue: CGFloat = 0
-        var saturation: CGFloat = 0
-        var brightness: CGFloat = 0
-        var alpha: CGFloat = 0
-
-        averageUIColor.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-
-        // Boost saturation and brightness for vibrant pastels
-        let boostedSaturation: CGFloat = 0.1 // Fixed moderate saturation for vibrancy
-        let boostedBrightness: CGFloat = 0.98 // Very light brightness for pastel look
-
-        return UIColor(hue: hue, saturation: boostedSaturation, brightness: boostedBrightness, alpha: 1.0)
-    }
-
-    private func averageColor(for inputImage: CIImage, in rect: CGRect) -> RGBAComponents? {
-        let extentVector = CIVector(x: rect.origin.x, y: rect.origin.y, z: rect.size.width, w: rect.size.height)
-
-        guard let filter = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: inputImage, kCIInputExtentKey: extentVector]),
-              let outputImage = filter.outputImage else { return nil }
-
-        var bitmap = [UInt8](repeating: 0, count: 4)
-        let context = CIContext(options: [.workingColorSpace: NSNull()])
-        context.render(outputImage, toBitmap: &bitmap, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
-
-        let red = CGFloat(bitmap[0]) / 255
-        let green = CGFloat(bitmap[1]) / 255
-        let blue = CGFloat(bitmap[2]) / 255
-        let alpha = CGFloat(bitmap[3]) / 255
-
-        return RGBAComponents(red: red, green: green, blue: blue, alpha: alpha)
     }
 }
 

@@ -69,7 +69,7 @@ private struct ItemDetailContent: View {
                 VStack(spacing: 0) {
                     ItemPhotoCarousel(urls: photoURLs)
                         .frame(height: Self.photoHeight)
-                        .background(Color.Colors.Fills.quinary.padding(.top, -1000))
+                        .background(Color.Colors.Fills.image.padding(.top, -1000))
 
                     VStack(spacing: Spacing.xl) {
                         VStack(spacing: Spacing.md) {
@@ -274,13 +274,13 @@ private struct ItemPhotoCarousel: View {
     }
 }
 
-/// One photo, filling its page. While loading it's `fills/quinary`; if it
-/// fails, the item placeholder.
+/// One photo, filling its page over `fills/image`, which shows through
+/// transparent backgrounds and while it loads. If it fails, the item placeholder.
 private struct ItemPhoto: View {
     let url: URL
 
     var body: some View {
-        Color.Colors.Fills.quinary
+        Color.Colors.Fills.image
             .overlay {
                 AsyncImage(url: url) { phase in
                     switch phase {
