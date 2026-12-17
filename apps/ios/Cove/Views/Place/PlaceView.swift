@@ -52,7 +52,7 @@ private struct PlaceContent: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: Spacing.md), count: 2)
 
     var body: some View {
-        DetailScreen(coverSymbol: PlaceTypeSymbol.name(for: place.value1._type)) {
+        DetailScreen(cover: place.value1.image, coverSymbol: PlaceTypeSymbol.name(for: place.value1._type)) {
             PlaceHeader(place: place.value1, badge: viewModel.verification?.badgeLevel)
 
             if !place.value2.vendors.isEmpty {

@@ -49,7 +49,7 @@ private struct BusinessContent: View {
     }
 
     var body: some View {
-        DetailScreen(coverSymbol: "storefront") {
+        DetailScreen(cover: business.value1.cover, coverSymbol: "storefront") {
             BusinessHeader(business: business.value1, area: area, badge: viewModel.verification?.badgeLevel)
 
             if !business.value2.places.isEmpty {

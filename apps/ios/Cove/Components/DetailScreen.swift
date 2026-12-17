@@ -9,9 +9,11 @@ import SwiftUI
 /// content sheet with 16 pt top corners that overlaps the cover by 16 pt, and
 /// the back button over the top safe area.
 ///
-/// Places and businesses have no cover photo in the API yet, so the cover is
-/// `fills/quinary` with a symbol for the kind of page.
+/// The cover is the page's photo (a business's cover, a place's photo). With
+/// none, or while it loads or if it fails, it's `fills/quinary` with a symbol
+/// for the kind of page.
 struct DetailScreen<Content: View>: View {
+    var cover: Components.Schemas.ImageVariants?
     let coverSymbol: String
     @ViewBuilder let content: Content
 
@@ -24,11 +26,8 @@ struct DetailScreen<Content: View>: View {
             VStack(spacing: 0) {
                 Color.Colors.Fills.quinary
                     .frame(height: Self.coverHeight)
-                    .overlay {
-                        Image(systemName: coverSymbol)
-                            .font(.system(size: 56))
-                            .foregroundStyle(Color.Colors.Fills.quaternary)
-                    }
+                    .overlay { coverImage }
+                    .clipped()
                     .background(Color.Colors.Fills.quinary.padding(.top, -1000))
                     .accessibilityHidden(true)
 
@@ -56,6 +55,30 @@ struct DetailScreen<Content: View>: View {
             .padding(.horizontal, Spacing.xl)
         }
         .navigationBarHidden(true)
+    }
+
+    /// The photo filling the cover, or the page's symbol.
+    @ViewBuilder
+    private var coverImage: some View {
+        if let url = cover?.url(forTargetPointSize: Self.coverHeight * 2) {
+            AsyncImage(url: url) { phase in
+                if let loaded = phase.image {
+                    loaded
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    coverPlaceholder
+                }
+            }
+        } else {
+            coverPlaceholder
+        }
+    }
+
+    private var coverPlaceholder: some View {
+        Image(systemName: coverSymbol)
+            .font(.system(size: 56))
+            .foregroundStyle(Color.Colors.Fills.quaternary)
     }
 }
 

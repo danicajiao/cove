@@ -1065,6 +1065,7 @@ Until community listings ship, every row is seeded by a migration ([Database Mig
 - **Items:** cove-catalog `000011_seed_figma_catalog` adds 25 items. Each business's items are available at every place it operates. Garage Sale's secondhand items are listed by the shop at Larimer Square only, under the fallback maker Other or a brand (Levi's, Free People, Tony Lama, Pink Floyd, Fleetwood Mac), which cove-directory `000013_business_types` adds as businesses. Mafafas, Mexico and the Mango Tree Blend are on sale.
 - **Removed:** Ritual Coffee Roasters, iets franz… and HOMESHAKE, with their items and online stores (cove-directory `000011_remove_demo_businesses`, after the catalog seed deletes their items). The demo Southern Weather Blend item went too; Onyx's Southern Weather is reseeded as a new item.
 - **Cities:** Denver, Atlanta, Miami, Dallas, San Francisco, New York and Seattle, each centered on its city hall with a 25 to 40 km radius and a header photo (cove-directory `000008_cities` and `000012_city_photos`). The photos and their sources are in `services/cove-directory/media/city-images.csv`; see [Seed images uploaded by hand](MEDIA_ARCHITECTURE.md#seed-images-uploaded-by-hand).
+- **Images:** logos and covers for the businesses that have them, one photo per place and every item's photos, as `catalog.media` rows from `seeds/001_catalog_seed_images.sql` (staging and local databases only). Levi's, Free People, Tony Lama, Pink Floyd, Fleetwood Mac and Other have no logo or cover, and Jarman and Co has no logo; the app shows placeholders for them. Sources are in `services/cove-catalog/media/seed-images.csv`; see [Naming seed images](MEDIA_ARCHITECTURE.md#naming-seed-images).
 
 Fixed UUIDs follow a pattern per table (`f1000001-c0ff-…` businesses, `f2000001-cafe-…` places, `f3000001-1234-…` items, `c1700001-…` cities); each seed migration's header lists the ones it adds.
 
@@ -1079,7 +1080,7 @@ Every place has a unique slug of the form `<place name>-<city>-<last 4 hex of it
 - **The last 4 hex characters of the UUID.** Not the first 4: seeded IDs all start `f2000001`, and time-ordered (v7) UUIDs start with a timestamp. The last 4 are random in both. If the unique constraint is hit, use 6.
 - **A slug is set once.** It doesn't change when the place is renamed or moves. Nothing looks places up by slug today (the services and the app use IDs), so a slug is for readable URLs and file names.
 
-Seed source images use the same slug: a place's photos are `<slug>-<n>`, with `n` from 1 in display order.
+Seed images use the same slug: a place's photos are `<slug>-<n>`, where `n` only keeps names unique. Display order comes from the media row's `role` and `sort_order`. See [Naming seed images](MEDIA_ARCHITECTURE.md#naming-seed-images).
 
 ---
 

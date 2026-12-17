@@ -331,14 +331,30 @@ This split means a business can upload several images and then arrange them — 
 
 ## Seed images uploaded by hand
 
-Category images (`images/categories/`) and city header photos (`images/cities/`) don't go through `POST /images`. They're uploaded straight to the `cove-media` bucket under readable keys, and the migration that uses them sets those keys. Upload them before running that migration.
+Category images (`images/categories/`), city header photos (`images/cities/`) and the images of the seeded businesses, places and items don't go through `POST /images`. They're uploaded straight to the `cove-media` bucket under readable keys, and the migration or seed file that uses them sets those keys. Upload them before running it.
 
-| Prefix | Size | Record of sources |
-|---|---|---|
-| `images/categories/card/`, `images/categories/wide/` | 1560×720 and 1560×388 Figma exports | `services/cove-catalog/media/category-images.csv` |
-| `images/cities/` | 1560px wide at the photo's own ratio, metadata stripped | `services/cove-directory/media/city-images.csv` |
+| Prefix | Size | Record of sources | Set by |
+|---|---|---|---|
+| `images/categories/card/`, `images/categories/wide/` | 1560×720 and 1560×388 Figma exports | `services/cove-catalog/media/category-images.csv` | cove-catalog migrations |
+| `images/cities/` | 1560px wide at the photo's own ratio, metadata stripped | `services/cove-directory/media/city-images.csv` | cove-directory `000012_city_photos` |
+| `images/businesses/`, `images/places/`, `images/items/` | Long edge at most 2000px, metadata stripped; photos JPEG, logos PNG | `services/cove-catalog/media/seed-images.csv` | `seeds/001_catalog_seed_images.sql` |
 
 The processed files live outside git, under `Cove Resources/assets/`.
+
+### Naming seed images
+
+Business, place and item images are named after the slugs in the database, and the file name is the last part of the key:
+
+| Image | Key | `catalog.media.role` |
+|---|---|---|
+| Business logo | `images/businesses/<business-slug>-logo-<n>.png` | `logo` |
+| Business cover | `images/businesses/<business-slug>-cover-<n>.jpg` | `cover` |
+| Place photo | `images/places/<place-slug>-<n>.jpg` | `primary` for the first, `gallery` after |
+| Item photo | `images/items/<maker-slug>-<item-name>-<n>.jpg` | `primary` for the first, `gallery` after |
+
+`n` only keeps names unique; it isn't the display order. Order comes from `role` and `sort_order` on the media row, so images a business or person uploads later (content-addressed keys from `POST /images`) are more rows alongside these. A number is never reused or shifted: a replacement image gets the next free number, which also keeps Cloudflare from serving the old one's cached variants.
+
+These images come from the businesses' own websites and are for demo data only: seeds run on staging and local databases, never prod.
 
 ### Credentials
 
