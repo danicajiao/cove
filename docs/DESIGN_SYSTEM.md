@@ -241,9 +241,16 @@ Font files live in `apps/ios/Cove/Resources/`. Always use `Font.custom()` — ne
 | Lato/Caption Bold | Lato-Bold | 12pt | 16 | 0 | `.textStyle(.captionBold)` |
 | Lato/Caption SM | Lato-Regular | 10pt | 12 | 0 | `.textStyle(.captionSM)` |
 
-`TextStyle` (`Constants/TextStyle.swift`) mirrors these styles. `.textStyle(_:)` sets the font and letter spacing; Figma's percentage letter spacing is relative to the font size, so the SwiftUI tracking is `size × letterSpacing`. When a Figma style changes, update its case there.
+`TextStyle` (`Constants/TextStyle.swift`) mirrors these styles. `.textStyle(_:)` sets the font, letter spacing and line height. Figma's percentage letter spacing is relative to the font size, so the SwiftUI tracking is `size × letterSpacing`. When a Figma style changes, update its case there.
 
-Line heights are recorded in `TextStyle` but not applied yet: text uses each font's built-in line height. SwiftUI's `.lineSpacing(_:)` adds space on top of the font's own line height, so it isn't simply Figma line height minus font size.
+**Line heights** follow Figma's model: every line is exactly the style's line height, with the font's own line (ascent plus descent, which is what SwiftUI lays out) centered in it. `.textStyle(_:)` applies them with the private `FigmaLineHeight` modifier:
+
+- `.lineSpacing` adds the line height less the font's line between lines;
+- vertical padding of half that difference goes above the first line and below the last, so one line of Body MD is 24 pt and three wrapped lines are 72 pt.
+
+SwiftUI rounds a text's height up to whole pixels, so the padding is worked out from the rounded line and split on whole pixels (the top rounds down, the bottom takes the rest). Both values grow with Dynamic Type: they're scaled through the font (`UIFontMetrics.scaledFont`), because `UIFontMetrics.scaledValue(for:)` rounds to pixels and throws the sum off by one. Every style's font line is shorter than its Figma line height, from Caption SM (equal) to Body LG (6.4 pt shorter); if a font's line were taller, text would keep its own height rather than clip. iOS 26's `.lineHeight(.exact(points:))` gets the height right but puts all the extra space on one side of the line (below Lato, above Gazpacho), so it isn't used.
+
+Line height is a view modifier, so `.textStyle(_:)` returns a view, not `Text`. For text that goes inside other text (`Text("\(name)\(badge)")`, as in `BadgedTitle`), style the pieces with `.textStyleFont(_:)` (font and letter spacing, as `Text`) and apply `.textStyle(_:)` to the combined text.
 
 ### Rules
 

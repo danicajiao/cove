@@ -52,7 +52,7 @@ struct BadgedTitle: View {
                 nameText
             }
         }
-        .font(style.font)
+        .textStyle(style)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -80,7 +80,7 @@ struct BadgedTitle: View {
 
     private var nameText: Text {
         Text(name)
-            .textStyle(style)
+            .textStyleFont(style)
             .foregroundStyle(Color.Colors.Text.primary)
     }
 
