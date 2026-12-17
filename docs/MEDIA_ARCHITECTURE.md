@@ -352,6 +352,8 @@ Business, place and item images are named after the slugs in the database, and t
 | Place photo | `images/places/<place-slug>-<n>.jpg` | `primary` for the first, `gallery` after |
 | Item photo | `images/items/<maker-slug>-<item-name>-<n>.jpg` | `primary` for the first, `gallery` after |
 
+Photos are JPEG, except that a photo with a transparent background stays PNG so the app's background shows through it. Logos are always PNG.
+
 `n` only keeps names unique; it isn't the display order. Order comes from `role` and `sort_order` on the media row, so images a business or person uploads later (content-addressed keys from `POST /images`) are more rows alongside these. A number is never reused or shifted: a replacement image gets the next free number, which also keeps Cloudflare from serving the old one's cached variants.
 
 These images come from the businesses' own websites and are for demo data only: seeds run on staging and local databases, never prod.
