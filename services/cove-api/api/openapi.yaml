@@ -2,7 +2,7 @@ openapi: "3.1.0"
 
 info:
   title: cove-api
-  version: "0.7.0"
+  version: "0.8.0"
   description: |
     Backend-for-frontend gateway for the Cove iOS app.
     Validates Firebase ID tokens and routes traffic to internal services:
@@ -596,8 +596,9 @@ paths:
         (`vendors`), the operator's other places (`other_locations`), and its
         verification for the caller.
 
-        With lat and lon, each other location has its distance and the
-        nearest comes first; without them, they're ordered by name.
+        With lat and lon, the place and each other location have their
+        distance, and the nearest other location comes first; without them,
+        other locations are ordered by name.
       parameters:
         - name: id
           in: path
@@ -1748,6 +1749,12 @@ components:
                 "Other" or an inactive business.
               items:
                 $ref: "#/components/schemas/PlaceVendor"
+            distance_m:
+              type: number
+              format: double
+              description: Distance in metres from the requested point. Absent when the request has no location.
+            hours:
+              $ref: "#/components/schemas/PlaceHours"
             other_locations:
               type: array
               description: |
@@ -1766,6 +1773,56 @@ components:
                 generated Swift initializer for PlaceDetail keeps its signature.
               $ref: "#/components/schemas/Verification"
 
+    PlaceHours:
+      type: object
+      description: |
+        When a place is open. Left out of PlaceDetail when the place has no
+        hours yet (the app shows "Not added yet").
+      required: [weekly]
+      properties:
+        weekly:
+          type: array
+          description: |
+            Each opening in a week, by day (Monday first) and then time. A day
+            with none is closed; a day can have more than one (closed for
+            lunch).
+          items:
+            $ref: "#/components/schemas/Opening"
+        season:
+          $ref: "#/components/schemas/Season"
+    Opening:
+      type: object
+      description: One opening on a day.
+      required: [day, opens, closes]
+      properties:
+        day:
+          type: string
+          enum: [mon, tue, wed, thu, fri, sat, sun]
+        opens:
+          type: string
+          description: Local opening time, 24-hour "HH:MM".
+          example: "09:00"
+        closes:
+          type: string
+          description: Local closing time, 24-hour "HH:MM". Earlier than opens means past midnight.
+          example: "13:00"
+    Season:
+      type: object
+      description: |
+        The months a seasonal place, such as a farmers market, is open,
+        inclusive. Absent for a place open all year. Can wrap the year (11 to 2).
+      required: [from_month, to_month]
+      properties:
+        from_month:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 5
+        to_month:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 11
     OtherLocation:
       description: Another place run by a place's operator, on the place's page.
       allOf:

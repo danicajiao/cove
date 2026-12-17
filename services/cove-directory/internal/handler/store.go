@@ -2,7 +2,9 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,7 +28,9 @@ type Store interface {
 	// Place returns an active place by ID. Its operator fields are empty when
 	// the operator is inactive or is the fallback business Other, since
 	// neither has a page.
-	Place(ctx context.Context, id string) (PlaceDetailRow, error)
+	//
+	// With a location (lat and lon both set) it has its distance.
+	Place(ctx context.Context, id string, lat, lon *float64) (PlaceDetailRow, error)
 	// OtherLocations returns the other active places the operator
 	// (operatorID) runs, leaving out the place itself (placeID). With a
 	// location (lat and lon both set) each has its distance and the nearest
@@ -130,6 +134,23 @@ type PlaceDetailRow struct {
 	entity.PlaceRow
 	Address    *string
 	WebsiteURL *string
+	// DistanceM is the distance from the requested point; nil without one.
+	DistanceM *float64
+	// Hours are the place's openings, by day and then time; empty when it
+	// has no hours yet.
+	Hours []HoursRow
+	// SeasonFromMonth and SeasonToMonth are the months a seasonal place is
+	// open (1 to 12, inclusive); both nil for a place open all year.
+	SeasonFromMonth, SeasonToMonth *int
+}
+
+// HoursRow is one opening at a place (directory.place_hours): an ISO day
+// (1 = Monday, 7 = Sunday) and its opening and closing times as "15:04".
+// Closes before opens means past midnight.
+type HoursRow struct {
+	Day    int    `json:"day"`
+	Opens  string `json:"opens"`
+	Closes string `json:"closes"`
 }
 
 // PlaceItemRow is an item available at a place: its summary columns and its
@@ -216,22 +237,37 @@ func queryPlaces(ctx context.Context, db *pgxpool.Pool, q string, args ...any) (
 }
 
 // Place implements Store.
-func (s *PGStore) Place(ctx context.Context, id string) (PlaceDetailRow, error) {
+func (s *PGStore) Place(ctx context.Context, id string, lat, lon *float64) (PlaceDetailRow, error) {
+	// A NULL point makes the distance NULL.
 	q := `
 SELECT ` + entity.PlaceColumns + `,
-    pl.address, pl.website_url
+    pl.address, pl.website_url,
+    ST_Distance(pl.location, ST_Point($3, $2)::geography),
+    pl.season_from_month, pl.season_to_month,
+    COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+                   'day', h.day, 'opens', to_char(h.opens, 'HH24:MI'), 'closes', to_char(h.closes, 'HH24:MI'))
+               ORDER BY h.day, h.opens)
+        FROM   directory.place_hours h
+        WHERE  h.place_id = pl.id
+    ), '[]')
 FROM directory.places pl
 ` + entity.PlaceJoins + `
 WHERE pl.id = $1 AND ` + entity.PlaceListed
 
 	var sc entity.PlaceScan
 	var p PlaceDetailRow
-	err := s.DB.QueryRow(ctx, q, id).Scan(append(sc.Dest(), &p.Address, &p.WebsiteURL)...)
+	var hours []byte
+	err := s.DB.QueryRow(ctx, q, id, lat, lon).Scan(append(sc.Dest(),
+		&p.Address, &p.WebsiteURL, &p.DistanceM, &p.SeasonFromMonth, &p.SeasonToMonth, &hours)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PlaceDetailRow{}, ErrNotFound
 	}
 	if err != nil {
 		return PlaceDetailRow{}, err
+	}
+	if err := json.Unmarshal(hours, &p.Hours); err != nil {
+		return PlaceDetailRow{}, fmt.Errorf("place hours: %w", err)
 	}
 	p.PlaceRow = sc.Row()
 	return p, nil

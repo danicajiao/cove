@@ -21,12 +21,59 @@ type placeDetail struct {
 	WebsiteURL *string       `json:"website_url,omitempty"`
 	Items      []placeItem   `json:"items"`
 	Vendors    []placeVendor `json:"vendors"`
+	// DistanceM is set only when the request has a location.
+	DistanceM *float64 `json:"distance_m,omitempty"`
+	// Hours are left out when the place has no hours yet.
+	Hours *placeHours `json:"hours,omitempty"`
 	// OtherLocations are the other places the operator runs ("Other
 	// {business} locations"). Always sent; empty when the operator has no
 	// page or runs only this place.
 	OtherLocations []otherLocation `json:"other_locations"`
 	// Verification is always sent.
 	Verification Verification `json:"verification"`
+}
+
+// placeHours is when a place is open (the spec's PlaceHours): its openings
+// each week and, for a seasonal place, the months it's open.
+type placeHours struct {
+	Weekly []opening `json:"weekly"`
+	Season *season   `json:"season,omitempty"`
+}
+
+// opening is one opening on a day (the spec's Opening).
+type opening struct {
+	Day    string `json:"day"`
+	Opens  string `json:"opens"`
+	Closes string `json:"closes"`
+}
+
+// season is the months a seasonal place is open, inclusive (the spec's
+// Season).
+type season struct {
+	FromMonth int `json:"from_month"`
+	ToMonth   int `json:"to_month"`
+}
+
+// isoDays names the ISO days (1 = Monday) as the spec's day enum does.
+var isoDays = [8]string{"", "mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+
+// hoursOf returns the place's hours for the response, or nil when it has
+// no openings: a season alone says nothing about when to go.
+func hoursOf(p PlaceDetailRow) *placeHours {
+	if len(p.Hours) == 0 {
+		return nil
+	}
+	h := &placeHours{Weekly: make([]opening, 0, len(p.Hours))}
+	for _, r := range p.Hours {
+		if r.Day < 1 || r.Day > 7 {
+			continue
+		}
+		h.Weekly = append(h.Weekly, opening{Day: isoDays[r.Day], Opens: r.Opens, Closes: r.Closes})
+	}
+	if p.SeasonFromMonth != nil && p.SeasonToMonth != nil {
+		h.Season = &season{FromMonth: *p.SeasonFromMonth, ToMonth: *p.SeasonToMonth}
+	}
+	return h
 }
 
 // otherLocation is another place run by a place's operator (the spec's
@@ -61,8 +108,10 @@ type placeItem struct {
 // An operator without a page (inactive, or the fallback business Other) is
 // hidden: operated_by is null, signals are empty and so are other_locations.
 // That matches BusinessHandler, which returns 404 for both.
-// lat and lon are optional and go together: with them, each other location
-// has distance_m and the nearest comes first; without them, they're by name.
+// lat and lon are optional and go together: with them, the place and each
+// other location have distance_m and the nearest comes first; without them,
+// other locations are by name. hours are the place's openings and season,
+// left out when it has none.
 func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 	// A malformed ID can't match a place.
 	id, ok := parseID(chi.URLParam(r, "id"))
@@ -77,7 +126,7 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	pl, err := d.Store.Place(ctx, id)
+	pl, err := d.Store.Place(ctx, id, lat, lon)
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "place not found")
 		return
@@ -148,6 +197,8 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 		PlaceSummary:   summaries[0],
 		Address:        pl.Address,
 		WebsiteURL:     pl.WebsiteURL,
+		DistanceM:      pl.DistanceM,
+		Hours:          hoursOf(pl),
 		Items:          nonNil(items),
 		Vendors:        nonNil(vendors),
 		OtherLocations: others,

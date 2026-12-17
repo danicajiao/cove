@@ -119,7 +119,7 @@ func (f *fakeStore) BusinessPlaces(_ context.Context, id string) ([]entity.Place
 	return f.opPlaces[id], f.err
 }
 
-func (f *fakeStore) Place(_ context.Context, id string) (PlaceDetailRow, error) {
+func (f *fakeStore) Place(_ context.Context, id string, _, _ *float64) (PlaceDetailRow, error) {
 	if f.err != nil {
 		return PlaceDetailRow{}, f.err
 	}

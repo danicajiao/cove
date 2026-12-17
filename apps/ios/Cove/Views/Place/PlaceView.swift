@@ -46,6 +46,9 @@ private struct PlaceContent: View {
     let otherLocations: [Components.Schemas.OtherLocation]
     @ObservedObject var viewModel: PlaceViewModel
 
+    /// "Add hours" under a place without hours. Suggesting hours isn't built yet.
+    @State private var showsAddHoursAlert = false
+
     /// "Available here" shows up to four items; "See all" appears when there are more.
     private static let itemLimit = 4
 
@@ -53,7 +56,7 @@ private struct PlaceContent: View {
 
     var body: some View {
         DetailScreen(cover: place.value1.image, coverSymbol: PlaceTypeSymbol.name(for: place.value1._type)) {
-            PlaceHeader(place: place.value1, badge: viewModel.verification?.badgeLevel)
+            PlaceHeader(place: place.value1, distanceM: place.value2.distance_m, badge: viewModel.verification?.badgeLevel)
 
             if !place.value2.vendors.isEmpty {
                 SectionRule()
@@ -82,6 +85,11 @@ private struct PlaceContent: View {
                     }
                 )
             }
+        }
+        .alert("Coming soon", isPresented: $showsAddHoursAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Adding hours isn't available yet.")
         }
     }
 
@@ -158,6 +166,16 @@ private struct PlaceContent: View {
         if let address = fullAddress {
             rows.append(.init(label: "Address", value: address))
         }
+        if let hours = place.value2.hours?.displayText {
+            rows.append(.init(label: "Hours", value: hours))
+        } else {
+            rows.append(.init(
+                label: "Hours",
+                value: "Not added yet",
+                isPlaceholder: true,
+                action: .init(title: "Add hours") { showsAddHoursAlert = true }
+            ))
+        }
         return rows
     }
 
@@ -169,34 +187,46 @@ private struct PlaceContent: View {
 }
 
 /// Top of the place page (Figma Place Header): name with its Verification
-/// Badge, type and area, "Run by" the operator, description and up to three
-/// of the operator's signals.
+/// Badge; type, area and distance, "Run by" the operator and followers, with
+/// Follow beside them; description and up to three of the operator's signals.
 private struct PlaceHeader: View {
     let place: Components.Schemas.PlaceSummary
+    /// Metres from the viewer; no distance when nil.
+    var distanceM: Double?
     /// The badge after the name; none when nil.
     var badge: VerificationBadge.Level?
 
     private var meta: String {
-        [place.kind ?? place._type.label, place.area].compactMap(\.self).joined(separator: " · ")
+        [place.kind ?? place._type.label, place.area, distanceM.map(DistanceLabel.miles(fromMeters:))]
+            .compactMap(\.self).joined(separator: " · ")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             BadgedTitle(name: place.name, style: .headingXL, badge: badge)
 
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                Text(meta)
-                    .textStyle(.bodySM)
-                    .foregroundStyle(Color.Colors.Text.tertiary)
+            HStack(spacing: Spacing.md) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(meta)
+                        .textStyle(.bodySM)
+                        .foregroundStyle(Color.Colors.Text.tertiary)
 
-                if let operatedBy = place.operated_by {
-                    NavigationLink(value: Path.business(id: operatedBy.id)) {
-                        Text("Run by \(operatedBy.name)")
-                            .textStyle(.bodySMBold)
-                            .foregroundStyle(Color.Colors.Brand.accent)
+                    if let operatedBy = place.operated_by {
+                        NavigationLink(value: Path.business(id: operatedBy.id)) {
+                            Text("Run by \(operatedBy.name)")
+                                .textStyle(.bodySMBold)
+                                .foregroundStyle(Color.Colors.Brand.accent)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+
+                    Text(FollowerCount.label(FollowerCount.mock(for: place.id)))
+                        .textStyle(.caption)
+                        .foregroundStyle(Color.Colors.Text.tertiary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                FollowButton()
             }
 
             if let description = place.description?.nilIfEmpty {

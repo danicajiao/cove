@@ -294,13 +294,42 @@ func TestPGStore_PlaceSummaries(t *testing.T) {
 	exec(`INSERT INTO directory.places (id, name, type, operated_by, location) VALUES ($1, 'Vendor test stall', 'shop', $2, ST_Point(-104.98, 39.68)::geography)`,
 		otherPlace, OtherBusinessID)
 
-	p, err := store.Place(ctx, f.market)
+	p, err := store.Place(ctx, f.market, nil, nil)
 	if err != nil {
 		t.Fatalf("Place: %v", err)
 	}
 	if p.OperatorID != f.operator || p.OperatorName != "Vendor test operator" || *p.Kind != "Farmers market" ||
 		*p.City != "Denver" || *p.Address != "1 Pearl St" || p.Type != "market" {
 		t.Errorf("Place = %+v", p)
+	}
+	if p.DistanceM != nil || len(p.Hours) != 0 || p.SeasonFromMonth != nil {
+		t.Errorf("without hours or a point: distance %v, hours %v, season %v", p.DistanceM, p.Hours, p.SeasonFromMonth)
+	}
+
+	// Hours by day and then time, the season, and the distance from a point
+	// about 1.1 km south.
+	exec(`INSERT INTO directory.place_hours (place_id, day, opens, closes) VALUES
+	        ($1, 7, '09:00', '13:00'), ($1, 2, '13:00', '18:00'), ($1, 2, '07:30', '11:00')`, f.market)
+	exec(`UPDATE directory.places SET season_from_month = 5, season_to_month = 11 WHERE id = $1`, f.market)
+	lat, lon := 39.67, -104.98
+	p, err = store.Place(ctx, f.market, &lat, &lon)
+	if err != nil {
+		t.Fatalf("Place with hours: %v", err)
+	}
+	wantHours := []HoursRow{{2, "07:30", "11:00"}, {2, "13:00", "18:00"}, {7, "09:00", "13:00"}}
+	if len(p.Hours) != len(wantHours) {
+		t.Fatalf("hours = %+v, want %+v", p.Hours, wantHours)
+	}
+	for i := range wantHours {
+		if p.Hours[i] != wantHours[i] {
+			t.Errorf("hours[%d] = %+v, want %+v", i, p.Hours[i], wantHours[i])
+		}
+	}
+	if p.SeasonFromMonth == nil || *p.SeasonFromMonth != 5 || p.SeasonToMonth == nil || *p.SeasonToMonth != 11 {
+		t.Errorf("season = %v to %v, want 5 to 11", p.SeasonFromMonth, p.SeasonToMonth)
+	}
+	if p.DistanceM == nil || *p.DistanceM < 1000 || *p.DistanceM > 1300 {
+		t.Errorf("distance = %v, want about 1.1 km", p.DistanceM)
 	}
 
 	operated, err := store.BusinessPlaces(ctx, f.operator)
@@ -335,12 +364,12 @@ func TestPGStore_PlaceSummaries(t *testing.T) {
 		t.Errorf("nearby place run by Other = %+v (found %v), want no operator", n, ok)
 	}
 
-	other, err := store.Place(ctx, otherPlace)
+	other, err := store.Place(ctx, otherPlace, nil, nil)
 	if err != nil || other.OperatorID != "" || other.Operator() != "" {
 		t.Errorf("place run by Other: %+v, %v; want no operator", other, err)
 	}
 	exec(`UPDATE directory.businesses SET is_active = false WHERE id = $1`, f.operator)
-	hidden, err := store.Place(ctx, f.market)
+	hidden, err := store.Place(ctx, f.market, nil, nil)
 	if err != nil || hidden.OperatorID != "" || hidden.OperatorName != "" {
 		t.Errorf("place with an inactive operator: %+v, %v; want no operator", hidden, err)
 	}
