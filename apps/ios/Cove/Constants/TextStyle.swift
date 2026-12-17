@@ -4,13 +4,13 @@
 //
 
 import SwiftUI
+import UIKit
 
 /// The text styles from the Figma Typography page. Keep each case in sync with
 /// its Figma style.
 ///
-/// Apply one with `.textStyle(_:)`, which sets the font and letter spacing.
-/// Line heights are recorded here but not applied yet: text still uses each
-/// font's built-in line height.
+/// Apply one with `.textStyle(_:)`, which sets the font, letter spacing and
+/// Figma line height (see `FigmaLineHeight`).
 enum TextStyle: CaseIterable {
     /// Gazpacho/Display
     case display
@@ -97,20 +97,69 @@ enum TextStyle: CaseIterable {
     var font: Font {
         .custom(fontName, size: size)
     }
-}
 
-extension Text {
-    /// Applies a Figma text style's font and letter spacing. Returns `Text`,
-    /// so styled text can still be concatenated with `+`.
-    func textStyle(_ style: TextStyle) -> Text {
-        font(style.font).tracking(style.tracking)
+    /// The font as UIKit sees it, for its metrics.
+    var uiFont: UIFont {
+        UIFont(name: fontName, size: size) ?? .systemFont(ofSize: size)
     }
 }
 
 extension View {
-    /// Applies a Figma text style's font and letter spacing to all text in
-    /// this view, such as a button label or text field.
+    /// Applies a Figma text style to all text in this view, such as a label,
+    /// a button title or a text field: its font, letter spacing and line
+    /// height.
     func textStyle(_ style: TextStyle) -> some View {
+        font(style.font).tracking(style.tracking).modifier(FigmaLineHeight(style: style))
+    }
+}
+
+extension Text {
+    /// A text style's font and letter spacing only, as `Text`, for text that
+    /// goes inside other text (`Text("\(name)\(badge)")`). Apply the line
+    /// height to the combined text with `.textStyle(_:)`.
+    func textStyleFont(_ style: TextStyle) -> Text {
         font(style.font).tracking(style.tracking)
+    }
+}
+
+/// Lays text out on Figma's line height. Figma gives every line exactly the
+/// line height and centers the font's own line in it, half the extra space
+/// above and half below. So:
+///
+/// - the space between lines is the line height less the font's;
+/// - half the difference pads the top of the first line and the bottom of
+///   the last, so one line is exactly the line height.
+///
+/// SwiftUI rounds a text's height up to whole pixels, so the padding comes
+/// from the rounded line, the spacing from the exact one, and the padding is
+/// split on whole pixels. Both grow with Dynamic Type, like the font. If the
+/// font's line is ever taller than the line height, text keeps its own height
+/// rather than clipping.
+///
+/// iOS 26's `.lineHeight(.exact(points:))` gets the height right, but puts
+/// all the extra space on one side of the line (below Lato, above Gazpacho).
+private struct FigmaLineHeight: ViewModifier {
+    let style: TextStyle
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        // Scale through the font, as `Font.custom` does: `scaledValue(for:)`
+        // rounds to pixels, which throws the arithmetic off by one.
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        let font = UIFontMetrics(forTextStyle: .body).scaledFont(for: style.uiFont, compatibleWith: traits)
+        let lineHeight = style.lineHeight * font.pointSize / style.size
+        // The font's own line: ascent plus descent. SwiftUI lays out one line
+        // of text this tall, without the font's line gap.
+        let natural = font.ascender - font.descender
+        // Half the extra space above and half below, in whole pixels: the
+        // top rounds down and the bottom takes the rest.
+        let extra = max(0, lineHeight - (natural * displayScale).rounded(.up) / displayScale)
+        let top = (extra / 2 * displayScale).rounded(.down) / displayScale
+        return content
+            .lineSpacing(max(0, lineHeight - natural))
+            .padding(.top, top)
+            .padding(.bottom, extra - top)
     }
 }
