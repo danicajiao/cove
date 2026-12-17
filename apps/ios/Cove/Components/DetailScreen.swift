@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// The frame shared by the place and business views: a 300 pt cover that runs
-/// under the status bar, as in Figma, a content sheet with 16 pt top corners
+/// under the status bar, as in Figma, and grows when pulled down, a content sheet with 16 pt top corners
 /// that overlaps the cover by 16 pt, and the back button below the status bar.
 ///
 /// The cover is the page's photo (a business's cover, a place's photo). With
@@ -46,6 +46,14 @@ struct DetailScreen<Content: View>: View {
                     .frame(height: Self.coverHeight)
                     .overlay { coverImage }
                     .clipped()
+                    .visualEffect { content, proxy in
+                        // Pulling down past the top grows the cover from its bottom
+                        // edge, as Home's header photo does, so it fills the gap
+                        // instead of showing the background, and the edge stays
+                        // under the sheet's rounded corners.
+                        let pull = max(0, proxy.frame(in: .global).minY)
+                        return content.scaleEffect(1 + pull / proxy.size.height, anchor: .bottom)
+                    }
                     .background(Color.Colors.Fills.quinary.padding(.top, -1000))
                     .accessibilityHidden(true)
 
