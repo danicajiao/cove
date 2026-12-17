@@ -157,6 +157,11 @@
                     .init(value1: bonfireSummary, value2: .init(schedule: "Sundays")),
                     .init(value1: mangoTreeSummary, value2: .init(schedule: "Sundays", note: "Booth 12"))
                 ],
+                distance_m: 7240,
+                hours: .init(
+                    weekly: [.init(day: .sun, opens: "09:00", closes: "13:00")],
+                    season: .init(from_month: 5, to_month: 11)
+                ),
                 verification: .preview(.community_added, count: 2)
             )
         )

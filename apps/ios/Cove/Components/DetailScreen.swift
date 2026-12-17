@@ -118,11 +118,20 @@ struct SectionRule: View {
     }
 }
 
-/// A label and value row in More details. A row with a URL is a link.
+/// A label and value row in More details. A row with a URL is a link. A
+/// placeholder value ("Not added yet") is quieter, and can have an action
+/// link under it ("Add hours").
 struct MoreDetailsRow: Identifiable {
+    struct Action {
+        let title: String
+        let perform: () -> Void
+    }
+
     let label: String
     let value: String
     var url: URL?
+    var isPlaceholder = false
+    var action: Action?
 
     var id: String {
         label
@@ -174,7 +183,15 @@ struct MoreDetailsSection<Leading: View>: View {
             } else {
                 Text(row.value)
                     .textStyle(.bodyMD)
-                    .foregroundStyle(Color.Colors.Text.primary)
+                    .foregroundStyle(row.isPlaceholder ? Color.Colors.Text.tertiary : Color.Colors.Text.primary)
+            }
+            if let action = row.action {
+                Button(action: action.perform) {
+                    Text(action.title)
+                        .textStyle(.bodySMBold)
+                        .foregroundStyle(Color.Colors.Brand.accent)
+                }
+                .buttonStyle(.plain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

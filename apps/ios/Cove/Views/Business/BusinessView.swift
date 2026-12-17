@@ -112,8 +112,9 @@ private struct BusinessContent: View {
     }
 }
 
-/// Top of the business page (Figma Business Header): logo, name with its
-/// Verification Badge, area, description and up to three signals.
+/// Top of the business page (Figma Business Header): logo and Follow, name
+/// with its Verification Badge, area, followers, description and up to three
+/// signals.
 private struct BusinessHeader: View {
     let business: Components.Schemas.BusinessSummary
     let area: String?
@@ -122,7 +123,11 @@ private struct BusinessHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            BusinessLogo(name: business.name, logo: business.logo)
+            HStack {
+                BusinessLogo(name: business.name, logo: business.logo)
+                Spacer()
+                FollowButton()
+            }
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 BadgedTitle(name: business.name, style: .headingXL, badge: badge)
@@ -132,6 +137,10 @@ private struct BusinessHeader: View {
                         .textStyle(.bodySM)
                         .foregroundStyle(Color.Colors.Text.tertiary)
                 }
+
+                Text(FollowerCount.label(FollowerCount.mock(for: business.id)))
+                    .textStyle(.caption)
+                    .foregroundStyle(Color.Colors.Text.tertiary)
             }
 
             if let description = business.description?.nilIfEmpty {

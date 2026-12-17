@@ -453,7 +453,8 @@ Categories are data, served by `GET /categories`.
 | Browse tab | Placeholder `Text` in `MainView` |
 | Search | `TextField` in `HomeView` is present but not connected |
 | Reviews | `RatingReviews` on `ItemDetailView` shows mock values and its button does nothing |
-| Claim this page, Suggest an edit | The Verification Section's links show a "Coming soon" alert |
+| Claim this page, Suggest an edit, Add hours | The Verification Section's links and a place's "Add hours" show a "Coming soon" alert |
+| Follow | `FollowButton` only switches its look, and headers show stand-in counts from `FollowerCount.mock(for:)` (#491) |
 | Visit lists | `BookmarkButton` on compact place cards has an empty action (#479); the item view has no bottom bar yet |
 | Section header links | "See all" and "Map" in `SectionHeader` are drawn but open nothing |
 | Profile editing | `ProfileRowView` items are not wired up |

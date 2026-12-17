@@ -8,6 +8,16 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ## 2026-12 · Places
 
+### Place hours are weekly openings plus a season
+**Decision:** a place's hours are rows in `directory.place_hours`, one per opening on an ISO day (a day can have two, for a lunch break), plus an optional season on the place (`season_from_month`, `season_to_month`) for a market that runs May to November. The API returns them as data (`PlaceHours`), and the app writes the line ("Mon–Sat · 6 AM – 6 PM", "Sun · 9 AM – 1 PM · May to November"). A place with no rows shows "Not added yet".
+**Why:** every place view in Figma has an Hours row. Structured hours can later say "open now" and be suggested and confirmed like any fact. Dated schedules (pop-ups, closures) wait for events.
+**Detail:** [Data Model](DATA_MODEL.md#directory-schema) · [#492](https://github.com/danicajiao/cove/issues/492)
+
+### Follower counts are stand-ins until follows ship
+**Decision:** business and place headers show a follower count and a Follow button, as in Figma, since both a business and each of its places can be followed (their updates and events differ). Until Follow is built ([#491](https://github.com/danicajiao/cove/issues/491)), the count is a stand-in worked out from the page's ID (`FollowerCount.mock(for:)`) and the button only changes its look.
+**Why:** the design needed the header settled now; real counts need follows wired up first.
+**Detail:** [#492](https://github.com/danicajiao/cove/issues/492)
+
 ### Online stores aren't places, for now
 **Decision:** every place is a physical place with an address and a map point. The temporary `online` place type and the last placeholder online store (Onyx Coffee Lab's) are gone, and `directory.places.location` is `NOT NULL`. A business that sells online reaches Cove through the local places that carry its items. How an online store could be listed on Cove is a design question for later, answered on its own rather than by bringing the type back.
 **Why:** a place without a location showed up in "Also available at" with no distance, and contradicted the rule that every place has a verifiable local address.
@@ -145,6 +155,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Data Model](DATA_MODEL.md) · [Item Availability](ITEM_AVAILABILITY.md) · [#461](https://github.com/danicajiao/cove/issues/461)
 
 ### Vendor "type" is the business tier, for now
+**Superseded** by [Place hours are weekly openings plus a season](#place-hours-are-weekly-openings-plus-a-season): businesses have a `kind` ("Events", "Roaster") and places have hours.
 **Decision:** businesses have no type ("Events", "Coffee roaster"), so the API's vendor type is `tier`. Place hours live in the place description until places have an hours field.
 **Why:** not worth a column before the product decides what a business type is.
 **Detail:** [#492](https://github.com/danicajiao/cove/issues/492) tracks the missing fields.

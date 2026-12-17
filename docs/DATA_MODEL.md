@@ -626,6 +626,16 @@ Both `directory.businesses` and `directory.places` carry a `geography(Point,4326
 ```sql
 location geography(Point,4326)
 -- GiST index on both businesses and places
+-- Weekly hours: one row per opening on a day. A day with no row is closed; a
+-- place with no rows has no hours yet. closes before opens means past midnight.
+CREATE TABLE directory.place_hours (
+    place_id uuid    NOT NULL REFERENCES directory.places(id) ON DELETE CASCADE,
+    day      integer NOT NULL CHECK (day BETWEEN 1 AND 7),  -- ISO: 1 = Monday, 7 = Sunday
+    opens    time    NOT NULL,
+    closes   time    NOT NULL CHECK (closes <> opens),
+    PRIMARY KEY (place_id, day, opens)
+);
+
 CREATE INDEX ON directory.places     USING GIST (location);
 CREATE INDEX ON directory.businesses USING GIST (location);
 
@@ -807,6 +817,8 @@ CREATE TABLE directory.places (
     location    geography(Point,4326) NOT NULL,   -- proximity dimension + integrity gate
     operated_by uuid                  NOT NULL REFERENCES directory.businesses(id),  -- the one business that runs it
     claimed_at  timestamptz,                      -- NULL when unclaimed; Business verified when it or its operator is claimed
+    season_from_month integer,                    -- a seasonal place's first and last open months (1-12, inclusive),
+    season_to_month   integer,                    -- e.g. 5 and 11 for a May-November market; both NULL all year
     created_at  timestamptz           NOT NULL DEFAULT now()
 );
 -- No trust_score: a place's trust is its operator's.
@@ -1268,7 +1280,7 @@ See [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md) for cluster topology and
 - **Item variants / SKUs** — over-built for a no-transaction discovery app; an item is "what a business makes," not a purchasable SKU
 - **Sophisticated trust scoring** — start flat-additive; add diversity/diminishing-returns tuning later
 - **pgvector / semantic search** — Postgres full-text (`tsvector`/GIN) is sufficient for v1 keyword discovery; vector embeddings become relevant when AI-assisted discovery is scoped (leave room, don't build now)
-- **Hours and schedules** (market days, gallery hours, studio pop-up dates) — brief v3; `availability` carries only the item↔place link, and a vendor's `place_vendors.schedule` is free text. Places have no hours column, so South Pearl Street Market's hours are in its description. Structured schedules come later, along with per-date vendor lineups and booth maps
+- **Dated schedules** (studio pop-up dates, holiday closures, a market's dates) — brief v3. Places have weekly hours and a season (`directory.place_hours`, `season_from_month`/`season_to_month`), but nothing tied to a date; a vendor's `place_vendors.schedule` is free text. Per-date schedules come later, along with per-date vendor lineups and booth maps
 - **Events** — something happening at a place on a date, featuring businesses (shows, openings, pop-ups, festivals). Brief v3; the entity is not modeled yet. A recurring market at a fixed spot is a `market` place, not an event.
 - **Community contributions** (visits, what people ordered, photos, reviews) — brief v3. Contributions will order items within trusted places and feed the [verification level](#verification-levels); they never decide which places surface
 - **Values signals beyond certifications** (LGBTQ+-owned, worker-owned, ...) and how each was established (certified, declared, community-confirmed) — brief v1.1 amendment A3; the source will extend `entity_signals.status`
@@ -1340,3 +1352,4 @@ Items still open:
 - **Version 8.10** (December 2026) — **Item view data (#570, epic #569).** `GET /items/{id}` returns its `places` as `ItemPlace`, now a `PlaceSummary` with `listing_url` and `distance_m`, and takes an optional `lat`/`lon` for nearest-first order. Discovery's places keep the `PlaceRef` shape under the new name `DiscoveryPlace`. Added `GET /items?business_id=&limit=` (cove-catalog) for a business's items, newest first, and `other_locations` on `GET /places/{id}` (`OtherLocation`: the operator's other places, with `distance_m` and nearest first given `lat`/`lon`). An item's places still come from `catalog.availability`; they move to the planned `catalog.item_places` view with item kinds.
 - **Version 8.11** (December 2026) — **Verification levels (epic #470, built).** cove-directory `000015_confirmations` adds `claimed_at` to `directory.businesses` and `directory.places`, `directory.confirmations` (one row per person per page: `user_id` and exactly one of `business_id`, `place_id` or `item_id`, with `account_created_at`), the `directory.independent_confirmations` view (accounts at least 7 days old when they confirmed) and `directory.upheld_reports`, and grants `cove_catalog` read access to them. cove-user `000005_directory_reads_users` and `000006_catalog_reads_users` grant `cove_directory` and `cove_catalog` `SELECT` on `profile.users`. Levels are computed on read in `packages/entity/verification.go`: Business verified when claimed (a place: it or its operator; an item: its maker), Community verified at 3 independent confirmations of the page's own from the last 6 months, after its latest upheld report. Business, place and item detail return `verification`, and `POST /businesses/{id}/confirmations`, `/places/{id}/confirmations` and `/items/{id}/confirmations` (all in cove-directory; guests get 403 `account_required`) record "Confirm details". Claimed pages ask only for "Suggest an edit".
 - **Version 8.12** (December 2026) — **Image fit and online places (#598, #595).** cove-catalog `000015_media_fit` adds `catalog.media.fit` (`cover` or `contain`), returned on `ImageVariants` and `ItemMedia`; every image size keeps its shape ([Media Architecture](MEDIA_ARCHITECTURE.md#fit-cover-or-contain)). cove-directory `000016_remove_online_places` deletes Onyx Coffee Lab's online store, drops `online` from `directory.places.type` and makes `location` `NOT NULL`.
+- **Version 8.13** (December 2026) — **Place hours (#492).** cove-directory `000017_place_hours` adds `directory.place_hours` (weekly openings by ISO day) and `season_from_month`/`season_to_month` on `directory.places`. `GET /places/{id}` returns `hours` (`PlaceHours`: `weekly` openings and an optional `season`), left out when a place has none, and `distance_m` given `lat`/`lon`. `seeds/002_directory_place_hours.sql` seeds the demo places' hours from Figma.
