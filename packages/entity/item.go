@@ -18,13 +18,13 @@ type ItemSummary struct {
 // needs the item aliased i and the joins in ItemJoins.
 const ItemColumns = `i.id::text, i.name, i.category_id::text, i.price_cents, i.sale_price_cents,
     mk.id::text, mk.name, mk.is_active,
-    item_img.media_key, item_img.width, item_img.height`
+    item_img.media_key, item_img.width, item_img.height, item_img.fit`
 
 // ItemJoins joins an item (aliased i) to its maker (mk) and its primary photo
 // (item_img), for ItemColumns.
 const ItemJoins = `JOIN directory.businesses mk ON mk.id = i.business_id
 LEFT JOIN LATERAL (
-    SELECT media_key, width, height
+    SELECT media_key, width, height, fit
     FROM   catalog.media
     WHERE  item_id = i.id AND role = 'primary'
     ORDER  BY sort_order
@@ -50,6 +50,8 @@ type ItemRow struct {
 	ImageKey       *string
 	ImageWidth     int
 	ImageHeight    int
+	// ImageFit is the photo's catalog.media.fit; nil without a photo.
+	ImageFit *string
 }
 
 // ItemScan receives the columns of ItemColumns. Pass Dest() to rows.Scan,
@@ -64,7 +66,7 @@ func (s *ItemScan) Dest() []any {
 	return []any{
 		&s.row.ID, &s.row.Name, &s.row.CategoryID, &s.price, &s.sale,
 		&s.row.BusinessID, &s.row.BusinessName, &s.row.BusinessActive,
-		&s.row.ImageKey, &s.width, &s.height,
+		&s.row.ImageKey, &s.width, &s.height, &s.row.ImageFit,
 	}
 }
 
@@ -91,7 +93,7 @@ func (r ItemRow) Summary(s Signer) ItemSummary {
 		Business:       businessRef(r.BusinessID, r.BusinessName, r.BusinessActive),
 		PriceCents:     r.PriceCents,
 		SalePriceCents: r.SalePriceCents,
-		Image:          SignListVariants(s, r.ImageKey, r.ImageWidth, r.ImageHeight),
+		Image:          SignListVariants(s, r.ImageKey, r.ImageWidth, r.ImageHeight, r.ImageFit),
 	}
 }
 

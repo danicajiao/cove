@@ -47,8 +47,8 @@ func TestPlaceSummary_HiddenOperator(t *testing.T) {
 func TestPlaceScan_Row(t *testing.T) {
 	var s PlaceScan
 	d := s.Dest()
-	if len(d) != 12 {
-		t.Fatalf("Dest has %d targets, want 12 (PlaceColumns)", len(d))
+	if len(d) != 13 {
+		t.Fatalf("Dest has %d targets, want 13 (PlaceColumns)", len(d))
 	}
 	*d[7].(**string) = ptr("b1")
 	*d[8].(**string) = ptr("Jarman")

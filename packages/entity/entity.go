@@ -16,15 +16,27 @@ import "time"
 // has no page, so it never appears as a BusinessRef.
 const OtherBusinessID = "f1000001-c0ff-0000-0000-000000000000"
 
-// ImageVariants holds signed imgproxy URLs for the list-view sizes.
+// Fit values: how the app shows an image in a slot of another shape
+// (catalog.media.fit).
+const (
+	// FitCover fills the slot, cropping the image's edges. Photos.
+	FitCover = "cover"
+	// FitContain shows the whole image over fills/image. Product cutouts on
+	// a transparent background.
+	FitContain = "contain"
+)
+
+// ImageVariants holds signed imgproxy URLs for an image at four sizes. Each
+// keeps the image's shape, scaled to fit a square box (imgproxy.Catalog);
+// the app crops or letterboxes it as Fit says.
 type ImageVariants struct {
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
+	Fit    string `json:"fit"`
 	Thumb  string `json:"thumb"`
 	Sm     string `json:"sm"`
 	Md     string `json:"md"`
-	// Lg is set only on full-width images, such as a city's header photo.
-	Lg string `json:"lg,omitempty"`
+	Lg     string `json:"lg"`
 }
 
 // Signal is a trust signal attached to a business or an item.
@@ -45,20 +57,31 @@ type Signer interface {
 	SignVariants(objectKey string, names ...string) map[string]string
 }
 
-// SignListVariants signs thumb, sm and md for a media key. It returns nil when
-// key is nil or empty (no image on record).
-func SignListVariants(s Signer, key *string, width, height int) *ImageVariants {
+// SignListVariants signs thumb, sm, md and lg for a media key. It returns nil
+// when key is nil or empty (no image on record). fit is the media row's fit;
+// nil means FitCover.
+func SignListVariants(s Signer, key *string, width, height int, fit *string) *ImageVariants {
 	if key == nil || *key == "" {
 		return nil
 	}
-	urls := s.SignVariants(*key, "thumb", "sm", "md")
+	urls := s.SignVariants(*key, "thumb", "sm", "md", "lg")
 	return &ImageVariants{
 		Width:  width,
 		Height: height,
+		Fit:    FitOrCover(fit),
 		Thumb:  urls["thumb"],
 		Sm:     urls["sm"],
 		Md:     urls["md"],
+		Lg:     urls["lg"],
 	}
+}
+
+// FitOrCover returns fit, or FitCover when it is nil or empty.
+func FitOrCover(fit *string) string {
+	if fit == nil || *fit == "" {
+		return FitCover
+	}
+	return *fit
 }
 
 // BusinessRef is a business named inside another entity, such as an item's

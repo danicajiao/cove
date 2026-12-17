@@ -159,12 +159,12 @@ struct PlaceCard: View {
     private func photo(symbolSize: CGFloat) -> some View {
         Color.Colors.Fills.quinary
             .overlay {
-                if let url = place.image?.url(forTargetPointSize: size == .large ? 280 : 64) {
+                if let image = place.image, let url = image.url(forSlot: photoSlot) {
                     AsyncImage(url: url) { phase in
                         if let loaded = phase.image {
                             loaded
                                 .resizable()
-                                .scaledToFill()
+                                .aspectRatio(contentMode: image.contentMode)
                         } else {
                             typeSymbol(size: symbolSize)
                         }
@@ -174,6 +174,11 @@ struct PlaceCard: View {
                 }
             }
             .accessibilityHidden(true)
+    }
+
+    /// The photo's slot: 280 × 160 on the large card, 64 pt square on the compact one.
+    private var photoSlot: CGSize {
+        size == .large ? CGSize(width: 280, height: 160) : CGSize(width: 64, height: 64)
     }
 
     private func typeSymbol(size: CGFloat) -> some View {
@@ -275,7 +280,8 @@ enum DistanceLabel {
 /// A bundled photo from `Preview Content` (development-only, not shipped), as image variants.
 private let previewPhoto: Components.Schemas.ImageVariants? = Bundle.main
     .url(forResource: "category-preview-food", withExtension: "jpg")
-    .map { .init(width: 390, height: 180, thumb: $0.absoluteString, sm: $0.absoluteString, md: $0.absoluteString) }
+    .map { .init(width: 390, height: 180, fit: .cover, thumb: $0.absoluteString, sm: $0.absoluteString, md: $0.absoluteString, lg: $0.absoluteString)
+    }
 
 #Preview("Compact") {
     let cafe = Components.Schemas.PlaceSummary(

@@ -5,6 +5,7 @@
 //
 
 import Foundation
+import SwiftUI
 import UIKit
 
 /// An item as the app shows it on a card, built from the gateway's `ItemSummary`.
@@ -67,24 +68,49 @@ extension Components.Schemas.PlaceType {
     }
 }
 
-// MARK: - ImageVariants variant selection
+// MARK: - Image sizes and fit
+
+/// Picks an image size for a slot. Every size keeps the image's shape and fits
+/// a square box (200, 400, 800, 1600 and 3200 px), so the size a slot needs
+/// depends on the image's shape and on whether it fills the slot or fits in
+/// it. See `docs/MEDIA_ARCHITECTURE.md` § Picking variants on iOS.
+enum ImageSizing {
+    /// The long side, in pixels, an image of `width` × `height` needs to fill
+    /// (`.fill`) or fit in (`.fit`) a slot of `slot` points. Without a known
+    /// size, the slot's long side.
+    static func longSide(for slot: CGSize, width: Int, height: Int, mode: ContentMode, scale: CGFloat) -> CGFloat {
+        let target = CGSize(width: slot.width * scale, height: slot.height * scale)
+        guard width > 0, height > 0 else { return max(target.width, target.height) }
+        let imageWidth = CGFloat(width)
+        let imageHeight = CGFloat(height)
+        let ratio = mode == .fill
+            ? max(target.width / imageWidth, target.height / imageHeight)
+            : min(target.width / imageWidth, target.height / imageHeight)
+        return ratio * max(imageWidth, imageHeight)
+    }
+
+    /// The first size whose box is at least `longSide` pixels, or the largest.
+    static func pick(_ sizes: [(box: CGFloat, url: String)], longSide: CGFloat) -> URL? {
+        let chosen = sizes.first { $0.box >= longSide } ?? sizes.last
+        return chosen.flatMap { URL(string: $0.url) }
+    }
+}
 
 extension Components.Schemas.ImageVariants {
-    /// Picks the smallest variant whose pixel width meets or exceeds the target.
-    ///
-    /// Based on `docs/MEDIA_ARCHITECTURE.md § Picking variants on iOS`.
-    ///
-    /// - Parameters:
-    ///   - size: Target render size in SwiftUI points.
-    ///   - scale: Device pixel scale (defaults to the main screen scale).
-    /// - Returns: A signed URL, or `nil` when no variant string is a valid URL.
-    func url(forTargetPointSize size: CGFloat, scale: CGFloat = UITraitCollection.current.displayScale) -> URL? {
-        let target = size * scale
-        let candidate: String = switch target {
-        case ..<300: thumb
-        case ..<600: sm
-        default: md
-        }
-        return URL(string: candidate)
+    /// How to draw the image in a slot of another shape: the whole image for
+    /// `contain` (logos and cutouts), filling the slot for `cover` (photos).
+    var contentMode: ContentMode {
+        fit == .contain ? .fit : .fill
+    }
+
+    /// The smallest size that covers a slot of `slot` points drawn with `mode`,
+    /// which defaults to the image's own `contentMode`.
+    func url(
+        forSlot slot: CGSize,
+        mode: ContentMode? = nil,
+        scale: CGFloat = UITraitCollection.current.displayScale
+    ) -> URL? {
+        let longSide = ImageSizing.longSide(for: slot, width: width, height: height, mode: mode ?? contentMode, scale: scale)
+        return ImageSizing.pick([(200, thumb), (400, sm), (800, md), (1600, lg)], longSide: longSide)
     }
 }

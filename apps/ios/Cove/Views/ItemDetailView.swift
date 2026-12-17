@@ -67,7 +67,7 @@ private struct ItemDetailContent: View {
         ZStack(alignment: .top) {
             ScrollView {
                 VStack(spacing: 0) {
-                    ItemPhotoCarousel(urls: photoURLs)
+                    ItemPhotoCarousel(photos: photos)
                         .frame(height: Self.photoHeight)
                         .background(Color.Colors.Fills.image.padding(.top, -1000))
 
@@ -112,11 +112,18 @@ private struct ItemDetailContent: View {
 
     // MARK: - Header
 
+    /// The carousel's slot: the photo height by the widest iPhone, so one size
+    /// covers every screen.
+    private static let photoSlot = CGSize(width: 440, height: photoHeight)
+
     /// Every photo in `media`, or the item's primary photo when the gallery is empty.
-    private var photoURLs: [URL] {
-        let gallery = viewModel.media.compactMap { $0.url(forTargetPointSize: 402) }
+    private var photos: [CarouselPhoto] {
+        let gallery = viewModel.media.compactMap { media in
+            media.url(forSlot: Self.photoSlot).map { CarouselPhoto(url: $0, mode: media.contentMode) }
+        }
         if !gallery.isEmpty { return gallery }
-        return [item.image?.url(forTargetPointSize: 402)].compactMap(\.self)
+        guard let image = item.image, let url = image.url(forSlot: Self.photoSlot) else { return [] }
+        return [CarouselPhoto(url: url, mode: image.contentMode)]
     }
 
     private var header: some View {
@@ -238,18 +245,18 @@ private struct ItemDetailContent: View {
 /// The item's photos, paged sideways, with page dots (Figma Indicator) when
 /// there's more than one. Without photos it shows the item placeholder.
 private struct ItemPhotoCarousel: View {
-    let urls: [URL]
+    let photos: [CarouselPhoto]
 
     @State private var page = 0
 
     var body: some View {
         Group {
-            if urls.isEmpty {
+            if photos.isEmpty {
                 ItemImagePlaceholder(symbolSize: 56)
             } else {
                 TabView(selection: $page) {
-                    ForEach(Array(urls.enumerated()), id: \.offset) { index, url in
-                        ItemPhoto(url: url)
+                    ForEach(Array(photos.enumerated()), id: \.offset) { index, photo in
+                        ItemPhoto(photo: photo)
                             .tag(index)
                     }
                 }
@@ -265,8 +272,8 @@ private struct ItemPhotoCarousel: View {
             return content.scaleEffect(1 + pull / proxy.size.height, anchor: .bottom)
         }
         .overlay(alignment: .bottom) {
-            if urls.count > 1 {
-                PageDots(count: urls.count, current: page)
+            if photos.count > 1 {
+                PageDots(count: photos.count, current: page)
                     // 12 pt above the content sheet, which overlaps the photo by 16 pt.
                     .padding(.bottom, Radius.xl + Spacing.md)
             }
@@ -274,20 +281,27 @@ private struct ItemPhotoCarousel: View {
     }
 }
 
-/// One photo, filling its page over `fills/image`, which shows through
-/// transparent backgrounds and while it loads. If it fails, the item placeholder.
-private struct ItemPhoto: View {
+/// A carousel photo's URL and how to draw it.
+private struct CarouselPhoto {
     let url: URL
+    let mode: ContentMode
+}
+
+/// One photo over `fills/image`: a photo fills its page and a cutout is shown
+/// whole, as its fit says, with the colour around it and while it loads. If it
+/// fails, the item placeholder.
+private struct ItemPhoto: View {
+    let photo: CarouselPhoto
 
     var body: some View {
         Color.Colors.Fills.image
             .overlay {
-                AsyncImage(url: url) { phase in
+                AsyncImage(url: photo.url) { phase in
                     switch phase {
                     case let .success(image):
                         image
                             .resizable()
-                            .scaledToFill()
+                            .aspectRatio(contentMode: photo.mode)
                     case .failure:
                         ItemImagePlaceholder(symbolSize: 56)
                     default:
@@ -320,18 +334,15 @@ private struct PageDots: View {
 }
 
 private extension Components.Schemas.ItemMedia {
-    /// The smallest variant at least `size` points wide on this screen, like
-    /// `ImageVariants.url(forTargetPointSize:)`, up to `xl`.
-    func url(forTargetPointSize size: CGFloat, scale: CGFloat = UITraitCollection.current.displayScale) -> URL? {
-        let target = size * scale
-        let candidate: String = switch target {
-        case ..<300: thumb
-        case ..<600: sm
-        case ..<1200: md
-        case ..<2400: lg
-        default: xl
-        }
-        return URL(string: candidate)
+    /// As `ImageVariants.contentMode`.
+    var contentMode: ContentMode {
+        fit == .contain ? .fit : .fill
+    }
+
+    /// As `ImageVariants.url(forSlot:)`, up to `xl`.
+    func url(forSlot slot: CGSize, scale: CGFloat = UITraitCollection.current.displayScale) -> URL? {
+        let longSide = ImageSizing.longSide(for: slot, width: width, height: height, mode: contentMode, scale: scale)
+        return ImageSizing.pick([(200, thumb), (400, sm), (800, md), (1600, lg), (3200, xl)], longSide: longSide)
     }
 }
 

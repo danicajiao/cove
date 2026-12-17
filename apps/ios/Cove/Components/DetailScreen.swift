@@ -44,7 +44,12 @@ struct DetailScreen<Content: View>: View {
             VStack(spacing: 0) {
                 Color.Colors.Fills.quinary
                     .frame(height: Self.coverHeight)
-                    .overlay { coverImage }
+                    .overlay {
+                        GeometryReader { proxy in
+                            coverImage(slot: proxy.size)
+                                .frame(width: proxy.size.width, height: proxy.size.height)
+                        }
+                    }
                     .clipped()
                     .visualEffect { content, proxy in
                         // Pulling down past the top grows the cover from its bottom
@@ -76,15 +81,16 @@ struct DetailScreen<Content: View>: View {
         .scrollsToVerification(room: topInset + VerificationScroll.roomBelowTopBar)
     }
 
-    /// The photo filling the cover, or the page's symbol.
+    /// The cover photo, sized for the cover's `slot` and drawn as its fit
+    /// says, or the page's symbol.
     @ViewBuilder
-    private var coverImage: some View {
-        if let url = cover?.url(forTargetPointSize: Self.coverHeight * 2) {
+    private func coverImage(slot: CGSize) -> some View {
+        if let cover, let url = cover.url(forSlot: slot) {
             AsyncImage(url: url) { phase in
                 if let loaded = phase.image {
                     loaded
                         .resizable()
-                        .scaledToFill()
+                        .aspectRatio(contentMode: cover.contentMode)
                 } else {
                     coverPlaceholder
                 }

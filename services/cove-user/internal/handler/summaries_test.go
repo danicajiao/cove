@@ -70,11 +70,11 @@ func TestGetFavoritesHandler_ItemSummaries(t *testing.T) {
 				// ItemColumns, then favorited_at.
 				{"c1", "Mafafas beans", "cat1", i32(2000), i32(1800),
 					testBusinessID, "Kona Roasters", true,
-					str("images/items/mafafas.jpg"), i32(800), i32(800), at},
+					str("images/items/mafafas.jpg"), i32(800), i32(800), str("contain"), at},
 				// An item whose maker has no page (inactive): no business.
 				{"c2", "Old mug", "cat2", nil, nil,
 					testBusinessID, "Closed Co", false,
-					nil, nil, nil, at.Add(-time.Hour)},
+					nil, nil, nil, nil, at.Add(-time.Hour)},
 			}}, nil
 		},
 	}}
@@ -112,7 +112,7 @@ func TestGetFavoritesHandler_ItemSummaries(t *testing.T) {
 	if b, _ := beans["business"].(map[string]any); b == nil || b["id"] != testBusinessID || b["name"] != "Kona Roasters" {
 		t.Errorf("beans business = %v", beans["business"])
 	}
-	if img, _ := beans["image"].(map[string]any); img == nil || img["thumb"] != "signed/images/items/mafafas.jpg/thumb" {
+	if img, _ := beans["image"].(map[string]any); img == nil || img["thumb"] != "signed/images/items/mafafas.jpg/thumb" || img["fit"] != "contain" {
 		t.Errorf("beans image = %v", beans["image"])
 	}
 	for _, absent := range []string{"business", "image", "price_cents", "item_id", "item_name"} {
@@ -143,16 +143,16 @@ func TestGetFollowsHandler_BusinessAndPlaceSummaries(t *testing.T) {
 					// BusinessColumns, then followed_at.
 					{testBusinessID, "Kona Roasters", "organization", str("Roaster"), "verified_business",
 						str("Denver"), str("CO"), nil, true,
-						str("logos/kona.png"), i32(256), i32(256), nil, nil, nil, at},
+						str("logos/kona.png"), i32(256), i32(256), nil, nil, nil, nil, nil, at},
 				}}, nil
 			case strings.Contains(sql, "JOIN directory.places pl ON pl.id = f.place_id"):
 				return &valueRows{rows: [][]any{
 					// PlaceColumns, then followed_at.
 					{testPlaceID, "Corner Cafe", "cafe", nil, str("Denver"), str("CO"), nil,
-						str(operatorID), str("Corner Co"), nil, nil, nil, at},
+						str(operatorID), str("Corner Co"), nil, nil, nil, nil, at},
 					// Its operator has no page, so PlaceJoins returns none.
 					{"a1000001-0000-0000-0000-000000000002", "Closed Shop", "shop", nil, nil, nil, nil,
-						nil, nil, nil, nil, nil, at.Add(-time.Hour)},
+						nil, nil, nil, nil, nil, nil, at.Add(-time.Hour)},
 				}}, nil
 			}
 			return nil, fmt.Errorf("unexpected query: %s", sql)

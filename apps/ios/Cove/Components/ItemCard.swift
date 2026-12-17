@@ -18,6 +18,9 @@ struct ItemCard: View {
     /// True once loading finished without a photo: the item has none, or it failed to load.
     @State private var hasNoImage = false
 
+    /// The photo slot, which is about square: 171 to 175 pt wide.
+    private static let photoSlot = CGSize(width: 175, height: 175)
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
             NavigationLink(value: Path.item(id: item.id, fromPlaceId: fromPlaceId)) {
@@ -33,13 +36,13 @@ struct ItemCard: View {
     private var cardContent: some View {
         VStack(spacing: 0) {
             if let uiImage {
-                // As in Figma, the photo fills its slot over `fills/image`, which
-                // shows through transparent backgrounds.
+                // Over `fills/image`, a photo fills its slot and a cutout is shown
+                // whole, as the image's fit says; the colour shows around it.
                 Color.Colors.Fills.image
                     .overlay {
                         Image(uiImage: uiImage)
                             .resizable()
-                            .scaledToFill()
+                            .aspectRatio(contentMode: item.image?.contentMode ?? .fill)
                     }
                     .clipped()
                     .frame(maxHeight: .infinity)
@@ -112,7 +115,7 @@ struct ItemCard: View {
     }
 
     private func fetchImage() async {
-        guard let url = item.image?.url(forTargetPointSize: 171) else { return }
+        guard let url = item.image?.url(forSlot: Self.photoSlot) else { return }
         await loadImage(from: url)
     }
 

@@ -167,7 +167,7 @@ ORDER BY weight DESC, name`
 
 	// ── Media ──────────────────────────────────────────────────────────────
 	const mediaSQL = `
-SELECT media_key, role, coalesce(alt_text, ''), width, height
+SELECT media_key, role, coalesce(alt_text, ''), width, height, fit
 FROM   catalog.media
 WHERE  item_id = $1
 ORDER  BY sort_order`
@@ -182,14 +182,14 @@ ORDER  BY sort_order`
 
 	var media []ItemMedia
 	for medRows.Next() {
-		var mediaKey, role, altText string
+		var mediaKey, role, altText, fit string
 		var width, height int32
-		if err := medRows.Scan(&mediaKey, &role, &altText, &width, &height); err != nil {
+		if err := medRows.Scan(&mediaKey, &role, &altText, &width, &height, &fit); err != nil {
 			log.Printf("ERROR media scan item=%s: %v", id, err)
 			writeError(w, http.StatusInternalServerError, "media scan failed")
 			return
 		}
-		media = append(media, d.signAllVariants(mediaKey, role, altText, int(width), int(height)))
+		media = append(media, d.signAllVariants(mediaKey, role, altText, int(width), int(height), fit))
 	}
 	if err := medRows.Err(); err != nil {
 		writeError(w, http.StatusInternalServerError, "media iteration failed")

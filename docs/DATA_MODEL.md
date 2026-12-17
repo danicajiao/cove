@@ -960,6 +960,7 @@ CREATE TABLE catalog.media (
     alt_text    text,
     width       integer     NOT NULL,
     height      integer     NOT NULL,
+    fit         text        NOT NULL DEFAULT 'cover' CHECK (fit IN ('cover', 'contain')),  -- how the app draws it in a slot of another shape (MEDIA_ARCHITECTURE.md "Fit")
     created_at  timestamptz NOT NULL DEFAULT now(),
     CHECK (num_nonnulls(business_id, place_id, item_id) = 1)
 );

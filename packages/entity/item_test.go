@@ -62,13 +62,15 @@ func TestItemSummary_NoMakerPage(t *testing.T) {
 func TestItemScan_Row(t *testing.T) {
 	var s ItemScan
 	d := s.Dest()
-	if len(d) != 11 {
-		t.Fatalf("Dest has %d targets, want 11 (ItemColumns)", len(d))
+	if len(d) != 12 {
+		t.Fatalf("Dest has %d targets, want 12 (ItemColumns)", len(d))
 	}
+	*d[11].(**string) = ptr(FitContain)
 	*d[3].(**int32) = ptr(int32(2300))
 	*d[9].(**int32) = ptr(int32(640))
 	r := s.Row()
-	if r.PriceCents == nil || *r.PriceCents != 2300 || r.SalePriceCents != nil || r.ImageWidth != 640 || r.ImageHeight != 0 {
+	if r.PriceCents == nil || *r.PriceCents != 2300 || r.SalePriceCents != nil || r.ImageWidth != 640 || r.ImageHeight != 0 ||
+		r.ImageFit == nil || *r.ImageFit != FitContain {
 		t.Fatalf("row = %+v", r)
 	}
 }

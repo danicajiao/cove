@@ -152,8 +152,8 @@ func TestSignVariants_AllFive(t *testing.T) {
 		if !strings.HasPrefix(url, "https://imgproxy.example.com/") {
 			t.Errorf("variant %q URL has wrong prefix: %s", name, url)
 		}
-		if !strings.Contains(url, "/rs:fill:") {
-			t.Errorf("variant %q URL missing fill resize option: %s", name, url)
+		if !strings.Contains(url, "/rs:fit:") {
+			t.Errorf("variant %q URL missing fit resize option: %s", name, url)
 		}
 	}
 }
@@ -167,11 +167,11 @@ func TestSignVariants_Dimensions(t *testing.T) {
 		name string
 		want string // expected /rs:fill:W:H/ fragment
 	}{
-		{"thumb", "/rs:fill:200:200/"},
-		{"sm", "/rs:fill:400:400/"},
-		{"md", "/rs:fill:800:800/"},
-		{"lg", "/rs:fill:1600:1600/"},
-		{"xl", "/rs:fill:3200:3200/"},
+		{"thumb", "/rs:fit:200:200/"},
+		{"sm", "/rs:fit:400:400/"},
+		{"md", "/rs:fit:800:800/"},
+		{"lg", "/rs:fit:1600:1600/"},
+		{"xl", "/rs:fit:3200:3200/"},
 	}
 
 	got := s.SignVariants("images/test.webp", "thumb", "sm", "md", "lg", "xl")

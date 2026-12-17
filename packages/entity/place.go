@@ -22,7 +22,7 @@ type PlaceSummary struct {
 // needs the place aliased pl and the joins in PlaceJoins.
 const PlaceColumns = `pl.id::text, pl.name, pl.type, pl.kind, pl.city, pl.state, pl.description,
     op.id::text, op.name,
-    place_img.media_key, place_img.width, place_img.height`
+    place_img.media_key, place_img.width, place_img.height, place_img.fit`
 
 // PlaceJoins joins a place (aliased pl) to its operator (op), only when the
 // operator has a page, and to its primary photo (place_img), for
@@ -30,7 +30,7 @@ const PlaceColumns = `pl.id::text, pl.name, pl.type, pl.kind, pl.city, pl.state,
 const PlaceJoins = `LEFT JOIN directory.businesses op
        ON op.id = pl.operated_by AND op.is_active AND op.id <> '` + OtherBusinessID + `'
 LEFT JOIN LATERAL (
-    SELECT media_key, width, height
+    SELECT media_key, width, height, fit
     FROM   catalog.media
     WHERE  place_id = pl.id AND role = 'primary'
     ORDER  BY sort_order, created_at
@@ -56,6 +56,8 @@ type PlaceRow struct {
 	ImageKey     *string
 	ImageWidth   int
 	ImageHeight  int
+	// ImageFit is the photo's catalog.media.fit; nil without a photo.
+	ImageFit *string
 }
 
 // PlaceScan receives the columns of PlaceColumns. Pass Dest() to rows.Scan,
@@ -71,7 +73,7 @@ func (s *PlaceScan) Dest() []any {
 	return []any{
 		&s.row.ID, &s.row.Name, &s.row.Type, &s.row.Kind, &s.row.City, &s.row.State, &s.row.Description,
 		&s.opID, &s.opName,
-		&s.row.ImageKey, &s.width, &s.height,
+		&s.row.ImageKey, &s.width, &s.height, &s.row.ImageFit,
 	}
 }
 
@@ -114,7 +116,7 @@ func (r PlaceRow) Summary(s Signer, signals map[string][]Signal) PlaceSummary {
 		City:        r.City,
 		State:       r.State,
 		Description: r.Description,
-		Image:       SignListVariants(s, r.ImageKey, r.ImageWidth, r.ImageHeight),
+		Image:       SignListVariants(s, r.ImageKey, r.ImageWidth, r.ImageHeight, r.ImageFit),
 		OperatedBy:  businessRef(r.OperatorID, r.OperatorName, true),
 		Signals:     []Signal{},
 	}

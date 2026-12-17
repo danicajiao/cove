@@ -45,7 +45,7 @@ func (d *Deps) NearestCityHandler(w http.ResponseWriter, r *http.Request) {
 
 	var img *ImageVariants
 	if c.ImageKey != nil {
-		img = d.signHeaderVariants(*c.ImageKey, c.ImageWidth, c.ImageHeight)
+		img = d.signPhotoVariants(*c.ImageKey, c.ImageWidth, c.ImageHeight)
 	}
 	writeJSON(w, http.StatusOK, nearestCity{
 		ID:        c.ID,

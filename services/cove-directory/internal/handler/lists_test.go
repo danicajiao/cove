@@ -60,8 +60,8 @@ func TestNearbyPlacesHandler_ResultsAndOperatorSignals(t *testing.T) {
 		t.Errorf("signals = %v, want b_corp with short_name B Corp", sigs)
 	}
 	img, _ := first["image"].(map[string]any)
-	if img["thumb"] == nil || img["md"] == nil || img["lg"] != nil {
-		t.Errorf("image = %v, want signed thumb/sm/md only", img)
+	if img["thumb"] == nil || img["md"] == nil || img["lg"] == nil || img["fit"] != "cover" {
+		t.Errorf("image = %v, want signed thumb through lg, fit cover", img)
 	}
 	if second["operated_by"] != nil || len(second["signals"].([]any)) != 0 {
 		t.Errorf("hidden operator: operated_by = %v, signals = %v", second["operated_by"], second["signals"])
