@@ -23,8 +23,10 @@ var ErrNotFound = errors.New("not found")
 type Store interface {
 	// Business returns a listed business (entity.BusinessListed) by ID.
 	Business(ctx context.Context, id string) (BusinessDetailRow, error)
-	// BusinessPlaces returns the active places a business operates, by name.
-	BusinessPlaces(ctx context.Context, businessID string) ([]entity.PlaceRow, error)
+	// BusinessPlaces returns the active places a business operates. With a
+	// location (lat and lon both set) each has its distance and the nearest
+	// comes first; otherwise they're ordered by name.
+	BusinessPlaces(ctx context.Context, businessID string, lat, lon *float64) ([]LocationRow, error)
 	// Place returns an active place by ID. Its operator fields are empty when
 	// the operator is inactive or is the fallback business Other, since
 	// neither has a page.
@@ -49,8 +51,10 @@ type Store interface {
 	// keyed by business ID, each list by weight, highest first, then name.
 	SignalsByBusiness(ctx context.Context, businessIDs []string) (map[string][]Signal, error)
 	// BusinessSellsAt returns the active places where a business is a vendor
-	// (has a directory.place_vendors row), by name.
-	BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtRow, error)
+	// (has a directory.place_vendors row). With a location (lat and lon both
+	// set) each has its distance and the nearest comes first; otherwise
+	// they're ordered by name.
+	BusinessSellsAt(ctx context.Context, businessID string, lat, lon *float64) ([]SellsAtRow, error)
 	// NearestCity returns the closest active city whose radius covers the
 	// point, with its distance in meters. ErrNotFound when none covers it.
 	NearestCity(ctx context.Context, lat, lon float64) (CityRow, error)
@@ -96,11 +100,13 @@ type LocationRow struct {
 }
 
 // SellsAtRow is a place where a business is a vendor, with its "sells at"
-// row's schedule and note.
+// row's schedule and note, and its distance from the requested point
+// (nil without a location).
 type SellsAtRow struct {
 	entity.PlaceRow
-	Schedule *string
-	Note     *string
+	Schedule  *string
+	Note      *string
+	DistanceM *float64
 }
 
 // FeaturedBusinessRow is a business in the featured list.
@@ -207,14 +213,17 @@ WHERE  b.id = $1 AND ` + entity.BusinessListed
 }
 
 // BusinessPlaces implements Store.
-func (s *PGStore) BusinessPlaces(ctx context.Context, businessID string) ([]entity.PlaceRow, error) {
+func (s *PGStore) BusinessPlaces(ctx context.Context, businessID string, lat, lon *float64) ([]LocationRow, error) {
+	// A NULL point makes every distance NULL, so without a location the
+	// order falls through to the name.
 	q := `
-SELECT ` + entity.PlaceColumns + `
+SELECT ` + entity.PlaceColumns + `,
+       ST_Distance(pl.location, ST_Point($3, $2)::geography) AS distance_m
 FROM   directory.places pl
 ` + entity.PlaceJoins + `
 WHERE  pl.operated_by = $1 AND ` + entity.PlaceListed + `
-ORDER  BY pl.name, pl.id`
-	return queryPlaces(ctx, s.DB, q, businessID)
+ORDER  BY distance_m, pl.name, pl.id`
+	return queryLocations(ctx, s.DB, q, businessID, lat, lon)
 }
 
 // queryPlaces runs a query that selects entity.PlaceColumns and nothing else.
@@ -285,7 +294,13 @@ FROM   directory.places pl
 WHERE  pl.operated_by = $2 AND pl.id <> $1 AND ` + entity.PlaceListed + `
 ORDER  BY distance_m, pl.name, pl.id`
 
-	rows, err := s.DB.Query(ctx, q, placeID, operatorID, lat, lon)
+	return queryLocations(ctx, s.DB, q, placeID, operatorID, lat, lon)
+}
+
+// queryLocations runs a query that selects entity.PlaceColumns and a
+// distance.
+func queryLocations(ctx context.Context, db *pgxpool.Pool, q string, args ...any) ([]LocationRow, error) {
+	rows, err := db.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -403,17 +418,20 @@ func (s *PGStore) SignalsByBusiness(ctx context.Context, businessIDs []string) (
 }
 
 // BusinessSellsAt implements Store.
-func (s *PGStore) BusinessSellsAt(ctx context.Context, businessID string) ([]SellsAtRow, error) {
+func (s *PGStore) BusinessSellsAt(ctx context.Context, businessID string, lat, lon *float64) ([]SellsAtRow, error) {
+	// A NULL point makes every distance NULL, so without a location the
+	// order falls through to the name.
 	q := `
 SELECT ` + entity.PlaceColumns + `,
-    pv.schedule, pv.note
+    pv.schedule, pv.note,
+    ST_Distance(pl.location, ST_Point($3, $2)::geography) AS distance_m
 FROM   directory.place_vendors pv
 JOIN   directory.places        pl ON pl.id = pv.place_id
 ` + entity.PlaceJoins + `
 WHERE  pv.business_id = $1 AND ` + entity.PlaceListed + `
-ORDER  BY pl.name, pl.id`
+ORDER  BY distance_m, pl.name, pl.id`
 
-	rows, err := s.DB.Query(ctx, q, businessID)
+	rows, err := s.DB.Query(ctx, q, businessID, lat, lon)
 	if err != nil {
 		return nil, err
 	}
@@ -423,7 +441,7 @@ ORDER  BY pl.name, pl.id`
 	for rows.Next() {
 		var sc entity.PlaceScan
 		var p SellsAtRow
-		if err := rows.Scan(append(sc.Dest(), &p.Schedule, &p.Note)...); err != nil {
+		if err := rows.Scan(append(sc.Dest(), &p.Schedule, &p.Note, &p.DistanceM)...); err != nil {
 			return nil, err
 		}
 		p.PlaceRow = sc.Row()

@@ -28,19 +28,23 @@ type fakeStore struct {
 	signals    map[string][]Signal // by business ID
 	places     map[string]PlaceDetailRow
 	opPlaces   map[string][]entity.PlaceRow // by operator ID
-	items      map[string][]PlaceItemRow    // by place ID
-	vendors    map[string][]VendorRow       // by place ID
-	sellsAt    map[string][]SellsAtRow      // by business ID
-	cities     []CityRow                    // NearestCity returns the first
-	nearby     []NearbyPlaceRow             // NearbyPlaces returns these
-	featured   []FeaturedBusinessRow        // FeaturedBusinesses returns these
-	locations  map[string][]LocationRow     // by operator ID, in the store's order
-	err        error                        // returned by every call when set
+	// opDistances gives BusinessPlaces rows a distance, by place ID.
+	opDistances map[string]*float64
+	items       map[string][]PlaceItemRow // by place ID
+	vendors     map[string][]VendorRow    // by place ID
+	sellsAt     map[string][]SellsAtRow   // by business ID
+	cities      []CityRow                 // NearestCity returns the first
+	nearby      []NearbyPlaceRow          // NearbyPlaces returns these
+	featured    []FeaturedBusinessRow     // FeaturedBusinesses returns these
+	locations   map[string][]LocationRow  // by operator ID, in the store's order
+	err         error                     // returned by every call when set
 
 	// The arguments of the last OtherLocations call; locCalls counts calls.
 	locPlace, locOperator string
 	locLat, locLon        *float64
-	locCalls              int
+	// bizLat and bizLon record the last BusinessPlaces or BusinessSellsAt call.
+	bizLat, bizLon *float64
+	locCalls       int
 
 	// cityLat and cityLon record the last NearestCity call.
 	cityLat, cityLon float64
@@ -100,7 +104,8 @@ func (f *fakeStore) FeaturedBusinesses(_ context.Context, lat, lon *float64, lim
 	return f.featured, f.err
 }
 
-func (f *fakeStore) BusinessSellsAt(_ context.Context, id string) ([]SellsAtRow, error) {
+func (f *fakeStore) BusinessSellsAt(_ context.Context, id string, lat, lon *float64) ([]SellsAtRow, error) {
+	f.bizLat, f.bizLon = lat, lon
 	return f.sellsAt[id], f.err
 }
 
@@ -115,8 +120,13 @@ func (f *fakeStore) Business(_ context.Context, id string) (BusinessDetailRow, e
 	return b, nil
 }
 
-func (f *fakeStore) BusinessPlaces(_ context.Context, id string) ([]entity.PlaceRow, error) {
-	return f.opPlaces[id], f.err
+func (f *fakeStore) BusinessPlaces(_ context.Context, id string, lat, lon *float64) ([]LocationRow, error) {
+	f.bizLat, f.bizLon = lat, lon
+	var out []LocationRow
+	for _, p := range f.opPlaces[id] {
+		out = append(out, LocationRow{PlaceRow: p, DistanceM: f.opDistances[p.ID]})
+	}
+	return out, f.err
 }
 
 func (f *fakeStore) Place(_ context.Context, id string, _, _ *float64) (PlaceDetailRow, error) {

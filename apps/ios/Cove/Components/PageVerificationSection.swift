@@ -69,8 +69,8 @@ struct PageVerificationSection<Model: ObservableObject & DetailsConfirming>: Vie
     private struct RefusingBusinessRepository: BusinessRepository {
         let error: Error
 
-        func fetchBusiness(id: String) async throws -> Components.Schemas.BusinessDetail {
-            try await PreviewBusinessRepository().fetchBusiness(id: id)
+        func fetchBusiness(id: String, lat: Double?, lon: Double?) async throws -> Components.Schemas.BusinessDetail {
+            try await PreviewBusinessRepository().fetchBusiness(id: id, lat: lat, lon: lon)
         }
 
         func confirmBusiness(id _: String) async throws -> Components.Schemas.Verification {
@@ -85,7 +85,9 @@ struct PageVerificationSection<Model: ObservableObject & DetailsConfirming>: Vie
         @StateObject private var viewModel: BusinessViewModel
 
         init(repository: BusinessRepository) {
-            _viewModel = StateObject(wrappedValue: BusinessViewModel(businessId: PreviewDirectory.IDs.jarman, businessRepository: repository))
+            _viewModel = StateObject(wrappedValue: BusinessViewModel(
+                businessId: PreviewDirectory.IDs.jarman, businessRepository: repository, locate: { nil }
+            ))
         }
 
         var body: some View {

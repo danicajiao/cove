@@ -14,9 +14,9 @@ final class CoveAPIBusinessRepository: BusinessRepository {
         self.api = api
     }
 
-    func fetchBusiness(id: String) async throws -> Components.Schemas.BusinessDetail {
+    func fetchBusiness(id: String, lat: Double?, lon: Double?) async throws -> Components.Schemas.BusinessDetail {
         do {
-            return try await api.business(id: id)
+            return try await api.business(id: id, lat: lat, lon: lon)
         } catch CoveAPIError.unexpectedStatus(404) {
             throw RepositoryError.notFound
         }

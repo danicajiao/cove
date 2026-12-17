@@ -96,3 +96,74 @@ func TestPGStore_OtherLocations(t *testing.T) {
 		t.Errorf("only location: %v, %v; want none", ids(rows), err)
 	}
 }
+
+func TestPGStore_BusinessPlacesAndSellsAtByDistance(t *testing.T) {
+	db, ctx := vendorTestDB(t)
+	f := newVendorFixture(t, db, ctx)
+	store := NewPGStore(db)
+
+	// The café is south of the market. The row vendor also sells at the café.
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE directory.places SET location = ST_Point(-104.98, 39.60)::geography WHERE id = $1`, []any{f.cafe}},
+		{`UPDATE directory.places SET location = ST_Point(-104.98, 39.75)::geography WHERE id = $1`, []any{f.market}},
+		{`INSERT INTO directory.place_vendors (business_id, place_id, schedule) VALUES ($1, $2, 'Saturdays')`, []any{f.rowVendor, f.cafe}},
+	} {
+		if _, err := db.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatalf("exec %q: %v", q.sql, err)
+		}
+	}
+
+	// Near the café (about 1.1 km south of it): the café first, with distances.
+	lat, lon := 39.59, -104.98
+	places, err := store.BusinessPlaces(ctx, f.operator, &lat, &lon)
+	if err != nil {
+		t.Fatalf("BusinessPlaces: %v", err)
+	}
+	if len(places) != 2 || places[0].ID != f.cafe || places[1].ID != f.market {
+		t.Fatalf("BusinessPlaces with a location = %+v, want the café, then the market", places)
+	}
+	if d := places[0].DistanceM; d == nil || *d < 1000 || *d > 1300 {
+		t.Errorf("café distance = %v, want about 1.1 km", d)
+	}
+	if d := places[1].DistanceM; d == nil || *d < 17000 || *d > 18000 {
+		t.Errorf("market distance = %v, want about 17.8 km", d)
+	}
+
+	sellsAt, err := store.BusinessSellsAt(ctx, f.rowVendor, &lat, &lon)
+	if err != nil {
+		t.Fatalf("BusinessSellsAt: %v", err)
+	}
+	if len(sellsAt) != 2 || sellsAt[0].ID != f.cafe || sellsAt[1].ID != f.market {
+		t.Fatalf("BusinessSellsAt with a location = %+v, want the café, then the market", sellsAt)
+	}
+	if sellsAt[0].DistanceM == nil || sellsAt[1].DistanceM == nil || *sellsAt[0].DistanceM >= *sellsAt[1].DistanceM {
+		t.Errorf("sells at distances = %v, %v; want both, nearest first", sellsAt[0].DistanceM, sellsAt[1].DistanceM)
+	}
+	if sellsAt[0].Schedule == nil || *sellsAt[0].Schedule != "Saturdays" || sellsAt[1].Note == nil || *sellsAt[1].Note != "Booth 4" {
+		t.Errorf("sells at schedule and note = %+v", sellsAt)
+	}
+
+	// Without a location: by name ("Vendor test cafe" before "Vendor test
+	// market"), no distances.
+	places, err = store.BusinessPlaces(ctx, f.operator, nil, nil)
+	if err != nil || len(places) != 2 || places[0].ID != f.cafe || places[1].ID != f.market {
+		t.Fatalf("BusinessPlaces without a location = %+v, %v; want by name", places, err)
+	}
+	sellsAt, err = store.BusinessSellsAt(ctx, f.rowVendor, nil, nil)
+	if err != nil || len(sellsAt) != 2 || sellsAt[0].ID != f.cafe || sellsAt[1].ID != f.market {
+		t.Fatalf("BusinessSellsAt without a location = %+v, %v; want by name", sellsAt, err)
+	}
+	for _, p := range places {
+		if p.DistanceM != nil {
+			t.Errorf("%s: distance = %v without a location", p.Name, *p.DistanceM)
+		}
+	}
+	for _, p := range sellsAt {
+		if p.DistanceM != nil {
+			t.Errorf("%s: sells at distance = %v without a location", p.Name, *p.DistanceM)
+		}
+	}
+}

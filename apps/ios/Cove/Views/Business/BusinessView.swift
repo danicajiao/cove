@@ -20,9 +20,13 @@ import SwiftUI
 struct BusinessView: View {
     @StateObject private var viewModel: BusinessViewModel
 
-    init(businessId: String, businessRepository: BusinessRepository = CoveAPIBusinessRepository()) {
+    init(
+        businessId: String,
+        businessRepository: BusinessRepository = CoveAPIBusinessRepository(),
+        locate: (@MainActor () async -> HomeLocation?)? = nil
+    ) {
         _viewModel = StateObject(
-            wrappedValue: BusinessViewModel(businessId: businessId, businessRepository: businessRepository)
+            wrappedValue: BusinessViewModel(businessId: businessId, businessRepository: businessRepository, locate: locate)
         )
     }
 
@@ -55,14 +59,14 @@ private struct BusinessContent: View {
             if !business.value2.places.isEmpty {
                 SectionRule()
                 placeRow(title: "Their locations", places: business.value2.places.map {
-                    PlaceCard(place: $0)
+                    PlaceCard(place: $0.value1, distanceM: $0.value2.distance_m)
                 })
             }
 
             if !business.value2.sells_at.isEmpty {
                 SectionRule()
                 placeRow(title: "Also available at", places: business.value2.sells_at.map {
-                    PlaceCard(place: $0.value1)
+                    PlaceCard(place: $0.value1, distanceM: $0.value2.distance_m)
                 })
             }
 
@@ -162,21 +166,21 @@ private struct BusinessHeader: View {
 #if DEBUG
     #Preview("Jarman and Co") {
         TabNavigationStack {
-            BusinessView(businessId: PreviewDirectory.IDs.jarman, businessRepository: PreviewBusinessRepository())
+            BusinessView(businessId: PreviewDirectory.IDs.jarman, businessRepository: PreviewBusinessRepository(), locate: { nil })
         }
         .environmentObject(AppState())
     }
 
     #Preview("Mango Tree Coffee") {
         TabNavigationStack {
-            BusinessView(businessId: PreviewDirectory.IDs.mangoTree, businessRepository: PreviewBusinessRepository())
+            BusinessView(businessId: PreviewDirectory.IDs.mangoTree, businessRepository: PreviewBusinessRepository(), locate: { nil })
         }
         .environmentObject(AppState())
     }
 
     #Preview("Bonfire Burritos") {
         TabNavigationStack {
-            BusinessView(businessId: PreviewDirectory.IDs.bonfire, businessRepository: PreviewBusinessRepository())
+            BusinessView(businessId: PreviewDirectory.IDs.bonfire, businessRepository: PreviewBusinessRepository(), locate: { nil })
         }
         .environmentObject(AppState())
     }

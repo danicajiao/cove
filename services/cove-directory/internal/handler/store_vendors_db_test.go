@@ -175,7 +175,7 @@ func TestPGStore_BusinessSellsAt(t *testing.T) {
 	db, ctx := vendorTestDB(t)
 	f := newVendorFixture(t, db, ctx)
 
-	places, err := NewPGStore(db).BusinessSellsAt(ctx, f.rowVendor)
+	places, err := NewPGStore(db).BusinessSellsAt(ctx, f.rowVendor, nil, nil)
 	if err != nil {
 		t.Fatalf("BusinessSellsAt: %v", err)
 	}
@@ -188,13 +188,13 @@ func TestPGStore_BusinessSellsAt(t *testing.T) {
 	if _, err := db.Exec(ctx, `UPDATE directory.places SET is_active = false WHERE id = $1`, f.market); err != nil {
 		t.Fatal(err)
 	}
-	places, err = NewPGStore(db).BusinessSellsAt(ctx, f.rowVendor)
+	places, err = NewPGStore(db).BusinessSellsAt(ctx, f.rowVendor, nil, nil)
 	if err != nil || len(places) != 0 {
 		t.Errorf("sells at = %+v, %v; want none once the market is inactive", places, err)
 	}
 
 	// A business that only makes items there sells at nothing.
-	places, err = NewPGStore(db).BusinessSellsAt(ctx, f.itemMaker)
+	places, err = NewPGStore(db).BusinessSellsAt(ctx, f.itemMaker, nil, nil)
 	if err != nil || len(places) != 0 {
 		t.Errorf("item maker sells at = %+v, %v; want none", places, err)
 	}
@@ -332,7 +332,7 @@ func TestPGStore_PlaceSummaries(t *testing.T) {
 		t.Errorf("distance = %v, want about 1.1 km", p.DistanceM)
 	}
 
-	operated, err := store.BusinessPlaces(ctx, f.operator)
+	operated, err := store.BusinessPlaces(ctx, f.operator, nil, nil)
 	if err != nil {
 		t.Fatalf("BusinessPlaces: %v", err)
 	}
@@ -340,7 +340,7 @@ func TestPGStore_PlaceSummaries(t *testing.T) {
 		t.Errorf("BusinessPlaces = %+v, want the cafe and the market, operated by the operator", operated)
 	}
 
-	sellsAt, err := store.BusinessSellsAt(ctx, f.rowVendor)
+	sellsAt, err := store.BusinessSellsAt(ctx, f.rowVendor, nil, nil)
 	if err != nil {
 		t.Fatalf("BusinessSellsAt: %v", err)
 	}
