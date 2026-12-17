@@ -17,5 +17,4 @@ ALTER TABLE catalog.media
 -- catalog.media is small (a few hundred rows at most), so validating the
 -- constraint while holding the lock is quick.
 -- squawk-ignore constraint-missing-not-valid
-ALTER TABLE catalog.media
-    ADD CONSTRAINT media_fit_check CHECK (fit IN ('cover', 'contain'));
+ALTER TABLE catalog.media ADD CONSTRAINT media_fit_check CHECK (fit IN ('cover', 'contain'));
