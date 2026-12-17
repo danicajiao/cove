@@ -5,9 +5,9 @@
 
 import SwiftUI
 
-/// The frame shared by the place and business views: a 300 pt cover, a
-/// content sheet with 16 pt top corners that overlaps the cover by 16 pt, and
-/// the back button over the top safe area.
+/// The frame shared by the place and business views: a 300 pt cover that runs
+/// under the status bar, as in Figma, a content sheet with 16 pt top corners
+/// that overlaps the cover by 16 pt, and the back button below the status bar.
 ///
 /// The cover is the page's photo (a business's cover, a place's photo). With
 /// none, or while it loads or if it fails, it's `fills/quinary` with a symbol
@@ -21,7 +21,25 @@ struct DetailScreen<Content: View>: View {
         300
     }
 
+    /// The top safe area, which the scroll view ignores.
+    @State private var topInset: CGFloat = 0
+
     var body: some View {
+        ZStack(alignment: .top) {
+            scrollView
+
+            HStack {
+                BackButton()
+                Spacer()
+            }
+            .padding(.horizontal, Spacing.xl)
+        }
+        .background(Color.Colors.Fills.inverse.ignoresSafeArea())
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .navigationBarHidden(true)
+    }
+
+    private var scrollView: some View {
         ScrollView {
             VStack(spacing: 0) {
                 Color.Colors.Fills.quinary
@@ -45,16 +63,9 @@ struct DetailScreen<Content: View>: View {
                 .padding(.top, -Radius.xl)
             }
         }
-        .scrollsToVerification(room: VerificationScroll.roomBelowTopBar)
-        .background(Color.Colors.Fills.inverse.ignoresSafeArea())
-        .overlay(alignment: .top) {
-            HStack {
-                BackButton()
-                Spacer()
-            }
-            .padding(.horizontal, Spacing.xl)
-        }
-        .navigationBarHidden(true)
+        .ignoresSafeArea(edges: .top)
+        // The scroll view runs under the status bar, so the room includes it.
+        .scrollsToVerification(room: topInset + VerificationScroll.roomBelowTopBar)
     }
 
     /// The photo filling the cover, or the page's symbol.
