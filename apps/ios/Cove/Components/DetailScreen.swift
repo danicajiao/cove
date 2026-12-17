@@ -5,13 +5,15 @@
 
 import SwiftUI
 
-/// The frame shared by the place and business views: a 300 pt cover, a
-/// content sheet with 16 pt top corners that overlaps the cover by 16 pt, and
-/// the back button over the top safe area.
+/// The frame shared by the place and business views: a 300 pt cover that runs
+/// under the status bar, as in Figma, and grows when pulled down, a content sheet with 16 pt top corners
+/// that overlaps the cover by 16 pt, and the back button below the status bar.
 ///
-/// Places and businesses have no cover photo in the API yet, so the cover is
-/// `fills/quinary` with a symbol for the kind of page.
+/// The cover is the page's photo (a business's cover, a place's photo). With
+/// none, or while it loads or if it fails, it's `fills/quinary` with a symbol
+/// for the kind of page.
 struct DetailScreen<Content: View>: View {
+    var cover: Components.Schemas.ImageVariants?
     let coverSymbol: String
     @ViewBuilder let content: Content
 
@@ -19,15 +21,38 @@ struct DetailScreen<Content: View>: View {
         300
     }
 
+    /// The top safe area, which the scroll view ignores.
+    @State private var topInset: CGFloat = 0
+
     var body: some View {
+        ZStack(alignment: .top) {
+            scrollView
+
+            HStack {
+                BackButton()
+                Spacer()
+            }
+            .padding(.horizontal, Spacing.xl)
+        }
+        .background(Color.Colors.Fills.inverse.ignoresSafeArea())
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
+        .navigationBarHidden(true)
+    }
+
+    private var scrollView: some View {
         ScrollView {
             VStack(spacing: 0) {
                 Color.Colors.Fills.quinary
                     .frame(height: Self.coverHeight)
-                    .overlay {
-                        Image(systemName: coverSymbol)
-                            .font(.system(size: 56))
-                            .foregroundStyle(Color.Colors.Fills.quaternary)
+                    .overlay { coverImage }
+                    .clipped()
+                    .visualEffect { content, proxy in
+                        // Pulling down past the top grows the cover from its bottom
+                        // edge, as Home's header photo does, so it fills the gap
+                        // instead of showing the background, and the edge stays
+                        // under the sheet's rounded corners.
+                        let pull = max(0, proxy.frame(in: .global).minY)
+                        return content.scaleEffect(1 + pull / proxy.size.height, anchor: .bottom)
                     }
                     .background(Color.Colors.Fills.quinary.padding(.top, -1000))
                     .accessibilityHidden(true)
@@ -46,16 +71,33 @@ struct DetailScreen<Content: View>: View {
                 .padding(.top, -Radius.xl)
             }
         }
-        .scrollsToVerification(room: VerificationScroll.roomBelowTopBar)
-        .background(Color.Colors.Fills.inverse.ignoresSafeArea())
-        .overlay(alignment: .top) {
-            HStack {
-                BackButton()
-                Spacer()
+        .ignoresSafeArea(edges: .top)
+        // The scroll view runs under the status bar, so the room includes it.
+        .scrollsToVerification(room: topInset + VerificationScroll.roomBelowTopBar)
+    }
+
+    /// The photo filling the cover, or the page's symbol.
+    @ViewBuilder
+    private var coverImage: some View {
+        if let url = cover?.url(forTargetPointSize: Self.coverHeight * 2) {
+            AsyncImage(url: url) { phase in
+                if let loaded = phase.image {
+                    loaded
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    coverPlaceholder
+                }
             }
-            .padding(.horizontal, Spacing.xl)
+        } else {
+            coverPlaceholder
         }
-        .navigationBarHidden(true)
+    }
+
+    private var coverPlaceholder: some View {
+        Image(systemName: coverSymbol)
+            .font(.system(size: 56))
+            .foregroundStyle(Color.Colors.Fills.quaternary)
     }
 }
 

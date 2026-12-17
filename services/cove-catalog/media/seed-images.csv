@@ -1,0 +1,55 @@
+image_key,entity,name,role,source,size
+images/businesses/bonfire-burritos-cover-1.jpg,business,Bonfire Burritos,cover,Business website,2000x1334
+images/businesses/bonfire-burritos-logo-2.png,business,Bonfire Burritos,logo,Business website,965x965
+images/businesses/denver-plant-club-cover-1.jpg,business,Denver Plant Club,cover,Business website,2000x1333
+images/businesses/denver-plant-club-logo-1.png,business,Denver Plant Club,logo,Business website,1080x1080
+images/businesses/garage-sale-cover-1.jpg,business,Garage Sale,cover,Business website,1280x720
+images/businesses/garage-sale-logo-1.png,business,Garage Sale,logo,Business website,2000x1441
+images/businesses/jarman-and-co-cover-1.jpg,business,Jarman and Co,cover,Business website,2000x1336
+images/businesses/mango-tree-coffee-cover-1.jpg,business,Mango Tree Coffee,cover,Business website,1958x1144
+images/businesses/mango-tree-coffee-logo-1.png,business,Mango Tree Coffee,logo,Business website,232x232
+images/businesses/onyx-coffee-lab-cover-1.jpg,business,Onyx Coffee Lab,cover,Business website,2000x1218
+images/businesses/onyx-coffee-lab-logo-1.png,business,Onyx Coffee Lab,logo,Business website,447x447
+images/businesses/patagonia-cover-1.jpg,business,Patagonia,cover,Business website,1500x844
+images/businesses/patagonia-logo-1.png,business,Patagonia,logo,Business website,2000x1125
+images/items/bonfire-burritos-bonasaurus-burrito-1.png,item,Bonasaurus Burrito,primary,Business website,600x300
+images/items/bonfire-burritos-chupacabra-burrito-1.png,item,Chupacabra Burrito,primary,Business website,600x300
+images/items/bonfire-burritos-green-chile-burrito-1.png,item,Green Chile Burrito,primary,Business website,600x300
+images/items/bonfire-burritos-the-classic-1.png,item,The Classic,primary,Business website,1024x1024
+images/items/denver-plant-club-dpc-die-cut-sticker-1.jpg,item,DPC Die Cut Sticker,primary,Business website,1333x2000
+images/items/denver-plant-club-monstera-peru-1.jpg,item,Monstera ‘Peru’,primary,Business website,1500x2000
+images/items/denver-plant-club-schefflera-trinette-1.jpg,item,Schefflera ‘Trinette’,primary,Business website,1500x2000
+images/items/denver-plant-club-tradescantia-tricolor-1.jpg,item,Tradescantia ‘Tricolor’,primary,Business website,1500x2000
+images/items/fleetwood-mac-rumours-lp-1.jpg,item,‘Rumours’ LP,primary,Business website,500x500
+images/items/free-people-fringe-out-vegan-suede-jacket-1.jpg,item,Fringe Out Vegan Suede Jacket,primary,Business website,1314x1971
+images/items/levis-501-jeans-1.jpg,item,Levi’s 501 Jeans,primary,Business website,2000x2000
+images/items/mango-tree-coffee-cold-brew-1.jpg,item,Cold Brew,primary,Business website,2000x2000
+images/items/mango-tree-coffee-mafafas-mexico-1.png,item,"Mafafas, Mexico",primary,Business website,2000x2000
+images/items/mango-tree-coffee-mango-tree-blend-1.png,item,Mango Tree Blend,primary,Business website,2000x2000
+images/items/mango-tree-coffee-mango-tree-hoodie-1.jpg,item,Mango Tree Hoodie,primary,Business website,960x1436
+images/items/onyx-coffee-lab-geometry-1.png,item,Geometry,primary,Business website,2000x2000
+images/items/onyx-coffee-lab-monarch-1.png,item,Monarch,primary,Business website,1200x1200
+images/items/onyx-coffee-lab-southern-weather-1.png,item,Southern Weather,primary,Business website,1500x1500
+images/items/onyx-coffee-lab-tropical-weather-1.png,item,Tropical Weather,primary,Business website,1000x1000
+images/items/other-serena-lace-trim-cami-1.jpg,item,Serena Lace Trim Cami,primary,Business website,1333x2000
+images/items/other-serena-lace-trim-cami-2.jpg,item,Serena Lace Trim Cami,gallery,Business website,1333x2000
+images/items/other-silk-scarf-1.jpg,item,Silk Scarf,primary,Business website,1280x1280
+images/items/other-wool-varsity-jacket-1.jpg,item,Wool Varsity Jacket,primary,Business website,1280x1280
+images/items/patagonia-baggies-shorts-1.jpg,item,Baggies Shorts,primary,Business website,1920x1920
+images/items/patagonia-better-sweater-fleece-jacket-1.jpg,item,Better Sweater Fleece Jacket,primary,Business website,1920x1920
+images/items/patagonia-down-sweater-1.jpg,item,Down Sweater,primary,Business website,1920x1920
+images/items/patagonia-nano-puff-jacket-1.jpg,item,Nano Puff Jacket,primary,Business website,1920x1920
+images/items/pink-floyd-1994-corset-tee-1.jpg,item,1994 Corset Tee,primary,Business website,1200x1200
+images/items/tony-lama-1911-canyon-western-boot-1.jpg,item,1911 Canyon Western Boot,primary,Business website,554x554
+images/places/bonfire-burritos-golden-0009-1.jpg,place,"Bonfire Burritos, Golden",primary,Business website,2000x1506
+images/places/bonfire-burritos-wheat-ridge-0008-1.jpg,place,"Bonfire Burritos, Lakewood",primary,Business website,2000x1500
+images/places/denver-plant-club-denver-0013-1.jpg,place,"Denver Plant Club, Denver",primary,Business website,2000x1333
+images/places/garage-sale-bar-nashville-0012-1.jpg,place,"Garage Sale Bar, Nashville",primary,Business website,2000x1125
+images/places/garage-sale-vintage-denver-0010-1.jpg,place,"Garage Sale Vintage, Denver",primary,Business website,2000x2000
+images/places/garage-sale-vintage-nashville-0011-1.jpg,place,"Garage Sale Vintage, Nashville",primary,Business website,2000x1334
+images/places/mango-tree-coffee-englewood-0006-1.jpg,place,"Mango Tree Coffee, Englewood",primary,Business website,2000x1333
+images/places/mango-tree-coffee-littleton-0007-1.jpg,place,"Mango Tree Coffee, Littleton",primary,Business website,2000x1333
+images/places/onyx-coffee-lab-fayetteville-0015-1.jpg,place,"Onyx Coffee Lab, Fayetteville",primary,Business website,1920x1080
+images/places/onyx-coffee-lab-rogers-0014-1.jpg,place,"Onyx Coffee Lab, Rogers",primary,Business website,833x835
+images/places/patagonia-denver-0016-1.jpg,place,"Patagonia, Denver",primary,Business website,2000x1500
+images/places/south-pearl-street-market-denver-0005-1.jpg,place,"South Pearl Street Market, Denver",primary,Business website,900x600

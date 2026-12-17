@@ -69,7 +69,7 @@ private struct ItemDetailContent: View {
                 VStack(spacing: 0) {
                     ItemPhotoCarousel(urls: photoURLs)
                         .frame(height: Self.photoHeight)
-                        .background(Color.Colors.Fills.quinary.padding(.top, -1000))
+                        .background(Color.Colors.Fills.image.padding(.top, -1000))
 
                     VStack(spacing: Spacing.xl) {
                         VStack(spacing: Spacing.md) {
@@ -256,6 +256,14 @@ private struct ItemPhotoCarousel: View {
                 .tabViewStyle(.page(indexDisplayMode: .never))
             }
         }
+        .visualEffect { content, proxy in
+            // Pulling down past the top grows the photo from its bottom edge, as
+            // Home's header photo does, so it fills the gap instead of showing the
+            // background, and the edge stays under the sheet's rounded corners.
+            // The page dots sit outside the effect and keep their size.
+            let pull = max(0, proxy.frame(in: .global).minY)
+            return content.scaleEffect(1 + pull / proxy.size.height, anchor: .bottom)
+        }
         .overlay(alignment: .bottom) {
             if urls.count > 1 {
                 PageDots(count: urls.count, current: page)
@@ -266,13 +274,13 @@ private struct ItemPhotoCarousel: View {
     }
 }
 
-/// One photo, filling its page. While loading it's `fills/quinary`; if it
-/// fails, the item placeholder.
+/// One photo, filling its page over `fills/image`, which shows through
+/// transparent backgrounds and while it loads. If it fails, the item placeholder.
 private struct ItemPhoto: View {
     let url: URL
 
     var body: some View {
-        Color.Colors.Fills.quinary
+        Color.Colors.Fills.image
             .overlay {
                 AsyncImage(url: url) { phase in
                     switch phase {
