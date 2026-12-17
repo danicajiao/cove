@@ -10,16 +10,13 @@ import (
 	"github.com/danicajiao/cove/packages/entity"
 )
 
-const (
-	littletonID = "a0000000-0000-0000-0000-000000000010"
-	onlineID    = "a0000000-0000-0000-0000-000000000011"
-)
+const littletonID = "a0000000-0000-0000-0000-000000000010"
 
 func float64Ptr(v float64) *float64 { return &v }
 
-// withMangoLocations gives Mango Tree Coffee three places besides the
-// Englewood café, in the order the store returns them (nearest first, the
-// online store last), plus the café itself, which the store leaves out.
+// withMangoLocations gives Mango Tree Coffee two places besides the
+// Englewood café, in the order the store returns them (nearest first), plus
+// the café itself, which the store leaves out.
 func withMangoLocations(store *fakeStore) *fakeStore {
 	mango := func(id, name, typ string) entity.PlaceRow {
 		return entity.PlaceRow{ID: id, Name: name, Type: typ, City: strPtr("Littleton"), State: strPtr("CO"),
@@ -29,7 +26,6 @@ func withMangoLocations(store *fakeStore) *fakeStore {
 		{PlaceRow: mango(littletonID, "Mango Tree Littleton", "cafe"), DistanceM: float64Ptr(850.5)},
 		{PlaceRow: mango(cafeID, "Mango Tree Englewood", "cafe"), DistanceM: float64Ptr(10)},
 		{PlaceRow: mango(marketID, "Mango Tree Roastery", "shop"), DistanceM: float64Ptr(4200)},
-		{PlaceRow: mango(onlineID, "Mango Tree Online", "online")},
 	}}
 	return store
 }
@@ -58,7 +54,7 @@ func TestPlaceHandler_OtherLocationsNearestFirst(t *testing.T) {
 	}
 
 	// Never the place itself; the store's order (nearest first) is kept.
-	want := []string{littletonID, marketID, onlineID}
+	want := []string{littletonID, marketID}
 	if len(got) != len(want) {
 		t.Fatalf("other_locations = %+v, want %v", got, want)
 	}
@@ -69,9 +65,6 @@ func TestPlaceHandler_OtherLocationsNearestFirst(t *testing.T) {
 	}
 	if got[0].DistanceM == nil || *got[0].DistanceM != 850.5 || got[1].DistanceM == nil || *got[1].DistanceM != 4200 {
 		t.Errorf("distances = %v, %v; want 850.5, 4200", got[0].DistanceM, got[1].DistanceM)
-	}
-	if got[2].DistanceM != nil {
-		t.Errorf("online store distance_m = %v, want none", *got[2].DistanceM)
 	}
 
 	// Each is a PlaceSummary with the operator and its signals, which load
@@ -88,6 +81,10 @@ func TestPlaceHandler_OtherLocationsNearestFirst(t *testing.T) {
 
 func TestPlaceHandler_OtherLocationsWithoutLocation(t *testing.T) {
 	store := withMangoLocations(newTestStore())
+	// Without a point the store returns no distances.
+	for i := range store.locations[mangoID] {
+		store.locations[mangoID][i].DistanceM = nil
+	}
 	rec := serve(t, store, "/places/"+cafeID)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
@@ -101,13 +98,14 @@ func TestPlaceHandler_OtherLocationsWithoutLocation(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
 		t.Fatal(err)
 	}
-	if len(raw.OtherLocations) != 3 {
-		t.Fatalf("other_locations = %d, want 3", len(raw.OtherLocations))
+	if len(raw.OtherLocations) != 2 {
+		t.Fatalf("other_locations = %d, want 2", len(raw.OtherLocations))
 	}
-	// A place without a distance (here the online store) leaves the key out
-	// rather than sending null.
-	if _, ok := raw.OtherLocations[2]["distance_m"]; ok {
-		t.Errorf("online store has distance_m: %s", raw.OtherLocations[2]["distance_m"])
+	// Without a distance the key is left out rather than sent as null.
+	for i, l := range raw.OtherLocations {
+		if _, ok := l["distance_m"]; ok {
+			t.Errorf("other_locations[%d] has distance_m: %s", i, l["distance_m"])
+		}
 	}
 }
 

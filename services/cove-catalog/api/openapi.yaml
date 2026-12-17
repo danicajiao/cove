@@ -54,10 +54,6 @@ paths:
 
         Proximity scoring requires lat and lon together. radius defaults to
         50 000 m (50 km) when lat/lon are supplied without an explicit value.
-
-        Places with a null location (the placeholder online places) are
-        excluded when a geo filter is active but are included in text-only
-        queries.
       parameters:
         - name: X-Cove-Uid
           in: header
@@ -429,8 +425,8 @@ components:
 
     PlaceType:
       type: string
-      description: What kind of place it is. The online value is temporary, used only by the placeholder seed places.
-      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
+      description: What kind of place it is. Every place is a physical place with an address.
+      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom]
       example: cafe
 
     BusinessRef:
@@ -557,8 +553,7 @@ components:
               type: array
               description: |
                 Every active place with an active listing of the item ("Sold
-                at"). With a location, nearest first, and places without one
-                (online stores) last; without, by name.
+                at"). With a location, nearest first; without, by name.
               items:
                 $ref: "#/components/schemas/ItemPlace"
             media:
@@ -586,7 +581,7 @@ components:
               description: The item's page on the place's own site. Absent without one.
             distance_m:
               type: number
-              description: Distance in metres from the requested point. Absent without a location, and for a place without one (an online store).
+              description: Distance in metres from the requested point. Absent when the request has no location.
               example: 1234.5
 
     DiscoveryPlace:

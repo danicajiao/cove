@@ -30,8 +30,7 @@ type Store interface {
 	// OtherLocations returns the other active places the operator
 	// (operatorID) runs, leaving out the place itself (placeID). With a
 	// location (lat and lon both set) each has its distance and the nearest
-	// comes first, places without a location (online stores) last; otherwise
-	// they're ordered by name.
+	// comes first; otherwise they're ordered by name.
 	OtherLocations(ctx context.Context, placeID, operatorID string, lat, lon *float64) ([]LocationRow, error)
 	// PlaceItems returns the items available at a place, by name: active
 	// listings of active items whose maker is active (entity.ItemListed).
@@ -51,9 +50,8 @@ type Store interface {
 	// NearestCity returns the closest active city whose radius covers the
 	// point, with its distance in meters. ErrNotFound when none covers it.
 	NearestCity(ctx context.Context, lat, lon float64) (CityRow, error)
-	// NearbyPlaces returns up to limit active places with a location (never
-	// online stores), nearest first, each with its operator when the
-	// operator has a page.
+	// NearbyPlaces returns up to limit listed places, nearest first, each
+	// with its operator when the operator has a page.
 	NearbyPlaces(ctx context.Context, lat, lon float64, limit int) ([]NearbyPlaceRow, error)
 	// FeaturedBusinesses returns up to limit listed businesses
 	// (entity.BusinessListed) that have at least one active signal. With a location (lat and lon both
@@ -87,8 +85,7 @@ type NearbyPlaceRow struct {
 }
 
 // LocationRow is one of an operator's places, with its distance from the
-// requested point; DistanceM is nil without a location, or when the place
-// has none.
+// requested point; DistanceM is nil without a location.
 type LocationRow struct {
 	entity.PlaceRow
 	DistanceM *float64
@@ -250,7 +247,7 @@ SELECT ` + entity.PlaceColumns + `,
 FROM   directory.places pl
 ` + entity.PlaceJoins + `
 WHERE  pl.operated_by = $2 AND pl.id <> $1 AND ` + entity.PlaceListed + `
-ORDER  BY distance_m NULLS LAST, pl.name, pl.id`
+ORDER  BY distance_m, pl.name, pl.id`
 
 	rows, err := s.DB.Query(ctx, q, placeID, operatorID, lat, lon)
 	if err != nil {
@@ -435,7 +432,7 @@ SELECT ` + entity.PlaceColumns + `,
        ST_Distance(pl.location, ST_Point($2, $1)::geography)
 FROM   directory.places pl
 ` + entity.PlaceJoins + `
-WHERE  ` + entity.PlaceListed + ` AND pl.type <> 'online' AND pl.location IS NOT NULL
+WHERE  ` + entity.PlaceListed + `
 ORDER  BY pl.location <-> ST_Point($2, $1)::geography, pl.name
 LIMIT  $3`
 
@@ -473,7 +470,7 @@ nearest AS (
            min(ST_Distance(pl.location, ST_Point($2, $1)::geography)) AS distance_m
     FROM   business_places bp
     JOIN   directory.places pl ON pl.id = bp.place_id
-    WHERE  pl.is_active AND pl.type <> 'online' AND pl.location IS NOT NULL
+    WHERE  pl.is_active
     GROUP  BY bp.business_id
 )
 SELECT ` + entity.BusinessColumns + `,

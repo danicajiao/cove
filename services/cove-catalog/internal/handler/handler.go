@@ -43,12 +43,12 @@ type ItemMedia struct {
 	Width   int    `json:"width"`
 	Height  int    `json:"height"`
 	// Fit is catalog.media.fit: cover for photos, contain for cutouts.
-	Fit string `json:"fit"`
-	Thumb   string `json:"thumb"`
-	Sm      string `json:"sm"`
-	Md      string `json:"md"`
-	Lg      string `json:"lg"`
-	Xl      string `json:"xl"`
+	Fit   string `json:"fit"`
+	Thumb string `json:"thumb"`
+	Sm    string `json:"sm"`
+	Md    string `json:"md"`
+	Lg    string `json:"lg"`
+	Xl    string `json:"xl"`
 }
 
 // writeJSON writes a JSON-encoded body with the given HTTP status code.

@@ -77,8 +77,8 @@ func TestFavoritesAndFollows_Postgres(t *testing.T) {
 
 	exec(`INSERT INTO directory.businesses (id, name, type, kind, tier) VALUES ($1, 'Summaries Roaster', 'organization', 'Roaster', 'verified_business')`, roaster)
 	exec(`INSERT INTO directory.businesses (id, name, is_active) VALUES ($1, 'Summaries Closed', false)`, closed)
-	exec(`INSERT INTO directory.places (id, name, type, operated_by) VALUES
-	        ($1, 'Summaries Cafe', 'cafe', $3), ($2, 'Summaries Shop', 'shop', $4)`, cafe, shop, roaster, closed)
+	exec(`INSERT INTO directory.places (id, name, type, operated_by, location) VALUES
+	        ($1, 'Summaries Cafe', 'cafe', $3, ST_Point(-104.99, 39.74)::geography), ($2, 'Summaries Shop', 'shop', $4, ST_Point(-104.99, 39.74)::geography)`, cafe, shop, roaster, closed)
 	exec(`INSERT INTO catalog.categories (id, name, path) VALUES ($1, 'Summaries test', $2::ltree)`, categoryID, categoryPath)
 	exec(`INSERT INTO catalog.items (id, business_id, category_id, name, price_cents) VALUES ($1, $2, $3, 'Summaries beans', 2000)`, beans, roaster, categoryID)
 	exec(`INSERT INTO catalog.items (id, business_id, category_id, name, is_active) VALUES ($1, $2, $3, 'Summaries mug', false)`, mug, closed, categoryID)

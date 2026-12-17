@@ -149,8 +149,10 @@ func setupFixture(t *testing.T, db *pgxpool.Pool) fixture {
 		f.maker, f.operator, f.token)
 	// Other gets a high score so any leak into base_trust shows.
 	exec(t, db, `UPDATE directory.businesses SET trust_score = 10 WHERE id = $1`, OtherBusinessID)
-	exec(t, db, `INSERT INTO directory.places (id, operated_by, name, type) VALUES
-	    ($1, $2, 'Maker place', 'cafe'), ($3, $4, 'Operator place', 'cafe'), ($5, $6, 'Other place', 'cafe')`,
+	// Every place has a location; Other's is in Boulder, the farthest.
+	exec(t, db, `INSERT INTO directory.places (id, operated_by, name, type, location) VALUES
+	    ($1, $2, 'Maker place', 'cafe', ST_Point(-104.99, 39.74)::geography), ($3, $4, 'Operator place', 'cafe', ST_Point(-104.99, 39.74)::geography),
+	    ($5, $6, 'Other place', 'cafe', ST_Point(-105.27, 40.01)::geography)`,
 		f.makerPlace, f.maker, f.operatorPlace, f.operator, f.otherPlace, OtherBusinessID)
 	exec(t, db, `INSERT INTO catalog.categories (id, name, path) VALUES ($1, 'Test', $2::ltree)`,
 		f.category, f.token)

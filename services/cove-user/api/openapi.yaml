@@ -700,8 +700,8 @@ components:
 
     PlaceType:
       type: string
-      description: What kind of place it is. The online value is temporary, used only by the placeholder seed places.
-      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom, online]
+      description: What kind of place it is. Every place is a physical place with an address.
+      enum: [cafe, restaurant, bar, bakery, dessert_shop, shop, gallery, studio, market, venue, taproom]
       example: cafe
 
     BusinessRef:

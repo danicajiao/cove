@@ -231,7 +231,6 @@ enum PlaceTypeSymbol {
         case "gallery", "studio": "paintpalette"
         case "market": "basket"
         case "venue": "music.mic"
-        case "online": "globe"
         default: "storefront"
         }
     }
@@ -293,7 +292,7 @@ private let previewPhoto: Components.Schemas.ImageVariants? = Bundle.main
     let market = Components.Schemas.PlaceSummary(
         id: "2", name: "South Pearl Street Market", _type: .market, city: "Denver", state: "CO", signals: []
     )
-    let online = Components.Schemas.PlaceSummary(id: "3", name: "Garage Sale Vintage", _type: .online, signals: [])
+    let withoutArea = Components.Schemas.PlaceSummary(id: "3", name: "Garage Sale Vintage", _type: .shop, signals: [])
     NavigationStack {
         ScrollView {
             VStack(spacing: Spacing.md) {
@@ -304,7 +303,7 @@ private let previewPhoto: Components.Schemas.ImageVariants? = Bundle.main
                 // Without a distance: no badge.
                 PlaceCard(place: market)
                 // Without an area: only the type on the meta line.
-                PlaceCard(place: online)
+                PlaceCard(place: withoutArea)
                 // With the availability line.
                 PlaceCard(place: cafeWithoutPhoto, distanceM: 15400, availability: .init(status: .recent, time: "2d ago"))
                 PlaceCard(place: market, distanceM: 7200, availability: .init(status: .stale, time: "5w ago"))

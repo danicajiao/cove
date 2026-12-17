@@ -84,7 +84,7 @@ extension CoveAPIClient {
     }
 
     /// Lists places near a point from `GET /places`, nearest first, for Home's
-    /// "Places near you". Online stores are never listed.
+    /// "Places near you".
     ///
     /// - Parameters:
     ///   - lat: Latitude in decimal degrees.
