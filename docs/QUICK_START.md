@@ -65,6 +65,7 @@ If LSP features stop working after a large refactor or a DerivedData wipe, rebui
 - **Bundle ID:** `com.danicajiao.cove`
 - **Minimum deployment target:** iOS 26.0
 - Google Sign-In and Facebook Login are configured via `Info.plist` — no additional setup required beyond the `GoogleService-Info.plist`
+- Sign in with Apple needs the Apple provider enabled in Firebase and Sign In with Apple on the `com.danicajiao.cove` App ID. In the simulator it needs an Apple Account signed in under Settings, and Apple can still refuse the simulator at the password step; test on a device if it hangs there
 - **Get started** on the Welcome screen signs in with Firebase anonymous auth (guest browsing), so the Firebase project must have the Anonymous sign-in provider enabled
 - For CI/CD setup, see [CI/CD Workflows Documentation](CI_CD_WORKFLOWS.md)
 

@@ -35,7 +35,7 @@ apps/ios/Cove/
 ├── Supporting Files/     # App entry point (CoveApp.swift), Info.plist
 ├── Models/               # Data models and global state (AppState, FavoritesStore, FollowStore, TabState, AccountPrompt, DetailsConfirming, DiscoveryItem, LocationProvider, etc.)
 │                         #   Note: Path, AuthState, AuthMethod enums are defined in AppState.swift;
-│                         #   Google and Facebook sign-in are in AppState+SocialSignIn.swift
+│                         #   Apple, Google and Facebook sign-in are in AppState+SocialSignIn.swift
 ├── View Models/          # Business logic (HomeViewModel, PlaceViewModel, BusinessViewModel, etc.)
 ├── Views/                # SwiftUI views organized by feature
 │   ├── Account/          # AccountSheetView (the guest sign-up sheet)
@@ -112,9 +112,9 @@ Once both checks pass, `authState` flips to `.loggedIn` and `MainView` is shown.
 | Email/Password | Firebase Auth |
 | Google | GoogleSignIn SDK → Firebase Auth |
 | Facebook | FBSDKLoginKit → Firebase Auth |
-| Apple | Planned, not yet implemented. The Apple button (`SmallSocialButton`) only logs the tap |
+| Apple | AuthenticationServices (`ASAuthorizationAppleIDProvider`) → Firebase Auth |
 
-Google and Facebook sign-in live in `Models/AppState+SocialSignIn.swift`.
+Apple, Google and Facebook sign-in live in `Models/AppState+SocialSignIn.swift`. Apple sign-in sends Apple the SHA-256 hash of a random nonce and Firebase the raw nonce, and builds the credential with `OAuthProvider.appleCredential(withIDToken:rawNonce:fullName:)`. Closing Apple's sheet, or the system's "Sign in to your Apple Account" prompt, shows no error. Apple sends the name and email only on the first authorization, so the app doesn't rely on them. It needs the `com.apple.developer.applesignin` entitlement (`Cove.entitlements`), Sign In with Apple on the App ID, and the Apple provider in Firebase (no Services ID or key, since sign-in is native only). Revoking a user's Apple token, which Apple requires when an account is deleted, waits for account deletion and needs those Firebase fields filled in.
 
 ### Guest browsing
 
@@ -122,7 +122,7 @@ Guests are anonymous Firebase users with a `cove-user` profile that has no usern
 
 **Linking a login keeps the guest's UID.** When the current user is anonymous, sign-up and log in link the new credential to the guest account instead of signing in:
 
-- `signInOrLink(with:method:onFailure:)` (Google, Facebook) links the credential. If the login already belongs to another account (`credentialAlreadyInUse` or `emailAlreadyInUse`), it signs in to that account instead and the guest's data is dropped. Merging is out of scope.
+- `signInOrLink(with:method:onFailure:)` (Apple, Google, Facebook) links the credential, and logs which way it went. If the login already belongs to another account (`credentialAlreadyInUse` or `emailAlreadyInUse`), it signs in to that account instead and the guest's data is dropped. Merging is out of scope.
 - `emailSignUp` links an email credential for a guest, with the same fallback to `emailLogIn`.
 - After a successful link, the ID token is refreshed so the gateway sees the new sign-in provider, then `handlePostSignIn` routes the user to username onboarding.
 
@@ -467,7 +467,6 @@ Categories are data, served by `GET /categories`.
 | Visit lists | `BookmarkButton` on compact place cards has an empty action (#479); the item view has no bottom bar yet |
 | Section header links | "See all" and "Map" in `SectionHeader` are drawn but open nothing |
 | Profile editing | `ProfileRowView` items are not wired up |
-| Apple Sign-In | `AuthMethod.apple` referenced and the Apple button only logs the tap; sign-in flow not implemented |
 
 ---
 
