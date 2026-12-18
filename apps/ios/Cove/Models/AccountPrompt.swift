@@ -11,7 +11,7 @@ import Foundation
 enum AccountPrompt: String, Identifiable {
     /// A guest tried to favorite an item.
     case favorite
-    /// A guest tried to follow a place.
+    /// A guest tried to follow a business or a place.
     case follow
     /// A guest tapped "Confirm details" on a business, place or item page.
     case confirmDetails
@@ -36,7 +36,7 @@ enum AccountPrompt: String, Identifiable {
     var title: String {
         switch self {
         case .favorite: "Save it to your favorites"
-        case .follow: "Follow places you love"
+        case .follow: "Follow the places and businesses you love"
         case .confirmDetails: "Help others with what you know"
         case .createAccount, .logIn: "Create your free account"
         }
