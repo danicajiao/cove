@@ -58,16 +58,12 @@ private struct BusinessContent: View {
 
             if !business.value2.places.isEmpty {
                 SectionRule()
-                placeRow(title: "Their locations", places: business.value2.places.map {
-                    PlaceCard(place: $0.value1, distanceM: $0.value2.distance_m)
-                })
+                PlaceRow(title: "Their locations", places: business.value2.places)
             }
 
             if !business.value2.sells_at.isEmpty {
                 SectionRule()
-                placeRow(title: "Also available at", places: business.value2.sells_at.map {
-                    PlaceCard(place: $0.value1, distanceM: $0.value2.distance_m)
-                })
+                PlaceRow(title: "Also available at", places: business.value2.sells_at)
             }
 
             if !detailRows.isEmpty || viewModel.verification != nil {
@@ -79,28 +75,6 @@ private struct BusinessContent: View {
                     }
                 )
             }
-        }
-    }
-
-    /// A section of place cards. One place fills the width; more scroll
-    /// sideways, each as wide as the section.
-    private func placeRow(title: String, places: [PlaceCard]) -> some View {
-        VStack(spacing: Spacing.lg) {
-            SectionHeader(title: title, navigationText: "Map")
-                .padding(.horizontal, Spacing.xl)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Spacing.md) {
-                    ForEach(Array(places.enumerated()), id: \.offset) { _, card in
-                        card.containerRelativeFrame(.horizontal) { width, _ in
-                            width - Spacing.xl * 2
-                        }
-                    }
-                }
-                .padding(.horizontal, Spacing.xl)
-            }
-            .scrollClipDisabled()
-            .scrollDisabled(places.count < 2)
         }
     }
 

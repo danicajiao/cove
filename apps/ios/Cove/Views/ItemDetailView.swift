@@ -155,31 +155,12 @@ private struct ItemDetailContent: View {
         }
     }
 
-    /// A row of compact place cards after a rule, or nothing without places.
-    /// One place fills the width; more are 320 pt wide so the next one peeks in.
+    /// A `PlaceRow` after a rule, or nothing without places.
     @ViewBuilder
     private func placeSection(title: String, places: [Components.Schemas.ItemPlace], link: String? = "Map") -> some View {
         if !places.isEmpty {
             SectionRule()
-            VStack(spacing: Spacing.lg) {
-                SectionHeader(title: title, navigationText: link)
-                    .padding(.horizontal, Spacing.xl)
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Spacing.md) {
-                        ForEach(places, id: \.value1.id) { place in
-                            PlaceCard(place: place.value1, distanceM: place.value2.distance_m)
-                                .containerRelativeFrame(.horizontal) { width, _ in
-                                    let full = width - Spacing.xl * 2
-                                    return places.count == 1 ? full : min(320, full)
-                                }
-                        }
-                    }
-                    .padding(.horizontal, Spacing.xl)
-                }
-                .scrollClipDisabled()
-                .scrollDisabled(places.count < 2)
-            }
+            PlaceRow(title: title, link: link, places: places)
         }
     }
 

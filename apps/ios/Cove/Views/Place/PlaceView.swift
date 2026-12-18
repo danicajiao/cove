@@ -70,7 +70,7 @@ private struct PlaceContent: View {
 
             if let operatedBy = place.value1.operated_by, !otherLocations.isEmpty {
                 SectionRule()
-                otherLocationsSection(operatorName: operatedBy.name)
+                PlaceRow(title: "Other \(operatedBy.name) locations", places: otherLocations)
             }
 
             if !detailRows.isEmpty || viewModel.verification != nil {
@@ -126,34 +126,6 @@ private struct PlaceContent: View {
             }
         }
         .padding(.horizontal, Spacing.xl)
-    }
-
-    // MARK: - Other locations
-
-    /// "Other {business} locations": the operator's other places as compact
-    /// cards. One place fills the width; more scroll sideways a card at a
-    /// time, each as wide as the section. "Map" does nothing until the map is built.
-    private func otherLocationsSection(operatorName: String) -> some View {
-        VStack(spacing: Spacing.lg) {
-            SectionHeader(title: "Other \(operatorName) locations", navigationText: "Map")
-                .padding(.horizontal, Spacing.xl)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Spacing.md) {
-                    ForEach(otherLocations, id: \.value1.id) { location in
-                        PlaceCard(place: location.value1, distanceM: location.value2.distance_m)
-                            .containerRelativeFrame(.horizontal) { width, _ in
-                                width - Spacing.xl * 2
-                            }
-                    }
-                }
-                .scrollTargetLayout()
-                .padding(.horizontal, Spacing.xl)
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollClipDisabled()
-            .scrollDisabled(otherLocations.count < 2)
-        }
     }
 
     // MARK: - More details
