@@ -33,7 +33,7 @@ The app talks to two separate backends:
 ```
 apps/ios/Cove/
 ├── Supporting Files/     # App entry point (CoveApp.swift), Info.plist
-├── Models/               # Data models and global state (AppState, FavoritesStore, TabState, AccountPrompt, DetailsConfirming, DiscoveryItem, LocationProvider, etc.)
+├── Models/               # Data models and global state (AppState, FavoritesStore, FollowStore, TabState, AccountPrompt, DetailsConfirming, DiscoveryItem, LocationProvider, etc.)
 │                         #   Note: Path, AuthState, AuthMethod enums are defined in AppState.swift;
 │                         #   Google and Facebook sign-in are in AppState+SocialSignIn.swift
 ├── View Models/          # Business logic (HomeViewModel, PlaceViewModel, BusinessViewModel, etc.)
@@ -128,7 +128,7 @@ Guests are anonymous Firebase users with a `cove-user` profile that has no usern
 
 **Sign-up sheet.** When a guest tries an account-only action, the view calls `AppState.requireAccount(_:then:)` with an `AccountPrompt` (`.favorite`, `.follow`, `.confirmDetails`, `.createAccount` or `.logIn`). `MainView` presents `AccountSheetView` for `appState.accountPrompt`. The sheet starts on a short prompt, or straight on sign-up or log in when opened from the Profile tab. Sign-up, log in, username and interest onboarding all run inside the sheet. When the state reaches `.loggedIn`, the sheet closes and the pending action runs. "Not now", swiping down or signing out cancels it. The sheet can't be swiped away during onboarding.
 
-Favoriting and "Confirm details" use the sheet. `LikeButton` calls `requireAccount(.favorite)` for a guest and retries with `FavoritesStore.addFavorite`, which only adds, since the account the guest ends up in may already have the item. Follow has no UI yet. If the gateway refuses a favorite with `account_required` anyway, `FavoritesStore.accountRequired` is set and `MainView` opens the sheet without retrying. `PageVerificationSection` calls `requireAccount(.confirmDetails)` for a guest and confirms once they have an account; if the gateway refuses a confirmation with `account_required`, it opens the same sheet (see [Verification](#verification)).
+Favoriting and "Confirm details" use the sheet. `LikeButton` calls `requireAccount(.favorite)` for a guest and retries with `FavoritesStore.addFavorite`, which only adds, since the account the guest ends up in may already have the item. `FollowButton` does the same with `requireAccount(.follow)` and `FollowStore.follow`. If the gateway refuses a favorite with `account_required` anyway, `FavoritesStore.accountRequired` is set and `MainView` opens the sheet without retrying. `PageVerificationSection` calls `requireAccount(.confirmDetails)` for a guest and confirms once they have an account; if the gateway refuses a confirmation with `account_required`, it opens the same sheet (see [Verification](#verification)).
 
 **Profile tab.** For a guest, `ProfileView` shows `GuestPromptCardView` (Create account, Log in) in place of the profile header and stats, and hides the Profile and Security and Logins rows. Logging out as a guest asks for confirmation first, since the interest picks are lost.
 
@@ -245,6 +245,15 @@ Injected at the root (`CoveApp`) via `.environmentObject` and available througho
 - `addFavorite(_:categoryId:)` — adds an item only if it isn't already a favorite. Used to retry a guest's favorite after sign-up
 - `accountRequired: Bool` — set when the gateway refuses a favorite with `account_required`
 - Used by `LikeButton` to read and mutate favorite state across all views
+
+### FollowStore
+Injected at the root (`CoveApp`) next to `FavoritesStore`, so a follow made on one screen shows on every other. Owns:
+- `followedIds: Set<String>` — the IDs of the businesses and places the user follows (business and place IDs never collide, so one set holds both)
+- `pendingIds: Set<String>` — targets with a write in flight; their buttons are disabled until it ends
+- Listens to the Firebase auth state like `FavoritesStore`: loads follows on sign-in, clears them on sign-out, never loads for guests
+- `toggle(_:)` — takes a `FollowTarget` (`.business(id:)` or `.place(id:)`), updates `followedIds` straight away, then writes through `CoveAPIFollowRepository` (`POST /users/me/follows`, `DELETE /users/me/follows/{entityId}`) and puts it back if the write fails
+- `follow(_:)` — follows only if not already following. Used to retry a guest's follow after sign-up
+- Used by `FollowButton` in the business and place headers and on Business Cards
 
 ---
 
@@ -454,12 +463,11 @@ Categories are data, served by `GET /categories`.
 | Search | `TextField` in `HomeView` is present but not connected |
 | Reviews | `RatingReviews` on `ItemDetailView` shows mock values and its button does nothing |
 | Claim this page, Suggest an edit, Add hours | The Verification Section's links and a place's "Add hours" show a "Coming soon" alert |
-| Follow | `FollowButton` only switches its look, and headers show stand-in counts from `FollowerCount.mock(for:)` (#491) |
+| Follower counts | Headers show stand-in counts from `FollowerCount.mock(for:)`; the API doesn't count followers yet |
 | Visit lists | `BookmarkButton` on compact place cards has an empty action (#479); the item view has no bottom bar yet |
 | Section header links | "See all" and "Map" in `SectionHeader` are drawn but open nothing |
 | Profile editing | `ProfileRowView` items are not wired up |
 | Apple Sign-In | `AuthMethod.apple` referenced and the Apple button only logs the tap; sign-in flow not implemented |
-| Follow | `cove-user` follow routes and `AccountPrompt.follow` exist, but there is no follow UI yet |
 
 ---
 

@@ -198,7 +198,7 @@ private struct PlaceHeader: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                FollowButton()
+                FollowButton(target: .place(id: place.id))
             }
 
             if let description = place.description?.nilIfEmpty {
@@ -226,6 +226,7 @@ private struct PlaceHeader: View {
         }
         .environmentObject(AppState())
         .environmentObject(FavoritesStore())
+        .environmentObject(FollowStore())
     }
 
     /// Mango Tree's Englewood café with two more locations, for the scrolling

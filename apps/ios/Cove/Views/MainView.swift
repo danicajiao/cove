@@ -60,5 +60,6 @@ struct MainView_Previews: PreviewProvider {
         MainView()
             .environmentObject(AppState())
             .environmentObject(FavoritesStore())
+            .environmentObject(FollowStore())
     }
 }

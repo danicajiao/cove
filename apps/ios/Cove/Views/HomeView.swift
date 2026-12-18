@@ -357,6 +357,8 @@ private struct EmptySectionText: View {
         NavigationStack {
             HomeView(viewModel: HomeViewModel(homeRepository: PreviewHomeRepository()))
         }
+        .environmentObject(AppState())
         .environmentObject(FavoritesStore())
+        .environmentObject(FollowStore())
     }
 #endif

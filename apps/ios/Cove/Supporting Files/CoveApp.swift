@@ -60,6 +60,7 @@ struct CoveApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject var appState = AppState()
     @StateObject var favoritesStore = FavoritesStore()
+    @StateObject var followStore = FollowStore()
     @StateObject private var networkMonitor = NetworkMonitor()
 
     @State private var authScreen: Path?
@@ -82,6 +83,7 @@ struct CoveApp: App {
                 }
                 .environmentObject(appState)
                 .environmentObject(favoritesStore)
+                .environmentObject(followStore)
                 .onOpenURL { url in
                     GIDSignIn.sharedInstance.handle(url)
                     ApplicationDelegate.shared.application(UIApplication.shared, open: url, options: [:])
