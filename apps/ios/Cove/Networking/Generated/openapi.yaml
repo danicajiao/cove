@@ -1758,6 +1758,14 @@ components:
             website_url:
               type: string
               format: uri
+            follower_count:
+              type: integer
+              minimum: 0
+              description: |
+                How many accounts follow this place. Always sent, 0 when nobody
+                does. It is left out of `required` so the generated Swift
+                initializer for PlaceDetail keeps its signature.
+              example: 95
             items:
               type: array
               description: The items available here ("Available here").
@@ -1892,6 +1900,15 @@ components:
             website_url:
               type: string
               format: uri
+            follower_count:
+              type: integer
+              minimum: 0
+              description: |
+                How many accounts follow this business. Its places' followers
+                aren't included: each place is followed on its own. Always sent,
+                0 when nobody does. It is left out of `required` so the generated
+                Swift initializer for BusinessDetail keeps its signature.
+              example: 1342
             places:
               type: array
               description: |

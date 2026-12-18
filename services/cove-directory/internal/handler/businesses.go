@@ -21,9 +21,11 @@ const OtherBusinessID = entity.OtherBusinessID
 // shows.
 type businessDetail struct {
 	entity.BusinessSummary
-	WebsiteURL *string        `json:"website_url,omitempty"`
-	Places     []locatedPlace `json:"places"`
-	SellsAt    []vendorPlace  `json:"sells_at"`
+	WebsiteURL *string `json:"website_url,omitempty"`
+	// FollowerCount is how many accounts follow the business. Always sent.
+	FollowerCount int            `json:"follower_count"`
+	Places        []locatedPlace `json:"places"`
+	SellsAt       []vendorPlace  `json:"sells_at"`
 	// Verification is always sent.
 	Verification Verification `json:"verification"`
 }
@@ -123,6 +125,7 @@ func (d *Deps) BusinessHandler(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, businessDetail{
 		BusinessSummary: business[0],
 		WebsiteURL:      b.WebsiteURL,
+		FollowerCount:   b.FollowerCount,
 		Places:          nonNil(operated),
 		SellsAt:         nonNil(sellsAt),
 		Verification:    verification,

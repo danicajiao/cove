@@ -101,6 +101,7 @@
             value2: .init(
                 address: "3498 S Broadway",
                 website_url: "https://mangotreecoffee.org",
+                follower_count: 412,
                 items: [],
                 vendors: [],
                 other_locations: [.init(value1: mangoTreeLittletonSummary, value2: .init(distance_m: 15450))],
@@ -115,6 +116,7 @@
             value2: .init(
                 address: "5624 S Prince St",
                 website_url: "https://mangotreecoffee.org",
+                follower_count: 95,
                 items: [],
                 vendors: [],
                 other_locations: [.init(value1: mangoTreeEnglewoodSummary, value2: .init(distance_m: 11100))],
@@ -130,6 +132,7 @@
             value2: .init(
                 address: "1400 and 1500 blocks of S Pearl St, between E Iowa Ave and E Arkansas Ave",
                 website_url: "https://southpearlstreet.com",
+                follower_count: 2400,
                 items: [
                     .init(value1: .init(
                         id: "f3000001-1234-0000-0000-000000000005",
@@ -170,6 +173,7 @@
             value1: jarmanSummary,
             value2: .init(
                 website_url: "https://jarmanandcoevents.com",
+                follower_count: 1342,
                 places: [.init(value1: southPearlSummary, value2: .init(distance_m: 7240))],
                 sells_at: [],
                 verification: .preview(.community_added, count: 2)
@@ -179,6 +183,7 @@
         static let mangoTree = Components.Schemas.BusinessDetail(
             value1: mangoTreeSummary,
             value2: .init(
+                follower_count: 1,
                 places: [],
                 sells_at: [.init(value1: southPearlSummary, value2: .init(schedule: "Sundays", distance_m: 7240))],
                 verification: .preview(.business_verified, count: 3)

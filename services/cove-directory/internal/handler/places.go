@@ -17,10 +17,12 @@ import (
 // PlaceDetail): the shared PlaceSummary plus what the place's page shows.
 type placeDetail struct {
 	entity.PlaceSummary
-	Address    *string       `json:"address,omitempty"`
-	WebsiteURL *string       `json:"website_url,omitempty"`
-	Items      []placeItem   `json:"items"`
-	Vendors    []placeVendor `json:"vendors"`
+	Address    *string `json:"address,omitempty"`
+	WebsiteURL *string `json:"website_url,omitempty"`
+	// FollowerCount is how many accounts follow the place. Always sent.
+	FollowerCount int           `json:"follower_count"`
+	Items         []placeItem   `json:"items"`
+	Vendors       []placeVendor `json:"vendors"`
 	// DistanceM is set only when the request has a location.
 	DistanceM *float64 `json:"distance_m,omitempty"`
 	// Hours are left out when the place has no hours yet.
@@ -197,6 +199,7 @@ func (d *Deps) PlaceHandler(w http.ResponseWriter, r *http.Request) {
 		PlaceSummary:   summaries[0],
 		Address:        pl.Address,
 		WebsiteURL:     pl.WebsiteURL,
+		FollowerCount:  pl.FollowerCount,
 		DistanceM:      pl.DistanceM,
 		Hours:          hoursOf(pl),
 		Items:          nonNil(items),

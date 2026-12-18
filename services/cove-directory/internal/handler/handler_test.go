@@ -188,7 +188,7 @@ func newTestStore() *fakeStore {
 				Description: strPtr("Single-origin coffee"), Active: true,
 				LogoKey: strPtr("images/businesses/mango-logo.png"), LogoWidth: 512, LogoHeight: 512,
 				CoverKey: strPtr("images/businesses/mango-cover.jpg"), CoverWidth: 1600, CoverHeight: 900,
-			}, WebsiteURL: strPtr("https://mangotree.example")},
+			}, WebsiteURL: strPtr("https://mangotree.example"), FollowerCount: 1342},
 			emptyID: {BusinessRow: entity.BusinessRow{ID: emptyID, Name: "Jarman and Co", Type: "organization", Tier: "individual_lister", Active: true}},
 			otherID: {BusinessRow: entity.BusinessRow{ID: otherID, Name: "Other", Type: "organization", Tier: "individual_lister", Active: true}},
 		},
@@ -201,7 +201,7 @@ func newTestStore() *fakeStore {
 				ID: cafeID, Name: "Mango Tree Englewood", Type: "cafe", City: strPtr("Englewood"), State: strPtr("CO"),
 				OperatorID: mangoID, OperatorName: "Mango Tree Coffee",
 				ImageKey: strPtr("images/places/mango-englewood.jpg"), ImageWidth: 1200, ImageHeight: 800,
-			}, Address: strPtr("3955 S Broadway"), WebsiteURL: strPtr("https://mangotree.example")},
+			}, Address: strPtr("3955 S Broadway"), WebsiteURL: strPtr("https://mangotree.example"), FollowerCount: 95},
 			pearlID: {PlaceRow: entity.PlaceRow{
 				ID: pearlID, Name: "South Pearl Street Market", Type: "market",
 				OperatorID: jarmanOp, OperatorName: "Jarman and Co",

@@ -56,7 +56,12 @@ private struct PlaceContent: View {
 
     var body: some View {
         DetailScreen(cover: place.value1.image, coverSymbol: PlaceTypeSymbol.name(for: place.value1._type)) {
-            PlaceHeader(place: place.value1, distanceM: place.value2.distance_m, badge: viewModel.verification?.badgeLevel)
+            PlaceHeader(
+                place: place.value1,
+                distanceM: place.value2.distance_m,
+                badge: viewModel.verification?.badgeLevel,
+                followerCount: place.value2.follower_count ?? 0
+            )
 
             if !place.value2.vendors.isEmpty {
                 SectionRule()
@@ -167,6 +172,8 @@ private struct PlaceHeader: View {
     var distanceM: Double?
     /// The badge after the name; none when nil.
     var badge: VerificationBadge.Level?
+    /// The place's `follower_count`.
+    var followerCount = 0
 
     private var meta: String {
         [place.kind ?? place._type.label, place.area, distanceM.map(DistanceLabel.miles(fromMeters:))]
@@ -192,9 +199,7 @@ private struct PlaceHeader: View {
                         .buttonStyle(.plain)
                     }
 
-                    Text(FollowerCount.label(FollowerCount.mock(for: place.id)))
-                        .textStyle(.caption)
-                        .foregroundStyle(Color.Colors.Text.tertiary)
+                    FollowerCountLabel(target: .place(id: place.id), count: followerCount)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
