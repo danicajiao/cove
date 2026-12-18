@@ -104,7 +104,7 @@ private struct BusinessHeader: View {
             HStack {
                 BusinessLogo(name: business.name, logo: business.logo)
                 Spacer()
-                FollowButton()
+                FollowButton(target: .business(id: business.id))
             }
 
             VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -143,6 +143,7 @@ private struct BusinessHeader: View {
             BusinessView(businessId: PreviewDirectory.IDs.jarman, businessRepository: PreviewBusinessRepository(), locate: { nil })
         }
         .environmentObject(AppState())
+        .environmentObject(FollowStore())
     }
 
     #Preview("Mango Tree Coffee") {
@@ -150,6 +151,7 @@ private struct BusinessHeader: View {
             BusinessView(businessId: PreviewDirectory.IDs.mangoTree, businessRepository: PreviewBusinessRepository(), locate: { nil })
         }
         .environmentObject(AppState())
+        .environmentObject(FollowStore())
     }
 
     #Preview("Bonfire Burritos") {
@@ -157,5 +159,6 @@ private struct BusinessHeader: View {
             BusinessView(businessId: PreviewDirectory.IDs.bonfire, businessRepository: PreviewBusinessRepository(), locate: { nil })
         }
         .environmentObject(AppState())
+        .environmentObject(FollowStore())
     }
 #endif

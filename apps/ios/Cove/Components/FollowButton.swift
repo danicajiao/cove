@@ -6,23 +6,37 @@
 import SwiftUI
 
 /// The Figma Follow Button: an outlined "Follow" pill that becomes a quieter
-/// filled "Following" one. Large sits in the business and place headers.
+/// filled "Following" one. Large sits in the business and place headers,
+/// small on Business Cards.
 ///
-/// Following isn't wired to the API yet (danicajiao/cove#491): a tap only
-/// switches the look, and the page forgets it when it closes.
+/// The state comes from `FollowStore`, so following on one screen shows on all
+/// of them. A guest's tap opens the sign-up sheet and follows once they have
+/// an account.
 struct FollowButton: View {
     enum Size {
         case large
         case small
     }
 
+    let target: FollowTarget
     var size: Size = .large
 
-    @State private var isFollowing = false
+    @EnvironmentObject private var followStore: FollowStore
+    @EnvironmentObject private var appState: AppState
+
+    private var isFollowing: Bool {
+        followStore.isFollowing(target)
+    }
 
     var body: some View {
         Button {
-            isFollowing.toggle()
+            if appState.authState == .guest {
+                appState.requireAccount(.follow) { [followStore, target] in
+                    await followStore.follow(target)
+                }
+            } else {
+                Task { await followStore.toggle(target) }
+            }
         } label: {
             Text(isFollowing ? "Following" : "Follow")
                 .textStyle(size == .large ? .bodySMBold : .caption)
@@ -39,14 +53,17 @@ struct FollowButton: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .disabled(followStore.isPending(target))
         .accessibilityAddTraits(isFollowing ? .isSelected : [])
     }
 }
 
 #Preview {
     VStack(spacing: Spacing.lg) {
-        FollowButton()
-        FollowButton(size: .small)
+        FollowButton(target: .business(id: "1"))
+        FollowButton(target: .place(id: "2"), size: .small)
     }
     .padding()
+    .environmentObject(AppState())
+    .environmentObject(FollowStore())
 }

@@ -14,8 +14,8 @@ import SwiftUI
 /// takes the description's slot.
 ///
 /// Without a cover the slot is a `fills/quinary` placeholder, and without a
-/// logo `BusinessLogo` shows the name's first letter. Follow waits for #491,
-/// so it's left out.
+/// logo `BusinessLogo` shows the name's first letter. A small Follow button
+/// sits at the end of the logo row.
 struct BusinessCard: View {
     let business: Components.Schemas.BusinessSummary
     /// Shown in place of the description, e.g. a vendor's "Sundays · Booth 12".
@@ -53,6 +53,8 @@ struct BusinessCard: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+
+                        FollowButton(target: .business(id: business.id), size: .small)
                     }
 
                     if let bodyText {
@@ -143,4 +145,6 @@ extension Components.Schemas.BusinessSummary {
             .padding()
         }
     }
+    .environmentObject(AppState())
+    .environmentObject(FollowStore())
 }

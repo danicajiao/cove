@@ -13,10 +13,10 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Why:** every place view in Figma has an Hours row. Structured hours can later say "open now" and be suggested and confirmed like any fact. Dated schedules (pop-ups, closures) wait for events.
 **Detail:** [Data Model](DATA_MODEL.md#directory-schema) · [#492](https://github.com/danicajiao/cove/issues/492)
 
-### Follower counts are stand-ins until follows ship
-**Decision:** business and place headers show a follower count and a Follow button, as in Figma, since both a business and each of its places can be followed (their updates and events differ). Until Follow is built ([#491](https://github.com/danicajiao/cove/issues/491)), the count is a stand-in worked out from the page's ID (`FollowerCount.mock(for:)`) and the button only changes its look.
-**Why:** the design needed the header settled now; real counts need follows wired up first.
-**Detail:** [#492](https://github.com/danicajiao/cove/issues/492)
+### Follower counts are stand-ins until the API counts followers
+**Decision:** business and place headers show a follower count and a Follow button, as in Figma, since both a business and each of its places can be followed (their updates and events differ). Following works ([#491](https://github.com/danicajiao/cove/issues/491)), but the API doesn't count followers yet, so the count is a stand-in worked out from the page's ID (`FollowerCount.mock(for:)`).
+**Why:** the design needed the header settled now; real counts need a follower count from cove-user.
+**Detail:** [#492](https://github.com/danicajiao/cove/issues/492) · [#491](https://github.com/danicajiao/cove/issues/491)
 
 ### Online stores aren't places, for now
 **Decision:** every place is a physical place with an address and a map point. The temporary `online` place type and the last placeholder online store (Onyx Coffee Lab's) are gone, and `directory.places.location` is `NOT NULL`. A business that sells online reaches Cove through the local places that carry its items. How an online store could be listed on Cove is a design question for later, answered on its own rather than by bringing the type back.

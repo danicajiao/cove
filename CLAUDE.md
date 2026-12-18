@@ -161,8 +161,8 @@ cp services/cove-api/api/openapi.yaml apps/ios/Cove/Networking/Generated/openapi
 
 - **Views** (`apps/ios/Cove/Views/`, `apps/ios/Cove/Components/`): SwiftUI only, no business logic
 - **ViewModels** (`apps/ios/Cove/View Models/`): `ObservableObject`, marked `@MainActor`, one per major view
-- **Models** (`apps/ios/Cove/Models/`): Data structures and global state (e.g. `AppState`, `FavoritesStore`). The shared enums `AuthState`, `AuthMethod` and `Path` live in `Models/AppState.swift`
-- **Networking** (`apps/ios/Cove/Networking/`): `CoveAPIClient`, `APIEnvironment`, and repositories. ViewModels depend on repository protocols (`ItemRepository`, `UserRepository`, `FavoritesRepository`, `ImageRepository`, `PlaceRepository`, `BusinessRepository`, `HomeRepository`) with the `CoveAPI*Repository` implementations as defaults, so they can be swapped in tests and previews
+- **Models** (`apps/ios/Cove/Models/`): Data structures and global state (e.g. `AppState`, `FavoritesStore`, `FollowStore`). The shared enums `AuthState`, `AuthMethod` and `Path` live in `Models/AppState.swift`
+- **Networking** (`apps/ios/Cove/Networking/`): `CoveAPIClient`, `APIEnvironment`, and repositories. ViewModels depend on repository protocols (`ItemRepository`, `UserRepository`, `FavoritesRepository`, `FollowRepository`, `ImageRepository`, `PlaceRepository`, `BusinessRepository`, `HomeRepository`) with the `CoveAPI*Repository` implementations as defaults, so they can be swapped in tests and previews
 - **Styles** (`apps/ios/Cove/Styles/`): Custom `PrimitiveButtonStyle` implementations
 
 ### Naming
@@ -191,7 +191,7 @@ private struct ItemDetailContent: View { ... }
 
 - Use `@StateObject` when the view owns and instantiates the ViewModel
 - Use `@ObservedObject` when passing a ViewModel down to a child component
-- Use `@EnvironmentObject` for global state (`AppState`, `FavoritesStore`)
+- Use `@EnvironmentObject` for global state (`AppState`, `FavoritesStore`, `FollowStore`)
 - Extract large `body` blocks into private structs or computed properties
 - Include `#Preview` at the bottom of every view file
 - Load data with `.task { await viewModel.fetch...() }` so the work is cancelled when the view disappears
