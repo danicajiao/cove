@@ -21,7 +21,8 @@ var ErrNotFound = errors.New("not found")
 // Store reads the directory (and the catalog rows its pages show). Handlers
 // depend on this interface so tests can swap in a fake.
 type Store interface {
-	// Business returns a listed business (entity.BusinessListed) by ID.
+	// Business returns a listed business (entity.BusinessListed) by ID,
+	// with its follower count.
 	Business(ctx context.Context, id string) (BusinessDetailRow, error)
 	// BusinessPlaces returns the active places a business operates. With a
 	// location (lat and lon both set) each has its distance and the nearest
@@ -31,7 +32,8 @@ type Store interface {
 	// the operator is inactive or is the fallback business Other, since
 	// neither has a page.
 	//
-	// With a location (lat and lon both set) it has its distance.
+	// With a location (lat and lon both set) it has its distance. It has
+	// its follower count.
 	Place(ctx context.Context, id string, lat, lon *float64) (PlaceDetailRow, error)
 	// OtherLocations returns the other active places the operator
 	// (operatorID) runs, leaving out the place itself (placeID). With a
@@ -133,6 +135,9 @@ type CityRow struct {
 type BusinessDetailRow struct {
 	entity.BusinessRow
 	WebsiteURL *string
+	// FollowerCount is how many accounts follow the business
+	// (profile.follows). Its places' followers aren't included.
+	FollowerCount int
 }
 
 // PlaceDetailRow is a place with what its page adds to the summary.
@@ -148,6 +153,8 @@ type PlaceDetailRow struct {
 	// SeasonFromMonth and SeasonToMonth are the months a seasonal place is
 	// open (1 to 12, inclusive); both nil for a place open all year.
 	SeasonFromMonth, SeasonToMonth *int
+	// FollowerCount is how many accounts follow the place (profile.follows).
+	FollowerCount int
 }
 
 // HoursRow is one opening at a place (directory.place_hours): an ISO day
@@ -194,14 +201,15 @@ func NewPGStore(db *pgxpool.Pool) *PGStore {
 func (s *PGStore) Business(ctx context.Context, id string) (BusinessDetailRow, error) {
 	q := `
 SELECT ` + entity.BusinessColumns + `,
-    b.website_url
+    b.website_url,
+    (SELECT count(*) FROM profile.follows f WHERE f.business_id = b.id)
 FROM   directory.businesses b
 ` + entity.BusinessJoins + `
 WHERE  b.id = $1 AND ` + entity.BusinessListed
 
 	var sc entity.BusinessScan
 	var b BusinessDetailRow
-	err := s.DB.QueryRow(ctx, q, id).Scan(append(sc.Dest(), &b.WebsiteURL)...)
+	err := s.DB.QueryRow(ctx, q, id).Scan(append(sc.Dest(), &b.WebsiteURL, &b.FollowerCount)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return BusinessDetailRow{}, ErrNotFound
 	}
@@ -259,7 +267,8 @@ SELECT ` + entity.PlaceColumns + `,
                ORDER BY h.day, h.opens)
         FROM   directory.place_hours h
         WHERE  h.place_id = pl.id
-    ), '[]')
+    ), '[]'),
+    (SELECT count(*) FROM profile.follows f WHERE f.place_id = pl.id)
 FROM directory.places pl
 ` + entity.PlaceJoins + `
 WHERE pl.id = $1 AND ` + entity.PlaceListed
@@ -268,7 +277,7 @@ WHERE pl.id = $1 AND ` + entity.PlaceListed
 	var p PlaceDetailRow
 	var hours []byte
 	err := s.DB.QueryRow(ctx, q, id, lat, lon).Scan(append(sc.Dest(),
-		&p.Address, &p.WebsiteURL, &p.DistanceM, &p.SeasonFromMonth, &p.SeasonToMonth, &hours)...)
+		&p.Address, &p.WebsiteURL, &p.DistanceM, &p.SeasonFromMonth, &p.SeasonToMonth, &hours, &p.FollowerCount)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PlaceDetailRow{}, ErrNotFound
 	}

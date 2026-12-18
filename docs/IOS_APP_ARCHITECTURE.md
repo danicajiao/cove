@@ -253,6 +253,7 @@ Injected at the root (`CoveApp`) next to `FavoritesStore`, so a follow made on o
 - Listens to the Firebase auth state like `FavoritesStore`: loads follows on sign-in, clears them on sign-out, never loads for guests
 - `toggle(_:)` — takes a `FollowTarget` (`.business(id:)` or `.place(id:)`), updates `followedIds` straight away, then writes through `CoveAPIFollowRepository` (`POST /users/me/follows`, `DELETE /users/me/follows/{entityId}`) and puts it back if the write fails
 - `follow(_:)` — follows only if not already following. Used to retry a guest's follow after sign-up
+- `countChanges: [String: Int]` — how far each page's follower count has moved through follows (+1) and unfollows (-1) made in the app since launch, reverted with a failed write and kept across sign-out. `FollowerCountLabel` in the business and place headers shows the page's `follower_count` plus the change since it read it, so the count moves with the button, wherever the follow was made
 - Used by `FollowButton` in the business and place headers and on Business Cards
 
 ---
@@ -463,7 +464,6 @@ Categories are data, served by `GET /categories`.
 | Search | `TextField` in `HomeView` is present but not connected |
 | Reviews | `RatingReviews` on `ItemDetailView` shows mock values and its button does nothing |
 | Claim this page, Suggest an edit, Add hours | The Verification Section's links and a place's "Add hours" show a "Coming soon" alert |
-| Follower counts | Headers show stand-in counts from `FollowerCount.mock(for:)`; the API doesn't count followers yet |
 | Visit lists | `BookmarkButton` on compact place cards has an empty action (#479); the item view has no bottom bar yet |
 | Section header links | "See all" and "Map" in `SectionHeader` are drawn but open nothing |
 | Profile editing | `ProfileRowView` items are not wired up |

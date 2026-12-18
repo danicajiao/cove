@@ -16,6 +16,11 @@ final class FollowStore: ObservableObject {
     @Published private(set) var followedIds: Set<String> = []
     /// Targets with a write in flight. Their buttons ignore taps until it ends.
     @Published private(set) var pendingIds: Set<String> = []
+    /// How far each business's and place's follower count has moved through
+    /// follows (+1) and unfollows (-1) made in the app since launch, by ID.
+    /// A page adds the change since it read its count, so the count agrees
+    /// with the Follow button. Kept across sign-out: the writes still happened.
+    @Published private(set) var countChanges: [String: Int] = [:]
 
     private var authListener: AuthStateDidChangeListenerHandle?
     private let repository: FollowRepository
@@ -45,6 +50,11 @@ final class FollowStore: ObservableObject {
 
     func isPending(_ target: FollowTarget) -> Bool {
         pendingIds.contains(target.id)
+    }
+
+    /// See `countChanges`; 0 when nothing has changed.
+    func countChange(for target: FollowTarget) -> Int {
+        countChanges[target.id, default: 0]
     }
 
     func loadFollows() async {
@@ -80,6 +90,7 @@ final class FollowStore: ObservableObject {
         } else {
             followedIds.insert(target.id)
         }
+        countChanges[target.id, default: 0] += wasFollowing ? -1 : 1
 
         do {
             if wasFollowing {
@@ -94,6 +105,7 @@ final class FollowStore: ObservableObject {
             } else {
                 followedIds.remove(target.id)
             }
+            countChanges[target.id, default: 0] += wasFollowing ? 1 : -1
         }
     }
 }

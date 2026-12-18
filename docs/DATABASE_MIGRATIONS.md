@@ -185,7 +185,7 @@ migrate \
 
 > **Rolling back cove-user `000002_guest_profiles` deletes data.** `username` can't go back to `NOT NULL` while guest rows exist, so the down migration deletes every `profile.users` row with no username first. Their flags, favorites, follows, interests and activity cascade with them. Rolling back `000003_guest_last_seen` only drops `last_seen_at` and its index.
 
-> **Rolling back cove-directory `000015_confirmations` deletes data.** It drops `directory.confirmations`, `directory.upheld_reports`, the `directory.independent_confirmations` view and `claimed_at` on businesses and places, so every confirmation, upheld report and claim date is lost. cove-directory and cove-catalog images from epic #470 on read those tables, so business, place and item pages fail with a 500 until older images are running. Rolling back cove-user `000005_directory_reads_users` or `000006_catalog_reads_users` only revokes the `profile.users` grants.
+> **Rolling back cove-directory `000015_confirmations` deletes data.** It drops `directory.confirmations`, `directory.upheld_reports`, the `directory.independent_confirmations` view and `claimed_at` on businesses and places, so every confirmation, upheld report and claim date is lost. cove-directory and cove-catalog images from epic #470 on read those tables, so business, place and item pages fail with a 500 until older images are running. Rolling back cove-user `000005_directory_reads_users` or `000006_catalog_reads_users` only revokes the `profile.users` grants, and rolling back `000007_directory_reads_follows` only revokes `cove_directory`'s `SELECT` on `profile.follows`.
 
 ### Check current version
 

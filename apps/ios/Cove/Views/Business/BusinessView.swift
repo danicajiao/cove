@@ -54,7 +54,12 @@ private struct BusinessContent: View {
 
     var body: some View {
         DetailScreen(cover: business.value1.cover, coverSymbol: "storefront") {
-            BusinessHeader(business: business.value1, area: area, badge: viewModel.verification?.badgeLevel)
+            BusinessHeader(
+                business: business.value1,
+                area: area,
+                badge: viewModel.verification?.badgeLevel,
+                followerCount: business.value2.follower_count ?? 0
+            )
 
             if !business.value2.places.isEmpty {
                 SectionRule()
@@ -98,6 +103,8 @@ private struct BusinessHeader: View {
     let area: String?
     /// The badge after the name; none when nil.
     var badge: VerificationBadge.Level?
+    /// The business's `follower_count`.
+    var followerCount = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
@@ -116,9 +123,7 @@ private struct BusinessHeader: View {
                         .foregroundStyle(Color.Colors.Text.tertiary)
                 }
 
-                Text(FollowerCount.label(FollowerCount.mock(for: business.id)))
-                    .textStyle(.caption)
-                    .foregroundStyle(Color.Colors.Text.tertiary)
+                FollowerCountLabel(target: .business(id: business.id), count: followerCount)
             }
 
             if let description = business.description?.nilIfEmpty {

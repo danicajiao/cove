@@ -13,10 +13,10 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Why:** every place view in Figma has an Hours row. Structured hours can later say "open now" and be suggested and confirmed like any fact. Dated schedules (pop-ups, closures) wait for events.
 **Detail:** [Data Model](DATA_MODEL.md#directory-schema) · [#492](https://github.com/danicajiao/cove/issues/492)
 
-### Follower counts are stand-ins until the API counts followers
-**Decision:** business and place headers show a follower count and a Follow button, as in Figma, since both a business and each of its places can be followed (their updates and events differ). Following works ([#491](https://github.com/danicajiao/cove/issues/491)), but the API doesn't count followers yet, so the count is a stand-in worked out from the page's ID (`FollowerCount.mock(for:)`).
-**Why:** the design needed the header settled now; real counts need a follower count from cove-user.
-**Detail:** [#492](https://github.com/danicajiao/cove/issues/492) · [#491](https://github.com/danicajiao/cove/issues/491)
+### A business and each of its places are followed, and counted, on their own
+**Decision:** business and place headers show a follower count and a Follow button, as in Figma, since both a business and each of its places can be followed (their updates and events differ). The count is `follower_count` from the page's detail: the accounts that follow that page alone, so a business's count leaves out its places' followers. It says how many, never who. The app moves it by one when someone follows or unfollows in the app, so it agrees with the button.
+**Why:** a place's followers chose that location; adding them to the business would count one person twice and blur what the number means. cove-directory serves the pages, so it counts `profile.follows` with a read grant from cove-user, like the one it already has on `profile.users`, instead of a second call per page.
+**Detail:** [Data Model](DATA_MODEL.md) · [#491](https://github.com/danicajiao/cove/issues/491) · [#492](https://github.com/danicajiao/cove/issues/492) · [#607](https://github.com/danicajiao/cove/issues/607)
 
 ### Online stores aren't places, for now
 **Decision:** every place is a physical place with an address and a map point. The temporary `online` place type and the last placeholder online store (Onyx Coffee Lab's) are gone, and `directory.places.location` is `NOT NULL`. A business that sells online reaches Cove through the local places that carry its items. How an online store could be listed on Cove is a design question for later, answered on its own rather than by bringing the type back.
