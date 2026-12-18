@@ -15,7 +15,8 @@ import SwiftUI
 ///
 /// Without a cover the slot is a `fills/quinary` placeholder, and without a
 /// logo `BusinessLogo` shows the name's first letter. A small Follow button
-/// sits at the end of the logo row.
+/// sits at the end of the logo row; VoiceOver offers it as an action on the
+/// card.
 struct BusinessCard: View {
     let business: Components.Schemas.BusinessSummary
     /// Shown in place of the description, e.g. a vendor's "Sundays · Booth 12".
@@ -78,6 +79,9 @@ struct BusinessCard: View {
             .contentShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
         }
         .buttonStyle(.plain)
+        // VoiceOver reads the card as one button, so the Follow button in it
+        // is offered as an action on the card.
+        .followAccessibilityAction(.business(id: business.id))
     }
 
     /// The cover photo, or the placeholder when there's none or it fails to load.
