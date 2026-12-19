@@ -399,6 +399,8 @@ base64 -i YourProfile.mobileprovision -o profileb64.txt
 # Copy contents of profileb64.txt to PROVISIONING_PROFILE secret
 ```
 
+The App Store profile has to be created after every capability the app's entitlements ask for is on the App ID (today: Sign In with Apple). A profile made before a capability was added fails the TestFlight and App Store builds; create a new one and update the secret.
+
 ### 3. Create App Store Connect API Key
 
 1. Go to [App Store Connect](https://appstoreconnect.apple.com/)

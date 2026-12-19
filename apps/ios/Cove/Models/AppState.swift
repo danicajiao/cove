@@ -224,22 +224,26 @@ class AppState: ObservableObject {
     /// and the guest's data is dropped.
     func signInOrLink(with credential: AuthCredential, method: AuthMethod, onFailure: @escaping (Error) -> Void) {
         guard let guest = Auth.auth().currentUser, guest.isAnonymous else {
+            print("🔑 No guest signed in; signing in with \(method.rawValue)")
             signIn(with: credential, method: method, onFailure: onFailure)
             return
         }
 
         guest.link(with: credential) { _, error in
             guard let error else {
+                print("🔗 Linked \(method.rawValue) to guest \(guest.uid)")
                 Task { await self.handleLinked(method: method) }
                 return
             }
             guard Self.isAlreadyInUse(error) else {
+                print("❌ Linking \(method.rawValue) to guest \(guest.uid) failed: \(error)")
                 onFailure(error)
                 return
             }
             // Firebase hands back a fresh credential for the existing account;
             // the original one may already be spent.
             let existing = (error as NSError).userInfo[AuthErrorUserInfoUpdatedCredentialKey] as? AuthCredential
+            print("🔗 \(method.rawValue) already has an account; signing in to it instead of linking guest \(guest.uid)")
             self.signIn(with: existing ?? credential, method: method, onFailure: onFailure)
         }
     }

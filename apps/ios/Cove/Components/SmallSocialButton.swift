@@ -44,7 +44,10 @@ struct SmallSocialButton: View {
             // TODO: Add Links to Social Provider Views // swiftlint:disable:this todo
             switch socialType {
             case .apple:
-                print("Apple sign in pressed")
+                appState.appleLogIn { error in
+                    errorMessage = error.localizedDescription
+                    presentAlert = true
+                }
             case .facebook:
                 print("Facebook sign in pressed")
                 appState.facebookLogIn { error in

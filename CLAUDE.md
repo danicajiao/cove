@@ -111,7 +111,7 @@ The app talks to two completely independent backends. Never mix them up:
 
 | Backend | How to call it | Used for |
 |---|---|---|
-| Firebase | Firebase iOS SDK (`FirebaseAuth`) | Sign-in only (email, Google, Facebook) and the ID token sent to the gateway |
+| Firebase | Firebase iOS SDK (`FirebaseAuth`) | Sign-in only (email, Apple, Google, Facebook) and the ID token sent to the gateway |
 | cove-api gateway | `CoveAPIClient` | All app data, including image URLs via `CoveAPIImageRepository` |
 
 Firestore and Firebase Storage are retired and no longer linked in the iOS target. Don't add them back: new data goes through a service behind the gateway.

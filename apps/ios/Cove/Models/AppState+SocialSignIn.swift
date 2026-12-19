@@ -3,15 +3,64 @@
 //  Cove
 //
 
+import AuthenticationServices
+import CryptoKit
 import FBSDKLoginKit
 import FirebaseAuth
 import GoogleSignIn
 import SwiftUI
 
-/// Google and Facebook sign-in. Both hand their Firebase credential to
+/// Apple, Google and Facebook sign-in. Each hands its Firebase credential to
 /// `signInOrLink(with:method:onFailure:)`, which links it to a guest's account
 /// instead of signing in when the current user is a guest.
 extension AppState {
+    // MARK: - Apple
+
+    /// Shows Apple's sign-in sheet. Cancelling it does nothing; any other
+    /// failure goes to `onFailure`. Apple sends the name and email only the
+    /// first time someone authorizes Cove, so nothing here relies on them.
+    func appleLogIn(onFailure: @escaping (Error) -> Void) {
+        authMethod = .apple
+
+        let nonce = AppleSignInNonce.random()
+        let request = ASAuthorizationAppleIDProvider().createRequest()
+        request.requestedScopes = [.fullName, .email]
+        request.nonce = AppleSignInNonce.sha256(nonce)
+
+        AppleSignInCoordinator.start(request) { result in
+            switch result {
+            case let .success(appleID):
+                guard
+                    let tokenData = appleID.identityToken,
+                    let idToken = String(data: tokenData, encoding: .utf8)
+                else {
+                    self.authMethod = nil
+                    onFailure(AppleSignInError.missingIdentityToken)
+                    return
+                }
+                let credential = OAuthProvider.appleCredential(
+                    withIDToken: idToken,
+                    rawNonce: nonce,
+                    fullName: appleID.fullName
+                )
+                self.signInOrLink(with: credential, method: .apple) { error in
+                    self.authMethod = nil
+                    print("❌ Firebase Auth Error: \(error.localizedDescription)")
+                    onFailure(error)
+                }
+            case let .failure(error):
+                self.authMethod = nil
+                print("❌ Apple Sign In Error: \(error.localizedDescription)")
+                // `.canceled`: the sheet was closed. `.unknown`: closing the system's
+                // "Sign in to your Apple Account" prompt, which already said what to do.
+                switch (error as? ASAuthorizationError)?.code {
+                case .canceled, .unknown: return
+                default: onFailure(AppleSignInError.failed)
+                }
+            }
+        }
+    }
+
     // MARK: - Facebook
 
     func facebookLogIn(onFailure: @escaping (Error) -> Void) {
@@ -148,5 +197,83 @@ extension AppState {
             print(error.localizedDescription)
             onFailure(error)
         }
+    }
+}
+
+// MARK: - Apple helpers
+
+private enum AppleSignInError: LocalizedError {
+    case missingIdentityToken
+    case failed
+
+    var errorDescription: String? {
+        switch self {
+        case .missingIdentityToken: "Apple didn't return a sign-in token. Please try again."
+        case .failed: "Couldn't sign in with Apple. Please try again."
+        }
+    }
+}
+
+/// The nonce ties Apple's identity token to this sign-in: Apple gets its
+/// SHA-256 hash, Firebase gets the raw value and checks they match.
+private enum AppleSignInNonce {
+    static func random(length: Int = 32) -> String {
+        // 64 characters (Firebase's set, without "W"), so `byte % 64` picks each one equally often.
+        let charset = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        var bytes = [UInt8](repeating: 0, count: length)
+        let status = SecRandomCopyBytes(kSecRandomDefault, length, &bytes)
+        precondition(status == errSecSuccess, "Couldn't generate a nonce: \(status)")
+        return String(bytes.map { charset[Int($0) % charset.count] })
+    }
+
+    static func sha256(_ input: String) -> String {
+        SHA256.hash(data: Data(input.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+/// Runs one Apple sign-in request. It keeps itself alive until Apple answers,
+/// since `ASAuthorizationController` holds its delegate weakly.
+private final class AppleSignInCoordinator: NSObject, ASAuthorizationControllerDelegate,
+    ASAuthorizationControllerPresentationContextProviding
+{
+    private let completion: (Result<ASAuthorizationAppleIDCredential, Error>) -> Void
+    private var keepAlive: AppleSignInCoordinator?
+
+    private init(completion: @escaping (Result<ASAuthorizationAppleIDCredential, Error>) -> Void) {
+        self.completion = completion
+    }
+
+    static func start(
+        _ request: ASAuthorizationAppleIDRequest,
+        completion: @escaping (Result<ASAuthorizationAppleIDCredential, Error>) -> Void
+    ) {
+        let coordinator = AppleSignInCoordinator(completion: completion)
+        coordinator.keepAlive = coordinator
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = coordinator
+        controller.presentationContextProvider = coordinator
+        controller.performRequests()
+    }
+
+    func presentationAnchor(for _: ASAuthorizationController) -> ASPresentationAnchor {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return scene?.keyWindow ?? ASPresentationAnchor()
+    }
+
+    func authorizationController(controller _: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        if let appleID = authorization.credential as? ASAuthorizationAppleIDCredential {
+            finish(.success(appleID))
+        } else {
+            finish(.failure(AppleSignInError.missingIdentityToken))
+        }
+    }
+
+    func authorizationController(controller _: ASAuthorizationController, didCompleteWithError error: Error) {
+        finish(.failure(error))
+    }
+
+    private func finish(_ result: Result<ASAuthorizationAppleIDCredential, Error>) {
+        completion(result)
+        keepAlive = nil
     }
 }
