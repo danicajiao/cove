@@ -8,6 +8,11 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ## 2026-12 · Places
 
+### Places come from an open catalog, provider IDs and Cove's own facts
+**Decision:** Cove's places are its own records. The Foursquare OS Places open dataset (Apache 2.0) is imported for the Denver area as a catalog people can find before anyone adds to it. When Cove has no match, each platform searches its own maps provider live (Apple Maps on iOS, Google Places on Android later), and Cove keeps only that provider's place ID, one per provider. Name, location and type always come from a person, the business or the catalog, never from a live provider.
+**Why:** every live provider's terms allow storing its place IDs and forbid storing names, addresses and, beyond short caching, coordinates. Open data is the only catalog Cove may keep, and it updates monthly, so a live search covers new places. Hanging reviews, photos and follows off Cove's own ID keeps testers' contributions through a provider switch and an Android launch.
+**Detail:** [Data Model: Place sourcing](DATA_MODEL.md#place-sourcing)
+
 ### Place hours are weekly openings plus a season
 **Decision:** a place's hours are rows in `directory.place_hours`, one per opening on an ISO day (a day can have two, for a lunch break), plus an optional season on the place (`season_from_month`, `season_to_month`) for a market that runs May to November. The API returns them as data (`PlaceHours`), and the app writes the line ("Mon–Sat · 6 AM – 6 PM", "Sun · 9 AM – 1 PM · May to November"). A place with no rows shows "Not added yet".
 **Why:** every place view in Figma has an Hours row. Structured hours can later say "open now" and be suggested and confirmed like any fact. Dated schedules (pop-ups, closures) wait for events.

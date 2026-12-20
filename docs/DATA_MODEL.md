@@ -327,6 +327,56 @@ CREATE INDEX ON directory.memberships (business_id);
 
 Platform-level admin (Cove internal staff who can manage any listing) is handled separately via an `is_platform_admin` flag on `profile.users` or a dedicated internal tooling layer, not via memberships.
 
+### Place sourcing
+
+> **Status:** Decided December 2026 (open item 8). Not built yet. The research behind it compares Google Places, Apple MapKit, Foursquare, Overture, OpenStreetMap, Mapbox, HERE, TomTom, Radar and Yelp on freshness, coverage, platforms, price and storage terms.
+
+People should find a place nobody has added to Cove yet, the way a new restaurant shows up in other apps before anyone has reviewed it, and then contribute to it. Every live maps provider lets Cove keep its place ID and almost nothing else: names, addresses and coordinates may only be shown, fetched fresh, and (for Apple and Google) shown with that provider's map. Only open data, and what Cove's own users enter, can become Cove's records. So sourcing splits into a catalog Cove may store and a live search it may only show:
+
+- **Base catalog: Foursquare OS Places.** Apache 2.0, updated monthly, with name, address, location, phone, website and categories but no photos, hours or ratings. A monthly job in `cove-directory` imports the Denver area into a catalog table. Catalog rows show in search as "not on Cove yet"; the first save, review, follow or item turns one into a `directory.places` row. It is licensed data, not demo data, so it ships through the importer, not `seeds/`, and may run on prod. Attribution: Foursquare's NOTICE and a note that the data was changed, on an in-app data sources screen.
+- **Live fallback: each platform's own provider.** When Cove has no match, iOS searches Apple Maps on the device (free) and shows results with an Apple map, as Apple's terms require. Android, later, searches Google Places and shows a Google map. Nothing a provider returns is stored except its ID.
+- **One ID per provider.** A place keeps one ID per provider (Apple, Google, Foursquare, later Overture) beside Cove's own `id`. Each client resolves the ID for its platform for live extras such as hours and phone. Both Apple and Google allow storing their IDs indefinitely. A place added on iOS gets its Google ID when Android launches, from a backend match that sends Google Cove's own name and location, never Apple's data; uncertain matches go to the review queue.
+- **Cove's facts stay primary.** Name, location and type always come from Cove: entered by a person, set by the business, or imported from the catalog. A provider's values are never saved, even when a person confirms a prefilled form, because the terms define provider content by where it came from. Reviews, photos, items and follows hang off Cove's `id`, so switching providers or adding Android never touches them.
+- **Places no provider has** (makers working from home, pop-ups, events) are added by hand, as in [How listings change hands](#how-listings-change-hands).
+
+A provider ID can go stale: Google retires IDs when a business closes or moves, and Apple can have several IDs for one place. A stale ID marks its link stale and leaves the place alone.
+
+Schema direction, additive and in `directory`:
+
+```sql
+-- Open-data rows, replaced each release; nobody edits them in Cove
+CREATE TABLE directory.catalog_places (
+    source            text NOT NULL,        -- 'fsq_os' (later 'overture')
+    source_id         text NOT NULL,        -- fsq_place_id
+    name              text NOT NULL,
+    address           text,
+    location          geography(Point,4326) NOT NULL,
+    category_ids      text[] NOT NULL DEFAULT '{}',
+    tel               text,
+    website           text,
+    release           text NOT NULL,        -- the release the row came from
+    promoted_place_id uuid REFERENCES directory.places(id),
+    PRIMARY KEY (source, source_id)
+);
+
+-- One row per provider per place: IDs only, never provider content
+CREATE TABLE directory.place_external_ids (
+    place_id         uuid NOT NULL REFERENCES directory.places(id) ON DELETE CASCADE,
+    provider         text NOT NULL CHECK (provider IN ('fsq', 'apple', 'google', 'overture')),
+    external_id      text NOT NULL,
+    alt_ids          text[] NOT NULL DEFAULT '{}',  -- Apple's alternate IDs
+    linked_by        text NOT NULL,                 -- 'import', 'user', 'match', 'admin'
+    status           text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'stale')),
+    last_verified_at timestamptz,
+    PRIMARY KEY (provider, external_id),
+    UNIQUE (place_id, provider)
+);
+```
+
+Turning a catalog row into a place also needs an operator, since `places.operated_by` is `NOT NULL`: a placeholder business named after the place, which the real business can claim later. Where each value came from is recorded with the provenance columns above.
+
+Open before launch: whether Google's ban on use "in a listings or directory service" covers Cove, which decides Google for Android (Foursquare's paid API is the alternative), and whether Apple allows its IDs to be used from a native Android app.
+
 ---
 
 ## Services
@@ -1304,7 +1354,7 @@ Items still open:
 5. **"Makes items" flag** — with every place operated by a business ([Businesses, places and vendors](#businesses-places-and-vendors)), whether a business that makes items is marked by a stored flag or derived from having items. Epic #459 derives it from having items for now. A boutique's `tier` lives on its business like any other.
 6. **`details` on products vs a separate table** — folded into a `details` JSONB column here; split back out only if payloads get large enough to hurt list queries.
 7. ~~**`user_flags`**~~ — resolved (#368): a row per flag in `profile.user_flags`, owned by cove-user (documented in the `profile` schema above). A new flag is a new string in cove-user, added when a feature needs one; no schema change.
-8. **Place sourcing** — whether people add a place by searching an existing maps source instead of typing it in, and which source's terms allow Cove to keep that data.
+8. ~~**Place sourcing**~~ — resolved: a Foursquare OS Places catalog Cove may store, a live fallback from each platform's own provider (Apple on iOS, Google on Android later) of which only IDs are kept, and Cove's own facts as the record ([Place sourcing](#place-sourcing)).
 9. ~~**Community pages for individual makers**~~ — resolved (#522): `businesses.type` is `organization` or `individual`. The community can start an organization's page; an individual creates or claims their own, and their places' addresses stay hidden unless they choose otherwise ([Brands and unknown makers](#brands-and-unknown-makers)). The other open questions about item kinds and the place list are in [Item Availability](ITEM_AVAILABILITY.md#decisions-and-open-questions).
 
 ---
@@ -1357,3 +1407,4 @@ Items still open:
 - **Version 8.14** (December 2026) — **Distances on business pages (#590).** `GET /businesses/{id}` takes an optional `lat` and `lon`, like `GET /places/{id}`: with them, `places` (now `BusinessPlace`, a `PlaceSummary` with `distance_m`) and `sells_at` (`VendorPlace`, which gains `distance_m`) carry distances and come nearest first; without them, both stay by name.
 - **Version 8.15** (December 2026) — **Follower counts (#607).** `GET /businesses/{id}` and `GET /places/{id}` return `follower_count`: how many accounts follow the page in `profile.follows`. A business's count leaves out its places' followers, since each is followed on its own. cove-directory counts them, and cove-user `000007_directory_reads_follows` grants `cove_directory` `SELECT` on `profile.follows`. The field is always sent but left out of `required`, like `verification`, so the generated Swift initializers keep their signatures.
 - **Version 8.16** (December 2026) — **`user_flags` resolved (#368).** Open item 7 is closed: the profile schema already documents the table, its one flag (`interests_onboarded`) and cove-user as its owner.
+- **Version 8.17** (December 2026) — **Place sourcing decided.** Open item 8 is closed. New [Place sourcing](#place-sourcing) section: a Foursquare OS Places catalog imported into `directory.catalog_places`, a live fallback per platform (Apple Maps on iOS, Google Places on Android later) that keeps only provider IDs in `directory.place_external_ids`, and Cove-owned facts on every place. Not built yet.
