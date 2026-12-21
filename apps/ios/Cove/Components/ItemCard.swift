@@ -89,14 +89,16 @@ struct ItemCard: View {
         .customShadow()
     }
 
-    /// The price, or on sale the regular price in `text/quaternary` next to
-    /// the sale price in `brand/sage`, as in the Figma Item `On Sale=Yes`.
+    /// The price, or on sale the regular price struck through in
+    /// `text/quaternary` next to the sale price in `brand/sage`, as in the
+    /// Figma Item `On Sale=Yes`.
     @ViewBuilder
     private var priceRow: some View {
         let price = item.price
         if let salePrice = item.salePrice {
             HStack(spacing: Spacing.sm) {
                 Text("$\(Int(price))")
+                    .strikethrough()
                     .foregroundStyle(Color.Colors.Text.quaternary)
                 Text("$\(Int(salePrice))")
                     .foregroundStyle(Color.Colors.Brand.sage)
