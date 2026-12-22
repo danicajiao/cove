@@ -18,6 +18,8 @@ class HomeViewModel: ObservableObject {
     /// The city covering the user's location, for the header photo. `nil` outside
     /// every city, and before it loads.
     @Published var city: Components.Schemas.NearestCity?
+    /// Whether the header city is still being looked up for the first time.
+    @Published var isLoadingCity = true
     /// The header badge, e.g. "DENVER, CO •". `nil` without the device's location
     /// or a reverse geocoding result, which hides the badge.
     @Published var badgeText: String?
@@ -100,7 +102,10 @@ class HomeViewModel: ObservableObject {
         if location == nil || forceRefresh {
             location = await locationProvider.currentLocation()
         }
-        guard let location else { return }
+        guard let location else {
+            finishLoadingCity()
+            return
+        }
 
         async let city: Void = fetchCity(at: location, forceRefresh: forceRefresh)
         async let badge: Void = fetchBadge(at: location, forceRefresh: forceRefresh)
@@ -111,11 +116,19 @@ class HomeViewModel: ObservableObject {
 
     private func fetchCity(at location: HomeLocation, forceRefresh: Bool) async {
         guard city == nil || forceRefresh else { return }
+        defer { finishLoadingCity() }
         do {
             city = try await homeRepository.fetchNearestCity(lat: location.latitude, lon: location.longitude)
         } catch {
             print("❌ fetchNearestCity failed: \(error)")
         }
+    }
+
+    /// Leaves the header loading if Home went away mid-lookup, since the next
+    /// appearance looks the city up again.
+    private func finishLoadingCity() {
+        guard !Task.isCancelled else { return }
+        isLoadingCity = false
     }
 
     /// The badge names the device's own city, so the fallback point gets none.

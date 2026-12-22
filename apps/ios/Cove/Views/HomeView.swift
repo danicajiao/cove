@@ -56,7 +56,7 @@ struct HomeView: View {
                     // field's vertical center, wherever the header puts the field.
                     GeometryReader { proxy in
                         if let field {
-                            HeaderPhoto(image: viewModel.city?.image)
+                            HeaderPhoto(image: viewModel.city?.image, isLoading: viewModel.isLoadingCity)
                                 .frame(height: proxy[field].midY)
                                 .clipped()
                                 .visualEffect { content, proxy in
@@ -143,11 +143,13 @@ struct HeaderPhotoEffects: OptionSet {
 }
 
 /// The covering city's photo, or a bundled street scene for cities without
-/// one (and when the city's photo fails to load). The brand gradient shows
-/// while a city photo loads. It fills whatever frame it's given; clip it to
-/// that frame, or a photo of another shape spills past it.
+/// one (and when the city's photo fails to load). A flat fill shows while the
+/// city is looked up and its photo loads. It fills whatever frame it's given;
+/// clip it to that frame, or a photo of another shape spills past it.
 private struct HeaderPhoto: View {
     let image: Components.Schemas.ImageVariants?
+    /// Whether the covering city is still being looked up.
+    let isLoading: Bool
     var effects: HeaderPhotoEffects = .all
 
     private static let fallback = Image("HomeHeaderFallback")
@@ -156,26 +158,43 @@ private struct HeaderPhoto: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color.Colors.Brand.accent, Color.Colors.Brand.primary],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            // Fills.tertiary turns white in Dark Mode, which would hide the
+            // white greeting.
+            Color.Colors.Fills.tertiary
+                .environment(\.colorScheme, .light)
 
-            if let url = image.flatMap({ URL(string: $0.lg) }) {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
-                    switch phase {
-                    case let .success(photo):
-                        photo.resizable().scaledToFill()
-                    case .failure:
-                        Self.fallback.resizable().scaledToFill()
-                    default:
-                        EmptyView()
-                    }
-                }
-            } else {
-                Self.fallback.resizable().scaledToFill()
+            if !isLoading {
+                loadedPhoto
+                    .transition(.opacity)
             }
+        }
+        .animation(.easeOut(duration: 0.3), value: isLoading)
+        .frame(maxWidth: .infinity)
+        .clipped()
+    }
+
+    @ViewBuilder
+    private var loadedPhoto: some View {
+        if let url = image.flatMap({ URL(string: $0.lg) }) {
+            AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
+                switch phase {
+                case let .success(photo):
+                    treated(photo)
+                case .failure:
+                    treated(Self.fallback)
+                default:
+                    Color.clear
+                }
+            }
+        } else {
+            treated(Self.fallback)
+        }
+    }
+
+    /// The photo with Figma's effects over it.
+    private func treated(_ photo: Image) -> some View {
+        ZStack {
+            photo.resizable().scaledToFill()
 
             if effects.contains(.gradient) {
                 LinearGradient(
@@ -196,8 +215,6 @@ private struct HeaderPhoto: View {
                     .opacity(Self.grainOpacity)
             }
         }
-        .frame(maxWidth: .infinity)
-        .clipped()
     }
 }
 
