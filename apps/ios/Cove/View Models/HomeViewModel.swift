@@ -18,13 +18,16 @@ class HomeViewModel: ObservableObject {
     /// The city covering the user's location, for the header photo. `nil` outside
     /// every city, and before it loads.
     @Published var city: Components.Schemas.NearestCity?
+    /// The sections around the user's location start out loading, so Home doesn't
+    /// say there's nothing nearby while it's still finding the location.
+    @Published var isLoadingCity = true
     /// The header badge, e.g. "DENVER, CO •". `nil` without the device's location
     /// or a reverse geocoding result, which hides the badge.
     @Published var badgeText: String?
     @Published var places = [Components.Schemas.NearbyPlace]()
-    @Published var isLoadingPlaces = false
+    @Published var isLoadingPlaces = true
     @Published var businesses = [Components.Schemas.FeaturedBusiness]()
-    @Published var isLoadingBusinesses = false
+    @Published var isLoadingBusinesses = true
     @Published var categories = [Components.Schemas.RecommendedCategory]()
     @Published var categoryImages: [String: UIImage] = [:]
     @Published var isLoadingCategories = false
@@ -95,7 +98,8 @@ class HomeViewModel: ObservableObject {
     // MARK: - Location sections
 
     /// Finds the location, then loads the header city, the badge, places near
-    /// you and businesses with purpose around it.
+    /// you and businesses with purpose around it. If Home goes away partway,
+    /// unfinished sections stay loading: the next appearance loads them again.
     private func fetchLocationSections(forceRefresh: Bool) async {
         if location == nil || forceRefresh {
             location = await locationProvider.currentLocation()
@@ -111,6 +115,11 @@ class HomeViewModel: ObservableObject {
 
     private func fetchCity(at location: HomeLocation, forceRefresh: Bool) async {
         guard city == nil || forceRefresh else { return }
+        // Not set back to true here: outside every city the lookup runs on each
+        // appearance, and the header would flash over the street photo.
+        defer {
+            if !Task.isCancelled { isLoadingCity = false }
+        }
         do {
             city = try await homeRepository.fetchNearestCity(lat: location.latitude, lon: location.longitude)
         } catch {
@@ -132,7 +141,7 @@ class HomeViewModel: ObservableObject {
     private func fetchPlaces(at location: HomeLocation, forceRefresh: Bool) async {
         guard places.isEmpty || forceRefresh else { return }
         isLoadingPlaces = true
-        defer { isLoadingPlaces = false }
+        defer { isLoadingPlaces = Task.isCancelled }
         do {
             places = try await homeRepository.fetchNearbyPlaces(
                 lat: location.latitude,
@@ -147,7 +156,7 @@ class HomeViewModel: ObservableObject {
     private func fetchBusinesses(at location: HomeLocation, forceRefresh: Bool) async {
         guard businesses.isEmpty || forceRefresh else { return }
         isLoadingBusinesses = true
-        defer { isLoadingBusinesses = false }
+        defer { isLoadingBusinesses = Task.isCancelled }
         do {
             businesses = try await homeRepository.fetchFeaturedBusinesses(
                 lat: location.latitude,
