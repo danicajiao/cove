@@ -5,10 +5,10 @@
 
 import SwiftUI
 
-/// A place's page: who runs it, its vendors (for a market), the items
-/// available there, the operator's other locations, and its website and
-/// address. Matches the Figma Place View (South Pearl Street Market), and the
-/// Locations row of the Mango Tree Coffee place views.
+/// A place's page: its vendors (for a market), the items available there, the
+/// operator's other locations, and More details: who runs it, its website,
+/// address and hours. Matches the Figma Place View (South Pearl Street
+/// Market), and the Locations row of the Mango Tree Coffee place views.
 ///
 /// The header's badge and the Verification Section at the top of More
 /// details show the place's verification level, with "Confirm details". The
@@ -78,18 +78,16 @@ private struct PlaceContent: View {
                 PlaceRow(title: "Other \(operatedBy.name) locations", places: otherLocations)
             }
 
-            if !detailRows.isEmpty || viewModel.verification != nil {
-                SectionRule()
-                MoreDetailsSection(
-                    rows: detailRows,
-                    leading: viewModel.verification.map { _ in
-                        PageVerificationSection(
-                            page: .place(name: place.value1.name, operatorName: place.value1.operated_by?.name),
-                            viewModel: viewModel
-                        )
-                    }
-                )
-            }
+            SectionRule()
+            MoreDetailsSection(
+                rows: detailRows,
+                leading: viewModel.verification.map { _ in
+                    PageVerificationSection(
+                        page: .place(name: place.value1.name, operatorName: place.value1.operated_by?.name),
+                        viewModel: viewModel
+                    )
+                }
+            )
         }
         .alert("Coming soon", isPresented: $showsAddHoursAlert) {
             Button("OK", role: .cancel) {}
@@ -137,6 +135,11 @@ private struct PlaceContent: View {
 
     private var detailRows: [MoreDetailsRow] {
         var rows: [MoreDetailsRow] = []
+        if let operatedBy = place.value1.operated_by {
+            rows.append(.init(label: "Run by", value: operatedBy.name, path: .business(id: operatedBy.id)))
+        } else {
+            rows.append(.init(label: "Run by", value: "Not added yet", isPlaceholder: true))
+        }
         if let website = MoreDetailsRow.website(place.value2.website_url) {
             rows.append(website)
         }
@@ -164,8 +167,9 @@ private struct PlaceContent: View {
 }
 
 /// Top of the place page (Figma Place Header): name with its Verification
-/// Badge; type, area and distance, "Run by" the operator and followers, with
-/// Follow beside them; description and up to three of the operator's signals.
+/// Badge; type, area and distance, and followers, with Follow beside them;
+/// description and up to three of the operator's signals. Who runs the place
+/// is the first row of More details.
 private struct PlaceHeader: View {
     let place: Components.Schemas.PlaceSummary
     /// Metres from the viewer; no distance when nil.
@@ -189,15 +193,6 @@ private struct PlaceHeader: View {
                     Text(meta)
                         .textStyle(.bodySM)
                         .foregroundStyle(Color.Colors.Text.tertiary)
-
-                    if let operatedBy = place.operated_by {
-                        NavigationLink(value: Path.business(id: operatedBy.id)) {
-                            Text("Run by \(operatedBy.name)")
-                                .textStyle(.bodySMBold)
-                                .foregroundStyle(Color.Colors.Brand.accent)
-                        }
-                        .buttonStyle(.plain)
-                    }
 
                     FollowerCountLabel(target: .place(id: place.id), count: followerCount)
                 }

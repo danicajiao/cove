@@ -118,9 +118,9 @@ struct SectionRule: View {
     }
 }
 
-/// A label and value row in More details. A row with a URL is a link. A
-/// placeholder value ("Not added yet") is quieter, and can have an action
-/// link under it ("Add hours").
+/// A label and value row in More details. A row with a URL is a link, and one
+/// with a path opens that page in the app. A placeholder value ("Not added
+/// yet") is quieter, and can have an action link under it ("Add hours").
 struct MoreDetailsRow: Identifiable {
     struct Action {
         let title: String
@@ -130,6 +130,8 @@ struct MoreDetailsRow: Identifiable {
     let label: String
     let value: String
     var url: URL?
+    /// The page in the app the value opens ("Run by").
+    var path: Path?
     var isPlaceholder = false
     var action: Action?
 
@@ -140,7 +142,7 @@ struct MoreDetailsRow: Identifiable {
 
 /// The "More details" section: a title, an optional block first (the
 /// Verification Section), then label and value rows split by hairlines. A row
-/// with a URL is a link in `brand/accent`.
+/// with a URL or a path is a link in `brand/accent`.
 struct MoreDetailsSection<Leading: View>: View {
     let rows: [MoreDetailsRow]
     /// Shown before the rows, with a hairline between them.
@@ -180,6 +182,13 @@ struct MoreDetailsSection<Leading: View>: View {
                         .textStyle(.bodyMD)
                         .foregroundStyle(Color.Colors.Brand.accent)
                 }
+            } else if let path = row.path {
+                NavigationLink(value: path) {
+                    Text(row.value)
+                        .textStyle(.bodyMD)
+                        .foregroundStyle(Color.Colors.Brand.accent)
+                }
+                .buttonStyle(.plain)
             } else {
                 Text(row.value)
                     .textStyle(.bodyMD)
