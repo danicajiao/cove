@@ -340,6 +340,7 @@ People should find a place nobody has added to Cove yet, the way a new restauran
 - **Catalog places are normal places.** They show in search, on the map and on their own page like any other place, at the level [From Foursquare](#verification-levels). There's no "Add to Cove" step for them.
 - **Cove records a place only when someone acts on it.** Until then, it's only a row in the imported catalog table. It gets its own `directory.places` row the first time someone does any of these:
   - follows it
+  - saves it (once [visit lists](ITEM_AVAILABILITY.md#visit-lists) are built)
   - adds an item there
   - confirms its details
   - claims its page
@@ -1433,4 +1434,4 @@ Items still open:
 - **Version 8.16** (December 2026) — **`user_flags` resolved (#368).** Open item 7 is closed: the profile schema already documents the table, its one flag (`interests_onboarded`) and cove-user as its owner.
 - **Version 8.17** (December 2026) — **Place sourcing decided.** Open item 8 is closed. New [Place sourcing](#place-sourcing) section: a Foursquare OS Places catalog imported into `directory.catalog_places`, a live fallback per platform (Apple Maps on iOS, Google Places on Android later) that keeps only provider IDs in `directory.place_external_ids`, and Cove-owned facts on every place. Not built yet.
 - **Version 8.18** (December 2026) — **No live place search.** The Apple Maps and Google Places fallbacks are gone from [Place sourcing](#place-sourcing): places come from the Foursquare catalog or are added by hand, and MapKit only draws maps from Cove's coordinates. `place_external_ids` loses `alt_ids` (Apple's alternate IDs) and holds only Foursquare IDs for now. Not built yet.
-- **Version 8.19** (December 2026) — **Catalog places are normal places.** Foursquare places are listed from the start at a new starting level, From Foursquare, and Cove creates its own record only when someone acts on one (follows it, confirms it, adds to it or claims it), keeping the catalog row's `id`. New [Chains](#chains) rule: a chain is listed only with a verified trust signal. Placeholder operators are marked and never shown. Not built yet.
+- **Version 8.19** (December 2026) — **Catalog places are normal places.** Foursquare places are listed from the start at a new starting level, From Foursquare, and Cove creates its own record only when someone acts on one (follows it, saves it, confirms it, adds to it or claims it), keeping the catalog row's `id`. New [Chains](#chains) rule: a chain is listed only with a verified trust signal. Placeholder operators are marked and never shown. Not built yet.
