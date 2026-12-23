@@ -219,7 +219,7 @@ A listing can start with Cove or with the community, and the business can claim 
 
 **Adding to Cove needs an account; looking around doesn't.** Adding a place or an item, suggesting an edit (including hours, who runs a place and trust signals), confirming details and claiming a page all need one, and reviews and photos will too. So do favorites, follows and visit lists. Guests are asked to sign up first. They can search, browse, share, get directions and pick interests without an account.
 
-- **Adding a place:** places in the Foursquare catalog are already listed, so nobody adds them ([Place sourcing](#place-sourcing)). Anyone can submit one it doesn't have. It needs a real Denver-area address and a duplicate check, and Cove approves it before it goes live. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
+- **Adding a place:** places in the Foursquare catalog are already listed, so nobody adds them ([Place sourcing](#place-sourcing)). Anyone can submit one it doesn't have. It needs a map point in the Denver area and a duplicate check; the address is optional, since a pop-up or a market stall may not have one, and Cove approves it before it goes live. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
 - **Editing a listing:** people suggest edits, and nobody edits an unclaimed page directly.
 - **Adding a business:** anyone can submit an organization, including a brand like Levi's or a band, since every item needs a maker ([Brands and unknown makers](#brands-and-unknown-makers)). An individual creates or claims their own page; until then they appear only as a name attached to a place, because a maker can be one person working from home.
 - **Claiming a listing:** Cove verifies the claim through a contact already tied to the business, such as its public phone number or website domain, never a contact the claimant supplies. A claim proves control of the listing. `tier` and the trust signals stay separate from it.
@@ -357,6 +357,7 @@ People should find a place nobody has added to Cove yet, the way a new restauran
 - **No live fallback.** A place that's in neither Cove nor the catalog is added by hand. The catalog updates monthly, so a place that just opened may be missing from it. If people often look for places it doesn't have, a live search can come back without changing the model.
 - **One ID per provider.** `directory.place_external_ids` holds a place's provider IDs beside Cove's own `id`. Only Foursquare's is stored for now: it links a place to its catalog row, so the catalog doesn't show it twice. If a feature needs an Apple or Google ID later (live hours, for example), a match on Cove's own name and location can add it.
 - **Cove's facts stay primary.** Name, location and type always come from Cove: entered by a person, set by the business, or imported from the catalog. A provider's values are never saved, even when a person confirms a prefilled form, because the terms define provider content by where it came from. Reviews, photos, items and follows hang off Cove's `id`, so switching providers or adding Android never touches them.
+- **Address lookup.** The form for adding a place by hand moves its map to the address someone types, and they adjust the pin. The lookup is the US Census Bureau's geocoder, called from `cove-directory`: its data is public, so Cove may save the point. Apple's and Google's may not be saved, even once a person confirms the pin. An address it doesn't know leaves the map where it is.
 - **Places no provider has** (makers working from home, pop-ups, events) are added by hand, as in [How listings change hands](#how-listings-change-hands).
 
 A provider ID can go stale, for example when Foursquare drops a place from a release. A stale ID marks its link stale and leaves the place alone.
@@ -692,7 +693,7 @@ Steps 2–4 are additive — no existing tables change.
 
 ## Geospatial: the local availability gate
 
-Location is the proximity dimension of discovery and the integrity gate: every place has a verifiable local address within the Denver metro area and appears in radius search. There is no online-only place type. A business that sells only online reaches Cove through the local places that carry its items. `directory.places.location` is `NOT NULL` and `type` has no `online` value (cove-directory `000016_remove_online_places`, [#595](https://github.com/danicajiao/cove/issues/595)). How online stores could be listed is an open design question ([Decisions](DECISIONS.md#online-stores-arent-places-for-now)). This prevents national chains from self-listing as local and diluting the trust layer.
+Location is the proximity dimension of discovery and the integrity gate: every place has a map point within the Denver metro area and appears in radius search. Most have a street address too, but a pop-up or a market stall may not. There is no online-only place type. A business that sells only online reaches Cove through the local places that carry its items. `directory.places.location` is `NOT NULL` and `type` has no `online` value (cove-directory `000016_remove_online_places`, [#595](https://github.com/danicajiao/cove/issues/595)). How online stores could be listed is an open design question ([Decisions](DECISIONS.md#online-stores-arent-places-for-now)). This prevents national chains from self-listing as local and diluting the trust layer.
 
 **Distance is measured from the area being browsed.** Onboarding asks for location services, and by default distance and ranking use where the person is. Once Cove covers more than one city, someone planning a trip can browse another one, and distances follow it. Being local shows through distance and ranking: items, places and businesses never carry a "Local" badge.
 
@@ -881,7 +882,7 @@ CREATE TABLE directory.businesses (
 INSERT INTO directory.businesses (id, name, slug)
 VALUES ('f1000001-c0ff-0000-0000-000000000000', 'Other', 'other');
 
--- Where you go. Must have a verifiable local address (the integrity gate).
+-- Where you go. Must have a local map point (the integrity gate); the address is optional.
 CREATE TABLE directory.places (
     id          uuid                  PRIMARY KEY DEFAULT gen_random_uuid(),
     name        text                  NOT NULL,
@@ -890,7 +891,7 @@ CREATE TABLE directory.places (
                     'cafe', 'restaurant', 'bar', 'bakery', 'dessert_shop', 'shop',
                     'gallery', 'studio', 'market', 'venue', 'taproom')),
     kind        text,                             -- Place Card label overriding the type's, e.g. 'Vintage & Bar'; NULL shows the type's
-    address     text                  NOT NULL,
+    address     text,                             -- NULL for places without one, e.g. a pop-up
     location    geography(Point,4326) NOT NULL,   -- proximity dimension + integrity gate
     operated_by uuid                  NOT NULL REFERENCES directory.businesses(id),  -- the one business that runs it
     claimed_at  timestamptz,                      -- NULL when unclaimed; Business verified when it or its operator is claimed
@@ -1437,3 +1438,4 @@ Items still open:
 - **Version 8.17** (December 2026) — **Place sourcing decided.** Open item 8 is closed. New [Place sourcing](#place-sourcing) section: a Foursquare OS Places catalog imported into `directory.catalog_places`, a live fallback per platform (Apple Maps on iOS, Google Places on Android later) that keeps only provider IDs in `directory.place_external_ids`, and Cove-owned facts on every place. Not built yet.
 - **Version 8.18** (December 2026) — **No live place search.** The Apple Maps and Google Places fallbacks are gone from [Place sourcing](#place-sourcing): places come from the Foursquare catalog or are added by hand, and MapKit only draws maps from Cove's coordinates. `place_external_ids` loses `alt_ids` (Apple's alternate IDs) and holds only Foursquare IDs for now. Not built yet.
 - **Version 8.19** (December 2026) — **Catalog places are normal places.** Foursquare places are listed from the start at a new starting level, From Foursquare, and Cove creates its own record only when someone acts on one (follows it, saves it, confirms it, adds to it or claims it), keeping the catalog row's `id`. New [Chains](#chains) rule: a chain is listed only with a verified trust signal. Placeholder operators are marked and never shown. [How listings change hands](#how-listings-change-hands) now says which actions need an account. Not built yet.
+- **Version 8.20** (December 2026) — **Places can have no address.** A place needs a map point in the Denver area; its address is optional, as `directory.places.address` already allowed. The form for adding a place by hand looks addresses up with the US Census Bureau's geocoder ([Place sourcing](#place-sourcing)). The form and the lookup aren't built yet.

@@ -15,6 +15,11 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ## 2026-12 · Places
 
+### A place needs a map point, not an address
+**Decision:** someone adding a place by hand sets a pin in the Denver area; the address is optional. Typing one moves the map there, through the US Census Bureau's geocoder, and the person adjusts the pin.
+**Why:** pop-ups and market stalls may not have a street address, and distance and search only use the point. The pin becomes Cove's own record, so the lookup has to be data Cove may store, which rules out Apple's and Google's.
+**Detail:** [Data Model: Place sourcing](DATA_MODEL.md#place-sourcing) · [#620](https://github.com/danicajiao/cove/issues/620) · [#623](https://github.com/danicajiao/cove/issues/623)
+
 ### A chain needs a verified trust signal to be listed
 **Decision:** independent places are listed by default. Chains are left out of the Foursquare import unless Cove has verified a trust signal for them, with evidence: Patagonia is in as a B Corp, Walmart and Target are out. The import finds chains by counting how many US places share a name or website, with reviewed lists for exceptions.
 **Why:** Cove is for local businesses with good practices, and thousands of chain stores would dilute that even at the bottom of the ranking. One rule for every chain avoids exceptions based on reputation. This replaces the earlier view that ranking alone would bury a chain without signals.
@@ -47,7 +52,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Data Model](DATA_MODEL.md) · [#491](https://github.com/danicajiao/cove/issues/491) · [#492](https://github.com/danicajiao/cove/issues/492) · [#607](https://github.com/danicajiao/cove/issues/607)
 
 ### Online stores aren't places, for now
-**Decision:** every place is a physical place with an address and a map point. The temporary `online` place type and the last placeholder online store (Onyx Coffee Lab's) are gone, and `directory.places.location` is `NOT NULL`. A business that sells online reaches Cove through the local places that carry its items. How an online store could be listed on Cove is a design question for later, answered on its own rather than by bringing the type back.
+**Decision:** every place is a physical place with an address and a map point (since then, [the address became optional](#a-place-needs-a-map-point-not-an-address)). The temporary `online` place type and the last placeholder online store (Onyx Coffee Lab's) are gone, and `directory.places.location` is `NOT NULL`. A business that sells online reaches Cove through the local places that carry its items. How an online store could be listed on Cove is a design question for later, answered on its own rather than by bringing the type back.
 **Why:** a place without a location showed up in "Also available at" with no distance, and contradicted the rule that every place has a verifiable local address.
 **Detail:** [Data Model](DATA_MODEL.md#geospatial-the-local-availability-gate) · [#595](https://github.com/danicajiao/cove/issues/595)
 
