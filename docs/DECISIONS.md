@@ -6,7 +6,24 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Accounts
+
+### Contributing needs an account, and owners use a normal one
+**Decision:** adding a place or an item, suggesting an edit, confirming details and claiming a page all need an account, as favorites, follows and visit lists do. Reviews and photos will too. Searching, browsing, sharing, getting directions and picking interests stay open to guests. There is no separate business account: an owner claims a page with a normal Cove account, and Cove then verifies that they run it.
+**Why:** Cove needs to know who sent each change, to review it and stop spam. Shop owners are often regular Cove users too, and a second account would mean two logins.
+**Detail:** [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
+
 ## 2026-12 · Places
+
+### A chain needs a verified trust signal to be listed
+**Decision:** independent places are listed by default. Chains are left out of the Foursquare import unless Cove has verified a trust signal for them, with evidence: Patagonia is in as a B Corp, Walmart and Target are out. The import finds chains by counting how many US places share a name or website, with reviewed lists for exceptions.
+**Why:** Cove is for local businesses with good practices, and thousands of chain stores would dilute that even at the bottom of the ranking. One rule for every chain avoids exceptions based on reputation. This replaces the earlier view that ranking alone would bury a chain without signals.
+**Detail:** [Data Model: Chains](DATA_MODEL.md#chains)
+
+### Foursquare places are normal Cove places from the start
+**Decision:** a Foursquare place shows and works like any other place. There is no "Not on Cove yet" state and no "Add to Cove" step for it; adding is only for places the catalog doesn't have. Cove creates its own record only when someone acts on the place: follows it, saves it, adds an item, confirms its details, claims its page, or adds its hours, who runs it or a trust signal. The list can change as features ship. The person never sees the record being created. Its starting level is **From Foursquare**, with no badge, beside **Community added** for places people add.
+**Why:** adding a place Cove already had the details for gave Cove nothing new and put a step in front of what the person came to do. Creating records only then avoids a placeholder business for every place, and lets the import clean up the ones nobody has acted on. The level still says plainly that nobody has vouched for the place.
+**Detail:** [Data Model: Place sourcing](DATA_MODEL.md#place-sourcing) · [Verification levels](DATA_MODEL.md#verification-levels)
 
 ### Maps providers only draw the map
 **Decision:** Cove no longer searches Apple Maps (or, later, Google Places) when it has no match for a place. People find places in Cove and the Foursquare catalog, and add anything missing by hand. MapKit draws the maps, with pins placed from Cove's own coordinates.
@@ -17,7 +34,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Decision:** Cove's places are its own records. The Foursquare OS Places open dataset (Apache 2.0) is imported for the Denver area as a catalog people can find before anyone adds to it. When Cove has no match, each platform searches its own maps provider live (Apple Maps on iOS, Google Places on Android later), and Cove keeps only that provider's place ID, one per provider. Name, location and type always come from a person, the business or the catalog, never from a live provider.
 **Why:** every live provider's terms allow storing its place IDs and forbid storing names, addresses and, beyond short caching, coordinates. Open data is the only catalog Cove may keep, and it updates monthly, so a live search covers new places. Hanging reviews, photos and follows off Cove's own ID keeps testers' contributions through a provider switch and an Android launch.
 **Detail:** [Data Model: Place sourcing](DATA_MODEL.md#place-sourcing)
-**Superseded** in part by [Maps providers only draw the map](#maps-providers-only-draw-the-map), which drops the live search. The catalog and Cove's own facts still stand.
+**Superseded** in part by [Maps providers only draw the map](#maps-providers-only-draw-the-map), which drops the live search, and by [Foursquare places are normal Cove places from the start](#foursquare-places-are-normal-cove-places-from-the-start). The catalog and Cove's own facts still stand.
 
 ### Place hours are weekly openings plus a season
 **Decision:** a place's hours are rows in `directory.place_hours`, one per opening on an ISO day (a day can have two, for a lunch break), plus an optional season on the place (`season_from_month`, `season_to_month`) for a market that runs May to November. The API returns them as data (`PlaceHours`), and the app writes the line ("Mon–Sat · 6 AM – 6 PM", "Sun · 9 AM – 1 PM · May to November"). A place with no rows shows "Not added yet".

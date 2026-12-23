@@ -86,9 +86,9 @@ It correctly handles real cases and reframes the "national chains" concern:
 - **A local boutique selling Patagonia.** Place = the boutique (`type: shop`, local), run by the boutique's business, which holds its signals. Maker = Patagonia (B Corp, national). The item carries Patagonia's trust *on top of* the boutique's local trust.
 - **An individual potter.** Business = the potter (Individual Lister tier, her provenance signals). She's available at her **studio** (`type: studio`, by appointment), a **gallery** (`type: gallery`, someone else's), and the **Saturday market** (`type: market`, a shared place). One business, one item, many places.
 - **Patagonia's own RiNo store.** Surfaces *because* it has a local place AND genuine signals — not excluded for being national.
-- **Walmart.** Has local stores too, but no meaningful trust signals, so the ranking buries it.
+- **Walmart.** Has local stores too, but no verified trust signals, so its stores aren't listed ([Chains](#chains)).
 
-The rule is not "local only." It is **require a local point of availability, then rank by trust.** The geographic gate applies to the **place**; the trust ranking does the promotion. Size becomes irrelevant; local availability + verified trust is what wins.
+The rule is not "local only." It is **require a local point of availability, ask a chain for a verified trust signal, then rank by trust.** The geographic gate applies to the **place**; the trust ranking does the promotion. An independent place is listed without any signals. A chain has to earn its place first.
 
 ### Businesses, places and vendors
 
@@ -217,11 +217,13 @@ A listing can start with Cove or with the community, and the business can claim 
 
 ### How listings change hands
 
-- **Adding a place:** anyone can submit one. It needs a real Denver-area address and a duplicate check, and Cove approves it before it goes live. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
+**Adding to Cove needs an account; looking around doesn't.** Adding a place or an item, suggesting an edit (including hours, who runs a place and trust signals), confirming details and claiming a page all need one, and reviews and photos will too. So do favorites, follows and visit lists. Guests are asked to sign up first. They can search, browse, share, get directions and pick interests without an account.
+
+- **Adding a place:** places in the Foursquare catalog are already listed, so nobody adds them ([Place sourcing](#place-sourcing)). Anyone can submit one it doesn't have. It needs a real Denver-area address and a duplicate check, and Cove approves it before it goes live. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
 - **Editing a listing:** people suggest edits, and nobody edits an unclaimed page directly.
 - **Adding a business:** anyone can submit an organization, including a brand like Levi's or a band, since every item needs a maker ([Brands and unknown makers](#brands-and-unknown-makers)). An individual creates or claims their own page; until then they appear only as a name attached to a place, because a maker can be one person working from home.
 - **Claiming a listing:** Cove verifies the claim through a contact already tied to the business, such as its public phone number or website domain, never a contact the claimant supplies. A claim proves control of the listing. `tier` and the trust signals stay separate from it.
-- **Running a listing:** the claimant becomes the owner and can add admins and staff. These are normal Cove accounts, and one person can manage several listings.
+- **Running a listing:** the claimant becomes the owner and can add admins and staff. These are normal Cove accounts, not a separate business account, and one person can manage several listings. A guest who claims a page signs up first; then Cove verifies the claim.
 - **Leaving:** a business can give up its claim, which returns the listing to unclaimed. It cannot delete the listing or the community's content, except to remove a home address or to honor an individual's privacy request.
 
 The owner portal is a web app first, backed by `cove-directory`. Quick tasks can come to iOS later.
@@ -230,12 +232,15 @@ The owner portal is a web app first, backed by `cove-directory`. Quick tasks can
 
 > **Status:** Built in epic #470. cove-directory `000015_confirmations` adds `claimed_at`, `directory.confirmations`, the `directory.independent_confirmations` view and `directory.upheld_reports` ([`directory` schema](#directory-schema)). The rule lives in `packages/entity/verification.go`, which cove-directory and cove-catalog share. Business, place and item detail return a `verification` object, and `POST /businesses/{id}/confirmations`, `/places/{id}/confirmations` and `/items/{id}/confirmations` record "Confirm details". Not built yet: claiming, "Suggest an edit" and the review queue. Until they ship, `claimed_at` and `upheld_reports` rows are set by hand.
 
-Every business, place and item page shows one of three levels, in its header badge and its Verification section. A level says how sure Cove is that the page's facts are right. It says nothing about values: trust signals do that.
+Every business, place and item page shows one of three levels (a fourth, for places, is planned), in its header badge and its Verification section. A level says how sure Cove is that the page's facts are right. It says nothing about values: trust signals do that.
+
+**From Foursquare and Community added are both starting levels**: each says where the page came from, and each becomes Community verified the same way. From Foursquare has no badge by the name, since nobody has vouched for the place yet. Its detail line reads "No one on Cove has confirmed it yet", then "Confirmed by 2 people" once anyone has. Its place falls back to From Foursquare, not Community added. It isn't built yet.
 
 **Levels are computed on read, never stored.** Each read works the level out from the page's claim, its confirmations and its upheld reports.
 
 | Level | Means | Reached by |
 |---|---|---|
+| **From Foursquare** (planned, places only) | It's in the Foursquare catalog, and nobody on Cove has vouched for it | The monthly import ([Place sourcing](#place-sourcing)) |
 | **Community added** | Someone submitted it, and Cove's review found it real and local | A member's submission, approved by Cove |
 | **Community verified** | Several other people independently say it's right, recently | Confirmations (below) |
 | **Business verified** | The business claimed it and manages it | A claim: of the business page; of the place or its operator; of an item's maker |
@@ -283,7 +288,7 @@ Confirming stays open after a page is Community verified: confirmations are what
 
 | Field | Meaning |
 |---|---|
-| `level` | `community_added`, `community_verified` or `business_verified` |
+| `level` | `community_added`, `community_verified` or `business_verified`. Planned: `from_catalog`, shown as "From Foursquare" |
 | `confirmation_count` | The confirmations that count toward the level: independent, from the last 6 months and after the page's latest upheld report. The level is `community_verified` exactly when this reaches 3, unless the page is claimed |
 | `last_confirmed_at` | The most recent of those. Absent when none counts |
 | `confirmed_by_me` | Whether the caller has confirmed this page, whether or not their confirmation counts |
@@ -304,7 +309,7 @@ Steps 1 to 3 belong to brief phase v2, and steps 4 and 5 to v3.
 
 These changes are additive, and all of them live in `directory` so `cove-directory` keeps to the ownership rule. Names are a starting point, to be settled in the migrations.
 
-- **Provenance on `businesses` and `places`:** `source` (`seed`, `community`, `business`), `created_by`, and `published_at` so a submission can exist before it goes live. Once people can edit listings, a seed migration must not overwrite those rows.
+- **Provenance on `businesses` and `places`:** `source` (`seed`, `community`, `catalog`, `business`), `created_by` (empty for a catalog place, since nobody added it), and `published_at` so a submission can exist before it goes live. Once people can edit listings, a seed migration must not overwrite those rows.
 - **`claimed_at` on `businesses` and `places`** (built in cove-directory `000015_confirmations`): claim status is tracked apart from `tier`. Nothing sets it yet except by hand. Still to do: `tier` defaults to `individual_lister`, which would wrongly label an unclaimed company, so it needs to become nullable until a tier is established.
 - **Individuals on `businesses`:** a flag recording that the person opted in. Without it, only the name renders, and only on the place it is attached to.
 - **`directory.suggestions`:** proposed new listings and edits, with their status and reviewer.
@@ -333,7 +338,21 @@ Platform-level admin (Cove internal staff who can manage any listing) is handled
 
 People should find a place nobody has added to Cove yet, the way a new restaurant shows up in other apps before anyone has reviewed it, and then contribute to it. Every live maps provider lets Cove keep its place ID and almost nothing else: names, addresses and coordinates may only be shown, fetched fresh, and (for Apple and Google) shown with that provider's map. Only open data, and what Cove's own users enter, can become Cove's records. So places come from a catalog Cove may store and from people, and maps providers only draw the map:
 
-- **Base catalog: Foursquare OS Places.** Apache 2.0, updated monthly, with name, address, location, phone, website and categories but no photos, hours or ratings. A monthly job in `cove-directory` imports the Denver area into a catalog table. Catalog rows show in search as "not on Cove yet"; the first save, review, follow or item turns one into a `directory.places` row. It is licensed data, not demo data, so it ships through the importer, not `seeds/`, and may run on prod. Attribution: Foursquare's NOTICE and a note that the data was changed, on an in-app data sources screen.
+- **Base catalog: Foursquare OS Places.** Apache 2.0, updated monthly, with name, address, location, phone, website and categories but no photos, hours or ratings. A monthly job in `cove-directory` imports the Denver area into a catalog table. It is licensed data, not demo data, so it ships through the importer, not `seeds/`, and may run on prod. Attribution: Foursquare's NOTICE and a note that the data was changed, on an in-app data sources screen.
+- **Catalog places are normal places.** They show in search, on the map and on their own page like any other place, at the level [From Foursquare](#verification-levels). There's no "Add to Cove" step for them.
+- **Cove records a place only when someone acts on it.** Until then, it's only a row in the imported catalog table. It gets its own `directory.places` row the first time someone does any of these:
+  - follows it
+  - saves it (once [visit lists](ITEM_AVAILABILITY.md#visit-lists) are built)
+  - adds an item there
+  - confirms its details
+  - claims its page
+  - adds its hours
+  - adds who runs it
+  - adds a trust signal
+
+  Looking at a place, searching for it or seeing it on the map never records it. The list can change or grow as features ship, so the actions share one step that creates the record, and a new one only has to call it. Today only following and confirming are built. When Cove reviews what someone sent (a claim or a trust signal, for example), the place is recorded when they send it, and the change itself waits for review. Being recorded doesn't change the level: the place stays From Foursquare until it's confirmed or claimed.
+- **Recording is invisible.** The person never sees it happen. Each catalog row has an `id` that becomes the place's `id`, so links and pages stay the same before and after. Places nobody has acted on stay in the catalog, where the monthly import can update or remove them.
+- **What people add:** confirmations that it's there and open, hours, items, photos and reviews, who runs it, and trust signals. Cove verifies a signal before it shows, as on any page.
 - **Maps only draw the map.** iOS uses MapKit and Android, later, a Google map. The app gives them Cove's own coordinates for the pin, and never searches them for places. Apple's logo and legal link stay visible on every map.
 - **No live fallback.** A place that's in neither Cove nor the catalog is added by hand. The catalog updates monthly, so a place that just opened may be missing from it. If people often look for places it doesn't have, a live search can come back without changing the model.
 - **One ID per provider.** `directory.place_external_ids` holds a place's provider IDs beside Cove's own `id`. Only Foursquare's is stored for now: it links a place to its catalog row, so the catalog doesn't show it twice. If a feature needs an Apple or Google ID later (live hours, for example), a match on Cove's own name and location can add it.
@@ -345,8 +364,9 @@ A provider ID can go stale, for example when Foursquare drops a place from a rel
 Schema direction, additive and in `directory`:
 
 ```sql
--- Open-data rows, replaced each release; nobody edits them in Cove
+-- Open-data rows, updated each release; nobody edits them in Cove
 CREATE TABLE directory.catalog_places (
+    id                uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),  -- becomes the place's id; kept across releases
     source            text NOT NULL,        -- 'fsq_os' (later 'overture')
     source_id         text NOT NULL,        -- fsq_place_id
     name              text NOT NULL,
@@ -373,7 +393,16 @@ CREATE TABLE directory.place_external_ids (
 );
 ```
 
-Turning a catalog row into a place also needs an operator, since `places.operated_by` is `NOT NULL`: a placeholder business named after the place, which the real business can claim later. Where each value came from is recorded with the provenance columns above.
+Turning a catalog row into a place also needs an operator, since `places.operated_by` is `NOT NULL`: a placeholder business named after the place, which the real business can claim later. A placeholder is marked as one (`businesses.is_placeholder`) and never shows: the place returns `operated_by` as `null`, so its page reads "Run by · Not added yet", and search leaves the placeholder out of businesses. Where each value came from is recorded with the provenance columns above.
+
+#### Chains
+
+Independent places are listed by default. **A chain is listed only with a verified trust signal**, so Walmart and Target stay out and Patagonia gets in as a B Corp. A chain's reputation isn't enough: the signal has to be one Cove can check, with its evidence recorded.
+
+- **Finding them:** Foursquare's free data doesn't mark chains; only its paid data does. The import counts how many US places in the release share a name or website, and leaves out those above a cutoff. The cutoff is set after looking at the first import, so that a Denver group with ten locations stays.
+- **Exceptions:** two reviewed lists in the repo. One keeps a chain, with its signal and evidence. The other drops a chain the count missed.
+- **By hand:** a chain someone adds is caught in Cove's review.
+- **Later:** a chain's store could still appear on an item's page as a place to buy it, when it carries a local maker's product, without being listed itself.
 
 ---
 
@@ -1352,7 +1381,7 @@ Items still open:
 5. **"Makes items" flag** — with every place operated by a business ([Businesses, places and vendors](#businesses-places-and-vendors)), whether a business that makes items is marked by a stored flag or derived from having items. Epic #459 derives it from having items for now. A boutique's `tier` lives on its business like any other.
 6. **`details` on products vs a separate table** — folded into a `details` JSONB column here; split back out only if payloads get large enough to hurt list queries.
 7. ~~**`user_flags`**~~ — resolved (#368): a row per flag in `profile.user_flags`, owned by cove-user (documented in the `profile` schema above). A new flag is a new string in cove-user, added when a feature needs one; no schema change.
-8. ~~**Place sourcing**~~ — resolved: a Foursquare OS Places catalog Cove may store, places people add by hand, and Cove's own facts as the record. Maps providers only draw the map ([Place sourcing](#place-sourcing)).
+8. ~~**Place sourcing**~~ — resolved: a Foursquare OS Places catalog Cove may store, whose places are listed like any other, places people add by hand, and Cove's own facts as the record. Maps providers only draw the map ([Place sourcing](#place-sourcing)).
 9. ~~**Community pages for individual makers**~~ — resolved (#522): `businesses.type` is `organization` or `individual`. The community can start an organization's page; an individual creates or claims their own, and their places' addresses stay hidden unless they choose otherwise ([Brands and unknown makers](#brands-and-unknown-makers)). The other open questions about item kinds and the place list are in [Item Availability](ITEM_AVAILABILITY.md#decisions-and-open-questions).
 
 ---
@@ -1407,3 +1436,4 @@ Items still open:
 - **Version 8.16** (December 2026) — **`user_flags` resolved (#368).** Open item 7 is closed: the profile schema already documents the table, its one flag (`interests_onboarded`) and cove-user as its owner.
 - **Version 8.17** (December 2026) — **Place sourcing decided.** Open item 8 is closed. New [Place sourcing](#place-sourcing) section: a Foursquare OS Places catalog imported into `directory.catalog_places`, a live fallback per platform (Apple Maps on iOS, Google Places on Android later) that keeps only provider IDs in `directory.place_external_ids`, and Cove-owned facts on every place. Not built yet.
 - **Version 8.18** (December 2026) — **No live place search.** The Apple Maps and Google Places fallbacks are gone from [Place sourcing](#place-sourcing): places come from the Foursquare catalog or are added by hand, and MapKit only draws maps from Cove's coordinates. `place_external_ids` loses `alt_ids` (Apple's alternate IDs) and holds only Foursquare IDs for now. Not built yet.
+- **Version 8.19** (December 2026) — **Catalog places are normal places.** Foursquare places are listed from the start at a new starting level, From Foursquare, and Cove creates its own record only when someone acts on one (follows it, saves it, confirms it, adds to it or claims it), keeping the catalog row's `id`. New [Chains](#chains) rule: a chain is listed only with a verified trust signal. Placeholder operators are marked and never shown. [How listings change hands](#how-listings-change-hands) now says which actions need an account. Not built yet.
