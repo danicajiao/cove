@@ -8,10 +8,16 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ## 2026-12 · Places
 
+### Maps providers only draw the map
+**Decision:** Cove no longer searches Apple Maps (or, later, Google Places) when it has no match for a place. People find places in Cove and the Foursquare catalog, and add anything missing by hand. MapKit draws the maps, with pins placed from Cove's own coordinates.
+**Why:** the catalog already has a place's name, type, address, coordinates, phone and website, all of which Cove may keep. Apple's results could only be shown live, and because their details can't be saved, adding one meant typing it in anyway. The cost is that a place that opened since the last monthly release may be missing until someone adds it. If that happens often, a live search can be added back without changing the model.
+**Detail:** [Data Model: Place sourcing](DATA_MODEL.md#place-sourcing)
+
 ### Places come from an open catalog, provider IDs and Cove's own facts
 **Decision:** Cove's places are its own records. The Foursquare OS Places open dataset (Apache 2.0) is imported for the Denver area as a catalog people can find before anyone adds to it. When Cove has no match, each platform searches its own maps provider live (Apple Maps on iOS, Google Places on Android later), and Cove keeps only that provider's place ID, one per provider. Name, location and type always come from a person, the business or the catalog, never from a live provider.
 **Why:** every live provider's terms allow storing its place IDs and forbid storing names, addresses and, beyond short caching, coordinates. Open data is the only catalog Cove may keep, and it updates monthly, so a live search covers new places. Hanging reviews, photos and follows off Cove's own ID keeps testers' contributions through a provider switch and an Android launch.
 **Detail:** [Data Model: Place sourcing](DATA_MODEL.md#place-sourcing)
+**Superseded** in part by [Maps providers only draw the map](#maps-providers-only-draw-the-map), which drops the live search. The catalog and Cove's own facts still stand.
 
 ### Place hours are weekly openings plus a season
 **Decision:** a place's hours are rows in `directory.place_hours`, one per opening on an ISO day (a day can have two, for a lunch break), plus an optional season on the place (`season_from_month`, `season_to_month`) for a market that runs May to November. The API returns them as data (`PlaceHours`), and the app writes the line ("Mon–Sat · 6 AM – 6 PM", "Sun · 9 AM – 1 PM · May to November"). A place with no rows shows "Not added yet".
