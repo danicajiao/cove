@@ -6,6 +6,13 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Accounts
+
+### Contributing needs an account, and owners use a normal one
+**Decision:** adding a place or an item, suggesting an edit, confirming details and claiming a page all need an account, as favorites, follows and visit lists do. Reviews and photos will too. Searching, browsing, sharing, getting directions and picking interests stay open to guests. There is no separate business account: an owner claims a page with a normal Cove account, and Cove then verifies that they run it.
+**Why:** Cove needs to know who sent each change, to review it and stop spam. Shop owners are often regular Cove users too, and a second account would mean two logins.
+**Detail:** [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
+
 ## 2026-12 · Places
 
 ### A chain needs a verified trust signal to be listed
