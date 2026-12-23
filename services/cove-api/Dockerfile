@@ -1,7 +1,7 @@
 # Stage 1 — Build
 # Compiles the Go binary inside a full Go toolchain image.
 # Nothing from this stage ships in the final image.
-FROM golang:1.22-alpine AS builder
+FROM golang:1.26-alpine AS builder
 
 WORKDIR /build
 

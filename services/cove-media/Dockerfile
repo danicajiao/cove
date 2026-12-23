@@ -5,7 +5,7 @@
 # The build context is the repo root (set in CI) so the shared packages/imgproxy
 # module — referenced via a replace directive in go.mod — is available to copy
 # in before the build runs.
-FROM golang:1.25-bookworm AS builder
+FROM golang:1.26-bookworm AS builder
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libvips-dev \
