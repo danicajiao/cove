@@ -53,7 +53,7 @@ Three pieces, each doing one thing well:
 
 | Piece | Role |
 |---|---|
-| **Garage** (`cove-media` bucket) | Stores one canonical, high-resolution copy of every uploaded image. S3-compatible, in-cluster. |
+| **Garage** (`cove-media-staging` and `cove-media-prod` buckets) | Stores one canonical, high-resolution copy of every uploaded image. S3-compatible, in-cluster. |
 | **imgproxy** | Generates resized / re-encoded variants on the fly from the canonical source. Open-source, libvips-backed, runs as a single Deployment in the cluster. |
 | **Cloudflare** | Caches every uniquely-URL'd variant at the edge. Once warmed, the cluster never sees that exact URL again. |
 
@@ -323,9 +323,22 @@ This split means a business can upload several images and then arrange them — 
 
 ---
 
+## One bucket per environment
+
+| Environment | Bucket | Garage key |
+|---|---|---|
+| Staging | `cove-media-staging` | `cove-media` |
+| Prod | `cove-media-prod` | `cove-media-prod` |
+
+Each key reaches only its own bucket, so nothing on staging can change or delete prod's images. The services read the bucket from `GARAGE_BUCKET` (cove-media) and `IMGPROXY_BUCKET` (cove-media, cove-catalog, cove-directory, cove-user), set per environment in `danicajiao/homelab`, and don't start without it. The database stores only the object key (`images/...`), never the bucket.
+
+`cove-media-prod` was created in December 2026 with only the category and city images (269 files). The keys for those are set by migrations, which run on prod too, so **a new category or city image must be uploaded to both buckets**.
+
+---
+
 ## Seed images uploaded by hand
 
-Category images (`images/categories/`), city header photos (`images/cities/`) and the images of the seeded businesses, places and items don't go through `POST /images`. They're uploaded straight to the `cove-media` bucket under readable keys, and the migration or seed file that uses them sets those keys. Upload them before running it.
+Category images (`images/categories/`), city header photos (`images/cities/`) and the images of the seeded businesses, places and items don't go through `POST /images`. They're uploaded straight to the bucket under readable keys, and the migration or seed file that uses them sets those keys. Upload them before running it. Category and city images go to both buckets; business, place and item images are demo data and go to `cove-media-staging` only.
 
 | Prefix | Size | Record of sources | Set by |
 |---|---|---|---|
@@ -354,7 +367,7 @@ These images come from the businesses' own websites and are for demo data only: 
 
 ### Credentials
 
-Uploads use the `cove-uploads` Garage key, which has read and write on `cove-media` and nothing else. It's for people uploading by hand, separate from the services' own keys (`cove-media`, `cove-images`), so it can be revoked without breaking anything.
+Uploads use the `cove-uploads` Garage key, which has read and write on `cove-media-staging` and nothing else. It's for people uploading by hand, separate from the services' own keys (`cove-media`, `cove-media-prod`), so it can be revoked without breaking anything.
 
 The key is stored locally as the `garage` AWS CLI profile (`~/.aws/credentials`), with region `garage`. It isn't in Secret Manager or the cluster. To set it up on a new machine, show the key's secret and enter both values in `aws configure`:
 
@@ -367,8 +380,10 @@ The Key ID starts with `GK`; the secret key is the long hex string. If the key i
 
 ```bash
 kubectl exec -n garage garage-0 -- /garage key create cove-uploads
-kubectl exec -n garage garage-0 -- /garage bucket allow --read --write cove-media --key cove-uploads
+kubectl exec -n garage garage-0 -- /garage bucket allow --read --write cove-media-staging --key cove-uploads
 ```
+
+To upload category or city images to prod, allow the key on `cove-media-prod` the same way, then take the access away with `bucket deny --read --write cove-media-prod --key cove-uploads` when you're done.
 
 ### Uploading
 
@@ -381,9 +396,9 @@ kubectl port-forward -n garage svc/garage 3900:3900
 Then upload and list, for example the city photos:
 
 ```bash
-aws s3 cp '<local folder>/' s3://cove-media/images/cities/ \
+aws s3 cp '<local folder>/' s3://cove-media-staging/images/cities/ \
   --endpoint-url http://localhost:3900 --recursive --content-type image/jpeg --profile garage
-aws s3 ls s3://cove-media/images/cities/ --endpoint-url http://localhost:3900 --profile garage
+aws s3 ls s3://cove-media-staging/images/cities/ --endpoint-url http://localhost:3900 --profile garage
 ```
 
 Uploading the same key again overwrites the object, and Cloudflare keeps serving the old variants until their cache expires. To replace a seed image right away, give it a new key and update the row.
@@ -395,10 +410,10 @@ Uploading the same key again overwrites the object, and Cloudflare keeps serving
 Every variant URL the server returns looks like this:
 
 ```
-https://api.coveapp.dev/i/<sig>/rs:fill:600:600/plain/s3://cove-media/<key>.webp@webp
-└─────┬──────────┘  └┬┘ └─┬┘ └──────┬───────┘  └──┬──┘ └──────┬──────────┘  └─┬─┘
-   public host       │  signature  processing      source     S3 source URL    output
-                    path           options          format    (Garage)        format
+https://api.coveapp.dev/i/<sig>/rs:fill:600:600/plain/s3://cove-media-prod/<key>.webp@webp
+└─────┬──────────┘  └┬┘ └─┬┘ └──────┬───────┘  └──┬──┘ └──────┬───────────────┘  └─┬─┘
+   public host       │  signature  processing      source     S3 source URL         output
+                    path           options          format    (Garage)             format
                     prefix
 ```
 
@@ -409,7 +424,7 @@ https://api.coveapp.dev/i/<sig>/rs:fill:600:600/plain/s3://cove-media/<key>.webp
 | `<sig>` | HMAC-SHA256 signature over the path. Server-side secret. Prevents URL forgery. |
 | `rs:fill:600:600` | imgproxy processing options. `rs` = resize, `fill` = crop to fill exact dimensions. Other options chainable: `rs:fill:600:600/q:80/bg:fff`. |
 | `plain/` | Source URL format mode. `plain` keeps the source URL human-readable; alternative is base64. |
-| `s3://cove-media/<key>.webp` | The source for imgproxy to fetch. imgproxy is configured (via env) to resolve `s3://` against the in-cluster Garage endpoint. |
+| `s3://cove-media-prod/<key>.webp` | The source for imgproxy to fetch. imgproxy is configured (via env) to resolve `s3://` against the in-cluster Garage endpoint. |
 | `@webp` | Output format. imgproxy transcodes to this regardless of source format. |
 
 ### Signing in Go

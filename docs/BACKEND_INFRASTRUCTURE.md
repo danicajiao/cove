@@ -423,7 +423,7 @@ Each phase is independently shippable. The iOS app is updated incrementally — 
 ### Phase 2 — Image service ✅ complete
 
 - `cove-media` deployed to `cove-staging` and `cove-prod`
-- `POST /images` — accepts JPEG/PNG/WebP, normalizes to WebP quality 90, strips EXIF (including GPS), stores content-addressed object in Garage `cove-media` bucket (`images/<sha256>.webp`)
+- `POST /images` — accepts JPEG/PNG/WebP, normalizes to WebP quality 90, strips EXIF (including GPS), stores content-addressed object in the environment's Garage bucket (`images/<sha256>.webp`)
 - `GET /images/{filename}/url` — generates a short-lived HMAC-SHA256 signed imgproxy URL (1 hr TTL); interim mechanism until `cove-catalog` embeds pre-signed URLs in Phase 3
 - `cove-api` proxies `/images/*` to `cove-media` and `/i/*` to imgproxy
 - iOS app loads all images via `CoveAPIClient.imageURL(filename:width:height:)` through the `ImageRepository` protocol; `CoveAPIImageRepository` is the active implementation
