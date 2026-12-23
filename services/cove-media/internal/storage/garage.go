@@ -64,6 +64,11 @@ func NewGarageClient(ctx context.Context) (*GarageClient, error) {
 	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		o.BaseEndpoint = aws.String(endpoint)
 		o.UsePathStyle = true // required by Garage
+		// By default the SDK adds a CRC32 checksum to every upload, sent as a
+		// trailer that S3-compatible servers may reject. Only send one when the
+		// operation requires it.
+		o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
+		o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 	})
 
 	return &GarageClient{s3: client, bucket: bucket}, nil

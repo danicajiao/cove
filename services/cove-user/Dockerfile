@@ -2,7 +2,7 @@
 # Pure Go service (no CGo). The build context is the repo root (set in CI) so
 # the shared packages/entity and packages/imgproxy modules — referenced via
 # replace directives in go.mod — are available to copy in before the build runs.
-FROM golang:1.25-bookworm AS builder
+FROM golang:1.26-bookworm AS builder
 
 WORKDIR /build
 
