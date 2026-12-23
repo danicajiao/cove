@@ -332,7 +332,7 @@ This split means a business can upload several images and then arrange them — 
 
 Each key reaches only its own bucket, so nothing on staging can change or delete prod's images. The services read the bucket from `GARAGE_BUCKET` (cove-media) and `IMGPROXY_BUCKET` (cove-media, cove-catalog, cove-directory, cove-user), set per environment in `danicajiao/homelab`, and don't start without it. The database stores only the object key (`images/...`), never the bucket.
 
-`cove-media-prod` started empty in December 2026. Category and city images come from migrations, which run on prod too, so **upload those files to `cove-media-prod` before launch**; until then prod shows none.
+`cove-media-prod` was created in December 2026 with only the category and city images (269 files). The keys for those are set by migrations, which run on prod too, so **a new category or city image must be uploaded to both buckets**.
 
 ---
 
