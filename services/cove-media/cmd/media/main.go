@@ -75,13 +75,9 @@ func main() {
 	imgproxyKey := os.Getenv("IMGPROXY_KEY")
 	imgproxySalt := os.Getenv("IMGPROXY_SALT")
 	imgproxyBaseURL := os.Getenv("IMGPROXY_BASE_URL")
-	if imgproxyKey == "" || imgproxySalt == "" || imgproxyBaseURL == "" {
-		log.Fatal("IMGPROXY_KEY, IMGPROXY_SALT, and IMGPROXY_BASE_URL must all be set")
-	}
-
 	imgproxyBucket := os.Getenv("IMGPROXY_BUCKET")
-	if imgproxyBucket == "" {
-		imgproxyBucket = "cove-media"
+	if imgproxyKey == "" || imgproxySalt == "" || imgproxyBaseURL == "" || imgproxyBucket == "" {
+		log.Fatal("IMGPROXY_KEY, IMGPROXY_SALT, IMGPROXY_BASE_URL, and IMGPROXY_BUCKET must all be set")
 	}
 
 	imgproxyTTL := time.Hour

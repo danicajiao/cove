@@ -54,3 +54,16 @@ func TestPutObject_PlainUpload(t *testing.T) {
 		}
 	}
 }
+
+// Staging and prod have separate buckets, so a missing name must stop the
+// service instead of picking one.
+func TestNewGarageClient_RequiresBucket(t *testing.T) {
+	t.Setenv("GARAGE_ENDPOINT", "http://localhost:3900")
+	t.Setenv("GARAGE_ACCESS_KEY_ID", "test-key")
+	t.Setenv("GARAGE_SECRET_ACCESS_KEY", "test-secret")
+	t.Setenv("GARAGE_BUCKET", "")
+
+	if _, err := NewGarageClient(context.Background()); err == nil {
+		t.Fatal("NewGarageClient succeeded without GARAGE_BUCKET, want an error")
+	}
+}

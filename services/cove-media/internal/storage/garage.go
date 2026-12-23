@@ -25,7 +25,7 @@ type GarageClient struct {
 //	GARAGE_ENDPOINT          e.g. http://garage.garage.svc.cluster.local:3900
 //	GARAGE_ACCESS_KEY_ID
 //	GARAGE_SECRET_ACCESS_KEY
-//	GARAGE_BUCKET            default: cove-media
+//	GARAGE_BUCKET            cove-media-staging or cove-media-prod
 func NewGarageClient(ctx context.Context) (*GarageClient, error) {
 	endpoint := os.Getenv("GARAGE_ENDPOINT")
 	if endpoint == "" {
@@ -44,7 +44,7 @@ func NewGarageClient(ctx context.Context) (*GarageClient, error) {
 
 	bucket := os.Getenv("GARAGE_BUCKET")
 	if bucket == "" {
-		bucket = "cove-media"
+		return nil, fmt.Errorf("GARAGE_BUCKET is required")
 	}
 
 	// Use a static credentials provider — credentials come from ESO-injected

@@ -67,7 +67,7 @@ func main() {
 	imgproxyKey := mustEnv("IMGPROXY_KEY")
 	imgproxySalt := mustEnv("IMGPROXY_SALT")
 	imgproxyBaseURL := mustEnv("IMGPROXY_BASE_URL")
-	imgproxyBucket := envOr("IMGPROXY_BUCKET", "cove-media")
+	imgproxyBucket := mustEnv("IMGPROXY_BUCKET")
 
 	imgproxyTTL := time.Hour
 	if v := os.Getenv("IMGPROXY_URL_TTL"); v != "" {
