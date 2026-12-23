@@ -6,6 +6,13 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Reviews
+
+### Reviews tell Cove what's available where
+**Decision:** a review of a place asks when the person went and what they got. Each item they name counts as a sighting of it at that place, dated by the visit. Two or more people with recent visits make it "Recently seen here"; one makes it "Seen here". Ratings don't affect availability, and neither reviews nor sightings affect which places surface. Planned for v3.
+**Why:** a new place needs items and proof that they're there, and people already talk about what they got. Asking once, in the review, covers both without a separate "I saw this" step. Using the visit date keeps a late review from making an old sighting look new.
+**Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)
+
 ## 2026-12 · Accounts
 
 ### Contributing needs an account, and owners use a normal one
@@ -26,7 +33,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Data Model: Chains](DATA_MODEL.md#chains)
 
 ### Foursquare places are normal Cove places from the start
-**Decision:** a Foursquare place shows and works like any other place. There is no "Not on Cove yet" state and no "Add to Cove" step for it; adding is only for places the catalog doesn't have. Cove creates its own record only when someone acts on the place: follows it, saves it, adds an item, confirms its details, claims its page, or adds its hours, who runs it or a trust signal. The list can change as features ship. The person never sees the record being created. Its starting level is **From Foursquare**, with no badge, beside **Community added** for places people add.
+**Decision:** a Foursquare place shows and works like any other place. There is no "Not on Cove yet" state and no "Add to Cove" step for it; adding is only for places the catalog doesn't have. Cove creates its own record only when someone acts on the place: follows it, saves it, adds an item, confirms its details, claims its page, reviews it, or adds its hours, who runs it or a trust signal. The list can change as features ship. The person never sees the record being created. Its starting level is **From Foursquare**, with no badge, beside **Community added** for places people add.
 **Why:** adding a place Cove already had the details for gave Cove nothing new and put a step in front of what the person came to do. Creating records only then avoids a placeholder business for every place, and lets the import clean up the ones nobody has acted on. The level still says plainly that nobody has vouched for the place.
 **Detail:** [Data Model: Place sourcing](DATA_MODEL.md#place-sourcing) · [Verification levels](DATA_MODEL.md#verification-levels)
 
