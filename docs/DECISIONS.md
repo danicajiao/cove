@@ -8,8 +8,13 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ## 2026-12 · Reviews
 
+### Items and places are rated separately
+**Decision:** people review an item or a place, and each has its own score. Neither changes the other: a great café can have a coffee that isn't for you. The form starts with whatever the person came from, which is the only rating it requires; the other is optional. A business isn't reviewed itself. Its score combines its places' ratings, or its items' ratings when it has no place of its own. Each person has one review per item and one per place, and can edit or delete it. Editing can add a new visit without losing the earlier ones. Planned for v3.
+**Why:** people often come to talk about the thing they found, not where they bought it, and one shared score would hide which of the two was good. One editable review per person stops anyone counting twice and keeps opinions current.
+**Detail:** [Data Model: Reviews](DATA_MODEL.md#reviews)
+
 ### Reviews tell Cove what's available where
-**Decision:** a review of a place asks when the person went and what they got. Each item they name counts as a sighting of it at that place, dated by the visit. Two or more people with recent visits make it "Recently seen here"; one makes it "Seen here". Ratings don't affect availability, and neither reviews nor sightings affect which places surface. Planned for v3.
+**Decision:** a review of a place asks when the person went and what they got, and a review of an item asks when and where they got it. Either way, each item counts as a sighting of it at that place, dated by the visit. Two or more people with recent visits make it "Recently seen here"; one makes it "Seen here". Ratings don't affect availability, and neither reviews nor sightings affect which places surface. Planned for v3.
 **Why:** a new place needs items and proof that they're there, and people already talk about what they got. Asking once, in the review, covers both without a separate "I saw this" step. Using the visit date keeps a late review from making an old sighting look new.
 **Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)
 

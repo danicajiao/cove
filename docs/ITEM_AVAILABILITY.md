@@ -253,12 +253,13 @@ The place's operator outranks a sighting, because they know what they stock. A c
 
 **In v1 there are no sightings.** Community contributions are planned for v3 ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)), so until then only "Verified by owner" can appear. A place Cove added that its operator hasn't claimed shows no availability line. "Recently seen here" and "Seen here" appear once sightings ship.
 
-**Sightings will come from reviews.** Planned for v3, with reviews themselves; the draft is in Figma ("Leave a Review"). Someone reviewing a place says when they went and what they got, and each item they name is a sighting of that item at that place:
+**Sightings will come from reviews.** Planned for v3, with reviews themselves; the draft is in Figma ("Leave a Review"). Someone reviewing a place says when they went and what they got. Someone reviewing an item says when and where they got it. Each item they name is a sighting of that item at that place:
 
 - **The date is when they went,** not when they posted. The form offers "This week", "This month" and "Earlier". A visit marked "Earlier", or with no answer, never counts as recent.
 - **People are counted, not reviews.** Two or more people inside the stale window make the line "Recently seen here"; one person makes it "Seen here", however often they post.
 - **Only the items count.** A rating, for the place or for an item, says nothing about whether something is there today.
 - **New items wait for Cove's check.** An item someone adds while reviewing isn't listed until Cove approves it. Its sighting then counts from the visit, not from the approval.
+- **Editing a review can add a visit.** Each person has one review per item and one per place ([Reviews](DATA_MODEL.md#reviews)). When they go back, they add the new visit to it, and the earlier visits keep their dates.
 
 Reviews and sightings never decide which places surface ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)).
 
@@ -385,9 +386,9 @@ Rules that a column can't express:
 | **Open** | Browsing another area | How someone picks the area they're browsing, and whether a visit list's city sets it automatically. |
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
-| **Decided** | Reviews are where sightings come from | Naming an item in a review of a place is a sighting there, dated by the visit. Planned for v3. See [Who confirms availability](#who-confirms-availability). |
+| **Decided** | Reviews are where sightings come from | Naming an item in a review of a place, or saying where you got an item you review, is a sighting there, dated by the visit. Planned for v3. See [Who confirms availability](#who-confirms-availability). |
 | **Open** | Which date "This week" and "This month" stand for | The line shows how long ago ("2d ago"), and "This month" can be older than the 2-week window for secondhand. |
-| **Open** | Deleted or edited reviews | Whether their sightings go too. |
+| **Open** | Deleted reviews | Whether their sightings go too, and the same when someone removes an item from their review. |
 | **Decided** | Which place an item's "Add to visit list" saves | The place it was opened from, or the only place. With several, a place picker (nearest first, with a Map link) comes before the list picker. Items open the maker layout from everywhere except a place's view. See [Buttons on each view](#buttons-on-each-view). |
 | **Decided** | Item view sections follow the origin | From a place: Viewing from, More at this location, Also available at. From anywhere else: {Maker} locations, More from {maker}, Also available at. Up to 4 per row, nearest first, empty rows hidden. Built in epic #569. See [The place list on Item Details](#the-place-list-on-item-details). |
 | **Decided** | Who confirms availability | Only the place's operator ("Verified by owner") or people who visited ("Recently seen here", "Seen here"). The operator outranks a sighting. An item's verification covers its details, not where it is, and makers don't list their stockists. See [Who confirms availability](#who-confirms-availability). |
