@@ -14,8 +14,8 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Data Model: Reviews](DATA_MODEL.md#reviews)
 
 ### Reviews tell Cove what's available where
-**Decision:** a review of a place asks when the person went and what they got, and a review of an item asks when and where they got it. Either way, each item counts as a sighting of it at that place, dated by the visit. Two or more people with recent visits make it "Recently seen here"; one makes it "Seen here". Ratings don't affect availability, and neither reviews nor sightings affect which places surface. Planned for v3.
-**Why:** a new place needs items and proof that they're there, and people already talk about what they got. Asking once, in the review, covers both without a separate "I saw this" step. Using the visit date keeps a late review from making an old sighting look new.
+**Decision:** a review of a place asks when the person went and what they got, and a review of an item asks when and where they got it. Either way, each item counts as a sighting of it at that place, dated by the visit. Two or more people with recent visits make it "Recently seen here"; one makes it "Seen here". Ratings don't affect availability, and neither reviews nor sightings affect which places surface. Deleting a review keeps its sightings. Planned for v3.
+**Why:** a new place needs items and proof that they're there, and people already talk about what they got. Asking once, in the review, covers both without a separate "I saw this" step. Using the visit date keeps a late review from making an old sighting look new. Someone who deletes a review has usually changed their mind about the opinion, not about having seen the item, so the history stays.
 **Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)
 
 ## 2026-12 · Accounts

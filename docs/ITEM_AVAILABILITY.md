@@ -260,6 +260,7 @@ The place's operator outranks a sighting, because they know what they stock. A c
 - **Only the items count.** A rating, for the place or for an item, says nothing about whether something is there today.
 - **New items wait for Cove's check.** An item someone adds while reviewing isn't listed until Cove approves it. Its sighting then counts from the visit, not from the approval.
 - **Editing a review can add a visit.** Each person has one review per item and one per place ([Reviews](DATA_MODEL.md#reviews)). When they go back, they add the new visit to it, and the earlier visits keep their dates.
+- **Deleting a review keeps its sightings.** The rating and the words go; the record that the item was seen there on that date stays. It ages like any other sighting, and never shows who it came from.
 
 Reviews and sightings never decide which places surface ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)).
 
@@ -388,7 +389,8 @@ Rules that a column can't express:
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
 | **Decided** | Reviews are where sightings come from | Naming an item in a review of a place, or saying where you got an item you review, is a sighting there, dated by the visit. Planned for v3. See [Who confirms availability](#who-confirms-availability). |
 | **Open** | Which date "This week" and "This month" stand for | The line shows how long ago ("2d ago"), and "This month" can be older than the 2-week window for secondhand. |
-| **Open** | Deleted reviews | Whether their sightings go too, and the same when someone removes an item from their review. |
+| **Decided** | Deleted reviews keep their sightings | Deleting a review removes the rating and the words, not the history of where an item was seen. See [Who confirms availability](#who-confirms-availability). |
+| **Open** | Removing an item from a review | Whether that takes back its sighting. It may be a correction ("I didn't get that") rather than a change of opinion. |
 | **Decided** | Which place an item's "Add to visit list" saves | The place it was opened from, or the only place. With several, a place picker (nearest first, with a Map link) comes before the list picker. Items open the maker layout from everywhere except a place's view. See [Buttons on each view](#buttons-on-each-view). |
 | **Decided** | Item view sections follow the origin | From a place: Viewing from, More at this location, Also available at. From anywhere else: {Maker} locations, More from {maker}, Also available at. Up to 4 per row, nearest first, empty rows hidden. Built in epic #569. See [The place list on Item Details](#the-place-list-on-item-details). |
 | **Decided** | Who confirms availability | Only the place's operator ("Verified by owner") or people who visited ("Recently seen here", "Seen here"). The operator outranks a sighting. An item's verification covers its details, not where it is, and makers don't list their stockists. See [Who confirms availability](#who-confirms-availability). |

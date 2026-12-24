@@ -303,6 +303,7 @@ Confirming stays open after a page is Community verified: confirmations are what
 - **A business isn't reviewed itself.** Its score combines the ratings of its places. A business with no place of its own, such as an artist who sells at markets, is scored from its items.
 - **One review per person per item, and one per person per place.** People can edit or delete theirs, and the "Leave a review" button becomes "Edit review" on anything they've reviewed. A business page keeps "Leave a review", and picking a place or item they've already reviewed opens that review.
 - **Editing can add a visit.** The earlier visits keep their dates, so the schema needs a row per visit, separate from the review.
+- **Deleting a review keeps its visits' sightings.** The rating and the words go, and the history of where an item was seen stays, so sightings can't be deleted along with their review.
 - **Reviews also say what's available where** ([Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)). They never decide which places surface.
 
 ### Rollout
