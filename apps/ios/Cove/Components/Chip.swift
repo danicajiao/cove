@@ -26,7 +26,7 @@ struct Chip: View {
             .clipShape(Capsule())
             .overlay {
                 if !isSelected {
-                    Capsule().stroke(Color.Colors.Strokes.primary.opacity(0.3), lineWidth: 1)
+                    Capsule().strokeBorder(Color.Colors.Strokes.primary.opacity(0.3), lineWidth: 1)
                 }
             }
             .contentShape(Capsule())

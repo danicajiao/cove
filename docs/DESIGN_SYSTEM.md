@@ -141,6 +141,8 @@ Used for foreground text colors.
 
 Used for borders and dividers.
 
+Borders sit inside the element and never change its size. In Figma, set the stroke to **Inside** and keep strokes excluded from the auto layout. In SwiftUI, use `.strokeBorder()` in an overlay or background; `.stroke()` draws half the line outside the shape.
+
 | Figma variable | Swift | Value / Meaning |
 |---|---|---|
 | `strokes/primary` | `Color.Colors.Strokes.primary` | `#52331F` — dark brown border |
