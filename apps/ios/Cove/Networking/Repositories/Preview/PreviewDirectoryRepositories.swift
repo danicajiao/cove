@@ -151,7 +151,7 @@
                     ), value2: .init()),
                     .init(value1: .init(
                         id: "f3000001-1234-0000-0000-000000000007",
-                        name: "Chupacabra Burrito",
+                        name: "Chupacabra Burrito (Grab & Go)",
                         category_id: coffeeCategory,
                         price_cents: 1200
                     ), value2: .init())
