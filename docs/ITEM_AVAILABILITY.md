@@ -258,9 +258,11 @@ The place's operator outranks a sighting, because they know what they stock. A c
 - **The date is when they went,** not when they posted. The form offers "This week", "This month" and "Earlier". A visit marked "Earlier", or with no answer, never counts as recent.
 - **People are counted, not reviews.** Two or more people inside the stale window make the line "Recently seen here"; one person makes it "Seen here", however often they post.
 - **Only the items count.** A rating, for the place or for an item, says nothing about whether something is there today.
-- **New items wait for Cove's check.** An item someone adds while reviewing isn't listed until Cove approves it. Its sighting then counts from the visit, not from the approval.
+- **New items show right away.** An item someone adds, in a review or on its own, is listed at once, like a place they add. During TestFlight Cove reviews both by hand afterwards ([How listings change hands](DATA_MODEL.md#how-listings-change-hands)).
 - **Editing a review can add a visit.** Each person has one review per item and one per place ([Reviews](DATA_MODEL.md#reviews)). When they go back, they add the new visit to it, and the earlier visits keep their dates.
 - **Deleting a review keeps its sightings.** The rating and the words go; the record that the item was seen there on that date stays. It ages like any other sighting, and never shows who it came from.
+
+**Adding something missing is a sighting too.** The last card in an item grid or a place list asks people to add what isn't there. It says **Add an item** on a place or business page, **Add a location** in a business's list of its own places, and **Add a place** in an item's "Also available at". Adding an item from a place's page records it as seen there that day. Adding a place to an item asks when they saw it, with the same three choices as a review. One-of-a-kind items don't get the card, since they're only in one place. An empty list keeps its empty state, which has the same button. Drafted in Figma ("Add Card", "Add an Item", "Add a Place"), not built.
 
 Reviews and sightings never decide which places surface ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)).
 
@@ -388,6 +390,8 @@ Rules that a column can't express:
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
 | **Decided** | Reviews are where sightings come from | Naming an item in a review of a place, or saying where you got an item you review, is a sighting there, dated by the visit. Planned for v3. See [Who confirms availability](#who-confirms-availability). |
+| **Decided** | New items show right away | Like places people add. During TestFlight Cove reviews them by hand afterwards. See [Who confirms availability](#who-confirms-availability). |
+| **Decided** | Lists ask for what's missing | An "Add" card comes last in item grids and place lists. See [Who confirms availability](#who-confirms-availability). |
 | **Open** | Which date "This week" and "This month" stand for | The line shows how long ago ("2d ago"), and "This month" can be older than the 2-week window for secondhand. |
 | **Decided** | Deleted reviews keep their sightings | Deleting a review removes the rating and the words, not the history of where an item was seen. See [Who confirms availability](#who-confirms-availability). |
 | **Open** | Removing an item from a review | Whether that takes back its sighting. It may be a correction ("I didn't get that") rather than a change of opinion. |

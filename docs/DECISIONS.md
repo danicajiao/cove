@@ -18,6 +18,11 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Why:** a new place needs items and proof that they're there, and people already talk about what they got. Asking once, in the review, covers both without a separate "I saw this" step. Using the visit date keeps a late review from making an old sighting look new. Someone who deletes a review has usually changed their mind about the opinion, not about having seen the item, so the history stays.
 **Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)
 
+### New items show right away, like new places
+**Decision:** an item someone adds is listed at once. During TestFlight, Cove reviews added items and places by hand afterwards; a review queue comes before any public launch. Item grids and place lists end with a card asking people to add what's missing. Planned, not built.
+**Why:** holding items back while places show at once would leave a new place looking empty after someone filled it in. With a small group of testers, reviewing afterwards is enough.
+**Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability), [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
+
 ## 2026-12 · Accounts
 
 ### Contributing needs an account, and owners use a normal one
