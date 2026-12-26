@@ -253,6 +253,19 @@ The place's operator outranks a sighting, because they know what they stock. A c
 
 **In v1 there are no sightings.** Community contributions are planned for v3 ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)), so until then only "Verified by owner" can appear. A place Cove added that its operator hasn't claimed shows no availability line. "Recently seen here" and "Seen here" appear once sightings ship.
 
+**Sightings will come from reviews.** Planned for v3, with reviews themselves; the draft is in Figma ("Leave a Review"). Someone reviewing a place says when they went and what they got. Someone reviewing an item says when and where they got it. Each item they name is a sighting of that item at that place:
+
+- **The date is when they went,** not when they posted. The form offers "This week", "This month" and "Earlier". A visit marked "Earlier", or with no answer, never counts as recent.
+- **People are counted, not reviews.** Two or more people inside the stale window make the line "Recently seen here"; one person makes it "Seen here", however often they post.
+- **Only the items count.** A rating, for the place or for an item, says nothing about whether something is there today.
+- **New items show right away.** An item someone adds, in a review or on its own, is listed at once, like a place they add. During TestFlight Cove reviews both by hand afterwards ([How listings change hands](DATA_MODEL.md#how-listings-change-hands)).
+- **Editing a review can add a visit.** Each person has one review per item and one per place ([Reviews](DATA_MODEL.md#reviews)). When they go back, they add the new visit to it, and the earlier visits keep their dates.
+- **Deleting a review keeps its sightings.** The rating and the words go; the record that the item was seen there on that date stays. It ages like any other sighting, and never shows who it came from.
+
+**Adding something missing is a sighting too.** The last card in an item grid or a place list asks people to add what isn't there. It says **Add an item** on a place or business page, **Add a location** in a business's list of its own places, and **Add a place** in an item's "Also available at". Adding an item from a place's page records it as seen there that day. Adding a place to an item asks when they saw it, with the same three choices as a review. One-of-a-kind items don't get the card, since they're only in one place. An empty list keeps its empty state, which has the same button. Drafted in Figma ("Add Card", "Add an Item", "Add a Place"), not built.
+
+Reviews and sightings never decide which places surface ([Out of scope for v1](DATA_MODEL.md#out-of-scope-for-v1)).
+
 The line is built (`AvailabilityLine` on the compact place card, all three statuses), but there's no availability data yet, so the item view shows no line on any place.
 
 ---
@@ -358,6 +371,7 @@ Rules that a column can't express:
 - **House-made follows the maker.** The [`catalog.item_places` view](#house-made-items-and-locations) applies it on read.
 - **One place for one of a kind.** An original has at most one active availability row. A partial unique index on `availability` can't see `items.kind`, so a trigger enforces this.
 - **Stale windows** (about 14 days secondhand, 28 days new) are applied when the list is built, from `last_seen_at`.
+- **`last_seen_at` and `seen_count` are totals.** Counting different people, and only their recent visits, needs a row per sighting behind them (who, which item and place, when they went). That table is designed with reviews in v3.
 
 ---
 
@@ -375,6 +389,12 @@ Rules that a column can't express:
 | **Open** | Browsing another area | How someone picks the area they're browsing, and whether a visit list's city sets it automatically. |
 | **Open** | Seasonal and limited-time items | A special that runs for a month could be "Only some" with an end date, or switched off when it ends. Not modeled yet. |
 | **Open** | Sharing visit lists | Whether friends on the same trip can share a list. |
+| **Decided** | Reviews are where sightings come from | Naming an item in a review of a place, or saying where you got an item you review, is a sighting there, dated by the visit. Planned for v3. See [Who confirms availability](#who-confirms-availability). |
+| **Decided** | New items show right away | Like places people add. During TestFlight Cove reviews them by hand afterwards. See [Who confirms availability](#who-confirms-availability). |
+| **Decided** | Lists ask for what's missing | An "Add" card comes last in item grids and place lists. See [Who confirms availability](#who-confirms-availability). |
+| **Open** | Which date "This week" and "This month" stand for | The line shows how long ago ("2d ago"), and "This month" can be older than the 2-week window for secondhand. |
+| **Decided** | Deleted reviews keep their sightings | Deleting a review removes the rating and the words, not the history of where an item was seen. See [Who confirms availability](#who-confirms-availability). |
+| **Open** | Removing an item from a review | Whether that takes back its sighting. It may be a correction ("I didn't get that") rather than a change of opinion. |
 | **Decided** | Which place an item's "Add to visit list" saves | The place it was opened from, or the only place. With several, a place picker (nearest first, with a Map link) comes before the list picker. Items open the maker layout from everywhere except a place's view. See [Buttons on each view](#buttons-on-each-view). |
 | **Decided** | Item view sections follow the origin | From a place: Viewing from, More at this location, Also available at. From anywhere else: {Maker} locations, More from {maker}, Also available at. Up to 4 per row, nearest first, empty rows hidden. Built in epic #569. See [The place list on Item Details](#the-place-list-on-item-details). |
 | **Decided** | Who confirms availability | Only the place's operator ("Verified by owner") or people who visited ("Recently seen here", "Seen here"). The operator outranks a sighting. An item's verification covers its details, not where it is, and makers don't list their stockists. See [Who confirms availability](#who-confirms-availability). |

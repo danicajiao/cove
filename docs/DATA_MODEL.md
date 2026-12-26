@@ -219,7 +219,8 @@ A listing can start with Cove or with the community, and the business can claim 
 
 **Adding to Cove needs an account; looking around doesn't.** Adding a place or an item, suggesting an edit (including hours, who runs a place and trust signals), confirming details and claiming a page all need one, and reviews and photos will too. So do favorites, follows and visit lists. Guests are asked to sign up first. They can search, browse, share, get directions and pick interests without an account.
 
-- **Adding a place:** places in the Foursquare catalog are already listed, so nobody adds them ([Place sourcing](#place-sourcing)). Anyone can submit one it doesn't have. It needs a map point in the Denver area and a duplicate check, and Cove approves it before it goes live. The address is optional, since a pop-up or a market stall may not have one. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
+- **Adding a place:** places in the Foursquare catalog are already listed, so nobody adds them ([Place sourcing](#place-sourcing)). Anyone can submit one it doesn't have. It needs a map point in the Denver area and a duplicate check. Before any public launch, Cove approves it before it goes live; during TestFlight it shows right away and Cove reviews it by hand afterwards. The address is optional, since a pop-up or a market stall may not have one. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
+- **Adding an item:** anyone can add one, from a place or business page or while writing a review. It needs a name and a category, and Cove looks for a match first so the same item isn't listed twice. It shows right away during TestFlight and follows the same review rule as places.
 - **Editing a listing:** people suggest edits, and nobody edits an unclaimed page directly.
 - **Adding a business:** anyone can submit an organization, including a brand like Levi's or a band, since every item needs a maker ([Brands and unknown makers](#brands-and-unknown-makers)). An individual creates or claims their own page; until then they appear only as a name attached to a place, because a maker can be one person working from home.
 - **Claiming a listing:** Cove verifies the claim through a contact already tied to the business, such as its public phone number or website domain, never a contact the claimant supplies. A claim proves control of the listing. `tier` and the trust signals stay separate from it.
@@ -295,6 +296,17 @@ Confirming stays open after a page is Community verified: confirmations are what
 
 `verification` is always sent, but it's left out of each Detail's `required` list so the generated Swift initializers keep their signatures. cove-directory answers the business and place pages and every confirm route. cove-catalog answers item detail from the same shared query (`entity.ItemVerificationSQL`), so both services always report the same level.
 
+### Reviews
+
+> **Status:** Planned for v3, not built. The draft is in Figma ("Leave a Review").
+
+- **Items and places are rated separately.** Each has its own score, and neither changes the other, because a good place can sell an item someone didn't like. The form starts with what the person came from and requires only that rating; the other is optional.
+- **A business isn't reviewed itself.** Its score combines the ratings of its places. A business with no place of its own, such as an artist who sells at markets, is scored from its items.
+- **One review per person per item, and one per person per place.** People can edit or delete theirs, and the "Leave a review" button becomes "Edit review" on anything they've reviewed. A business page keeps "Leave a review", and picking a place or item they've already reviewed opens that review.
+- **Editing can add a visit.** The earlier visits keep their dates, so the schema needs a row per visit, separate from the review.
+- **Deleting a review keeps its visits' sightings.** The rating and the words go, and the history of where an item was seen stays, so sightings can't be deleted along with their review.
+- **Reviews also say what's available where** ([Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)). They never decide which places surface.
+
 ### Rollout
 
 1. Seed Denver and build the internal admin and moderation tool. Its review queue covers submissions, edits, claims and disputes, and ships before anything public can be submitted.
@@ -349,6 +361,7 @@ People should find a place nobody has added to Cove yet, the way a new restauran
   - adds its hours
   - adds who runs it
   - adds a trust signal
+  - reviews it (once reviews are built)
 
   Looking at a place, searching for it or seeing it on the map never records it. The list can change or grow as features ship, so the actions share one step that creates the record, and a new one only has to call it. Today only following and confirming are built. When Cove reviews what someone sent (a claim or a trust signal, for example), the place is recorded when they send it, and the change itself waits for review. Being recorded doesn't change the level: the place stays From Foursquare until it's confirmed or claimed.
 - **Recording is invisible.** The person never sees it happen. Each catalog row has an `id` that becomes the place's `id`, so links and pages stay the same before and after. Places nobody has acted on stay in the catalog, where the monthly import can update or remove them.
@@ -1361,7 +1374,7 @@ See [Backend Infrastructure](BACKEND_INFRASTRUCTURE.md) for cluster topology and
 - **pgvector / semantic search** — Postgres full-text (`tsvector`/GIN) is sufficient for v1 keyword discovery; vector embeddings become relevant when AI-assisted discovery is scoped (leave room, don't build now)
 - **Dated schedules** (studio pop-up dates, holiday closures, a market's dates) — brief v3. Places have weekly hours and a season (`directory.place_hours`, `season_from_month`/`season_to_month`), but nothing tied to a date; a vendor's `place_vendors.schedule` is free text. Per-date schedules come later, along with per-date vendor lineups and booth maps
 - **Events** — something happening at a place on a date, featuring businesses (shows, openings, pop-ups, festivals). Brief v3; the entity is not modeled yet. A recurring market at a fixed spot is a `market` place, not an event.
-- **Community contributions** (visits, what people ordered, photos, reviews) — brief v3. Contributions will order items within trusted places and feed the [verification level](#verification-levels); they never decide which places surface
+- **Community contributions** (visits, what people ordered, photos, reviews) — brief v3. Contributions will order items within trusted places and feed the [verification level](#verification-levels); they never decide which places surface. What people say they got in a review also counts as a sighting of that item there. See [Reviews](#reviews)
 - **Values signals beyond certifications** (LGBTQ+-owned, worker-owned, ...) and how each was established (certified, declared, community-confirmed) — brief v1.1 amendment A3; the source will extend `entity_signals.status`
 - **Multi-currency, historical pricing** — `price_cents` is informational USD
 - **Community listings, claims and admin roles** — v1 data is seeded manually. The planned model is in [Listings and ownership](#listings-and-ownership).
@@ -1439,3 +1452,4 @@ Items still open:
 - **Version 8.18** (December 2026) — **No live place search.** The Apple Maps and Google Places fallbacks are gone from [Place sourcing](#place-sourcing): places come from the Foursquare catalog or are added by hand, and MapKit only draws maps from Cove's coordinates. `place_external_ids` loses `alt_ids` (Apple's alternate IDs) and holds only Foursquare IDs for now. Not built yet.
 - **Version 8.19** (December 2026) — **Catalog places are normal places.** Foursquare places are listed from the start at a new starting level, From Foursquare, and Cove creates its own record only when someone acts on one (follows it, saves it, confirms it, adds to it or claims it), keeping the catalog row's `id`. New [Chains](#chains) rule: a chain is listed only with a verified trust signal. Placeholder operators are marked and never shown. [How listings change hands](#how-listings-change-hands) now says which actions need an account. Not built yet.
 - **Version 8.20** (December 2026) — **Places can have no address.** A place needs a map point in the Denver area; its address is optional, as `directory.places.address` already allowed. The form for adding a place by hand looks addresses up with the US Census Bureau's geocoder ([Place sourcing](#place-sourcing)). The form and the lookup aren't built yet.
+- **Version 8.21** (December 2026) — **Reviews (planned for v3).** New [Reviews](#reviews) section: items and places are rated separately, and each person has one review of each that they can edit. An item someone says they got at a place is a sighting of it there, dated by the visit ([Item Availability](ITEM_AVAILABILITY.md#who-confirms-availability)). Reviewing a Foursquare place also records it ([Place sourcing](#place-sourcing)). Items and places people add show right away during TestFlight and are reviewed by hand afterwards ([How listings change hands](#how-listings-change-hands)).

@@ -6,6 +6,23 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Reviews
+
+### Items and places are rated separately
+**Decision:** people review an item or a place, and each has its own score. Neither changes the other: a great café can have a coffee that isn't for you. The form starts with whatever the person came from, which is the only rating it requires; the other is optional. A business isn't reviewed itself. Its score combines its places' ratings, or its items' ratings when it has no place of its own. Each person has one review per item and one per place, and can edit or delete it. Editing can add a new visit without losing the earlier ones. Planned for v3.
+**Why:** people often come to talk about the thing they found, not where they bought it, and one shared score would hide which of the two was good. One editable review per person stops anyone counting twice and keeps opinions current.
+**Detail:** [Data Model: Reviews](DATA_MODEL.md#reviews)
+
+### Reviews tell Cove what's available where
+**Decision:** a review of a place asks when the person went and what they got, and a review of an item asks when and where they got it. Either way, each item counts as a sighting of it at that place, dated by the visit. Two or more people with recent visits make it "Recently seen here"; one makes it "Seen here". Ratings don't affect availability, and neither reviews nor sightings affect which places surface. Deleting a review keeps its sightings. Planned for v3.
+**Why:** a new place needs items and proof that they're there, and people already talk about what they got. Asking once, in the review, covers both without a separate "I saw this" step. Using the visit date keeps a late review from making an old sighting look new. Someone who deletes a review has usually changed their mind about the opinion, not about having seen the item, so the history stays.
+**Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)
+
+### New items show right away, like new places
+**Decision:** an item someone adds is listed at once. During TestFlight, Cove reviews added items and places by hand afterwards; a review queue comes before any public launch. Item grids and place lists end with a card asking people to add what's missing. Planned, not built.
+**Why:** holding items back while places show at once would leave a new place looking empty after someone filled it in. With a small group of testers, reviewing afterwards is enough.
+**Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability), [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
+
 ## 2026-12 · Accounts
 
 ### Contributing needs an account, and owners use a normal one
@@ -26,7 +43,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Data Model: Chains](DATA_MODEL.md#chains)
 
 ### Foursquare places are normal Cove places from the start
-**Decision:** a Foursquare place shows and works like any other place. There is no "Not on Cove yet" state and no "Add to Cove" step for it; adding is only for places the catalog doesn't have. Cove creates its own record only when someone acts on the place: follows it, saves it, adds an item, confirms its details, claims its page, or adds its hours, who runs it or a trust signal. The list can change as features ship. The person never sees the record being created. Its starting level is **From Foursquare**, with no badge, beside **Community added** for places people add.
+**Decision:** a Foursquare place shows and works like any other place. There is no "Not on Cove yet" state and no "Add to Cove" step for it; adding is only for places the catalog doesn't have. Cove creates its own record only when someone acts on the place: follows it, saves it, adds an item, confirms its details, claims its page, reviews it, or adds its hours, who runs it or a trust signal. The list can change as features ship. The person never sees the record being created. Its starting level is **From Foursquare**, with no badge, beside **Community added** for places people add.
 **Why:** adding a place Cove already had the details for gave Cove nothing new and put a step in front of what the person came to do. Creating records only then avoids a placeholder business for every place, and lets the import clean up the ones nobody has acted on. The level still says plainly that nobody has vouched for the place.
 **Detail:** [Data Model: Place sourcing](DATA_MODEL.md#place-sourcing) · [Verification levels](DATA_MODEL.md#verification-levels)
 
