@@ -360,6 +360,8 @@ People should find a place nobody has added to Cove yet, the way a new restauran
 - **Address lookup.** The form for adding a place by hand moves its map to the address someone types, and they adjust the pin. The lookup is the US Census Bureau's geocoder, called from `cove-directory`: its data is public, so Cove may save the point. Apple's and Google's may not be saved, even once a person confirms the pin. An address it doesn't know leaves the map where it is.
 - **Places no provider has** (makers working from home, pop-ups, events) are added by hand, as in [How listings change hands](#how-listings-change-hands).
 
+**Categories are matched, not copied.** Foursquare has 1,279 categories, up to six levels deep. The import keeps each place's own ones with their full paths, and matches them to a Cove place type and Eat & Drink cuisines with a short rules file in the repo. A rule covers everything under a category unless a more specific rule exists. A place that matches no type, like a gas station or a dentist, is left out ([#617](https://github.com/danicajiao/cove/issues/617) has the rules).
+
 A provider ID can go stale, for example when Foursquare drops a place from a release. A stale ID marks its link stale and leaves the place alone.
 
 Schema direction, additive and in `directory`:
@@ -373,7 +375,10 @@ CREATE TABLE directory.catalog_places (
     name              text NOT NULL,
     address           text,
     location          geography(Point,4326) NOT NULL,
-    category_ids      text[] NOT NULL DEFAULT '{}',
+    category_ids      text[] NOT NULL DEFAULT '{}',  -- Foursquare's most specific category IDs
+    category_labels   text[] NOT NULL DEFAULT '{}',  -- the full path of each ("Dining and Drinking > Restaurant > ...")
+    type              text NOT NULL,        -- Cove's place type, from the matching rules
+    cuisines          text[] NOT NULL DEFAULT '{}',  -- Cove category paths, e.g. 'eat_drink.latin.colombian'
     tel               text,
     website           text,
     release           text NOT NULL,        -- the release the row came from
@@ -787,7 +792,7 @@ Gender is a first-class category dimension in the apparel tree (`apparel.mens`, 
 
 For other slices that don't warrant their own tree branch (dietary preference, season, flavor such as matcha, meal such as brunch) use JSONB `attributes` (GIN-indexed) as filter facets applied at query time. An item's category is what it is, not where it's eaten: a croissant is `food.baked_goods.pastries` whether boxed or plated.
 
-Cuisine is the exception that became a category: the Eat & Drink level 2 nodes are cuisines (`eat_drink.asian`, `eat_drink.latin`, ...). Dishes are filed under them, and places are tagged with them through `place_categories`. Five of them are getting a third level, such as American > Southwest & Tex-Mex ([#645](https://github.com/danicajiao/cove/issues/645), not built yet; see [Category Taxonomy](CATEGORY_TAXONOMY.md#cuisines-have-a-third-level)).
+Cuisine is the exception that became a category: the Eat & Drink level 2 nodes are cuisines (`eat_drink.asian`, `eat_drink.latin`, ...). Dishes are filed under them, and places are tagged with them through `place_categories`. Five of them are getting a third level, such as American > Southwest ([#645](https://github.com/danicajiao/cove/issues/645), not built yet; see [Category Taxonomy](CATEGORY_TAXONOMY.md#cuisines-have-a-third-level)).
 
 The pattern: one category tree for *what an item is*; JSONB `attributes` for filter facets that don't merit their own branch.
 

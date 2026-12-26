@@ -106,8 +106,8 @@ Edge cases:
 | An Onyx latte | Onyx | House-made, every location | All 8 Onyx cafés |
 | Bakery croissants sold at Onyx cafés | The bakery | Goods | The bakery's shop and each Onyx café that carries them |
 | A local CBD soda at Thump | The soda maker | Goods | Thump and any other stockist |
-| Bonfire's Chupacabra Burrito, made at the counter | Bonfire Burritos | House-made, every location | Both Bonfire restaurants, plus a row at South Pearl Street Market, where Bonfire has a stall |
-| The same burrito wrapped, "Chupacabra Burrito (Grab & Go)" | Bonfire Burritos | Goods | Bonfire's own fridge and any shop that carries it, like Mango Tree |
+| Bonfire's Chupacabra Burrito, made at the counter | Bonfire Burritos | House-made, every location | Both Bonfire restaurants |
+| The same burrito wrapped, "Chupacabra Burrito (Grab & Go)" | Bonfire Burritos | Goods | Bonfire's own fridge, its stall at South Pearl Street Market, and any shop that carries it, like Mango Tree |
 | Call Your Mother's everything bagel | Call Your Mother | House-made, every location | All 5 delis |
 | A special only one deli makes | Call Your Mother | House-made, only some | That deli |
 | An original painting at a gallery | The artist | One of a kind | The gallery, until it sells |

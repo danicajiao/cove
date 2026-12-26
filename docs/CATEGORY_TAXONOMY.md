@@ -82,10 +82,12 @@ To choose, ask **is it a meal or a drink made for you?** Yes → Eat & Drink. No
 
 | Item | Category (planned) | Kind | Where |
 |---|---|---|---|
-| Chupacabra Burrito | `eat_drink.american.southwest_tex_mex` | House-made | Bonfire's restaurants and its market stall |
-| Chupacabra Burrito (Grab & Go) | `food.prepared` | Goods | Bonfire's fridge, Mango Tree, any shop that carries it |
+| Chupacabra Burrito | `eat_drink.american.southwest` | House-made | Bonfire's restaurants |
+| Chupacabra Burrito (Grab & Go) | `food.prepared` | Goods | Bonfire's fridge and market stall, Mango Tree, any shop that carries it |
 
 They're different products: the packaged one has its own price, keeps longer and isn't as fresh, so each gets its own rating. The packaged one's name ends in "(Grab & Go)" rather than "To-Go", which reads like a takeout order of the fresh one. Cold brew works the same way: poured at a café it's `eat_drink.cafes`, bottled it's `food.coffee.cold_brew`. [Item kinds](ITEM_AVAILABILITY.md#item-kinds) are planned, not built.
+
+In the demo data, Bonfire's Chupacabra, Green Chile and Bonasaurus are the Grab & Go burritos, and only The Classic is made fresh.
 
 Eat & Drink is organized by **cuisine**, because cuisine is how people choose where to eat and what they tell us at onboarding. A dish nearly always has one cuisine; a restaurant that spans several appears under each of them through the category roll-up from its items. Cafés and bars are not cuisines, so `cafes`, `juices` and `bars` sit alongside the cuisines at level 2.
 
@@ -97,14 +99,15 @@ Eat & Drink is organized by **cuisine**, because cuisine is how people choose wh
 
 | Level 2 | Level 3 |
 |---|---|
-| American | Burgers & Diners, BBQ, Southern, Southwest & Tex-Mex, Other American |
-| Latin | Mexican, Central American, South American, Caribbean, Other Latin |
+| American | Burgers & Diners, BBQ, Southern, Southwest, Other American |
+| Latin | Mexican, Salvadoran, Cuban, Puerto Rican, Dominican, Haitian, Jamaican, Colombian, Venezuelan, Peruvian, Brazilian, Argentinian, Other Latin |
 | European | Italian, French, Spanish, Greek, German, Eastern European, Other European |
-| Asian | Chinese, Japanese, Korean, Vietnamese, Thai, Filipino, Indian, Himalayan, Other Asian |
+| Asian | Chinese, Japanese, Korean, Vietnamese, Thai, Filipino, Indian, Nepali, Other Asian |
 | African | Ethiopian, West African, North African, Other African |
 
 - **Each split cuisine has an "Other".** Items go in leaves only, so once European is split, a Portuguese dish needs somewhere to go.
-- **Southwest and Tex-Mex are one category, under American.** They overlap too much to choose between. Bonfire's burritos are Southwest, not Mexican.
+- **Southwest is under American, and includes Tex-Mex.** Bonfire's burritos are Southwest, not Mexican.
+- **Latin and Asian split by country**, not by region: Colombian rather than South American. A country without its own category goes in "Other" until it needs one.
 - **Mideast stays at level 2.** Falafel, hummus and shawarma belong to several of its cuisines, so a third level would force arbitrary choices. Cafés, juices and bars aren't cuisines and stay as they are.
 - **Onboarding still offers level 2 only**, so the list of interests doesn't get longer.
 
@@ -134,7 +137,7 @@ A candy shop is type `shop` and appears under Food only.
 
 ### One tree for items and places
 
-Items and places share this tree, rather than each having its own. A burrito is Southwest & Tex-Mex, and so is the restaurant that makes it, so one interest like "American" finds both. Two trees would repeat every cuisine and have to be kept in step. What kind of place it is (café, restaurant, shop) is already separate: that's the place's `type`.
+Items and places share this tree, rather than each having its own. A Chupacabra Burrito is Southwest, and so is the restaurant that makes it, so one interest like "American" finds both. Two trees would repeat every cuisine and have to be kept in step. What kind of place it is (café, restaurant, shop) is already separate: that's the place's `type`.
 
 ### Flavors, meals and diets are filters
 

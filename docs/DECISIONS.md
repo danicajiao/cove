@@ -21,7 +21,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Category Taxonomy](CATEGORY_TAXONOMY.md#why-eat--drink-is-separate-from-food) · [#645](https://github.com/danicajiao/cove/issues/645)
 
 ### Cuisines get a third level, shared by items and places
-**Decision:** American, Latin, European, Asian and African split into level 3 cuisines, such as American > Southwest & Tex-Mex. Dishes and places use the same list; there are no separate item and place categories.
+**Decision:** American, Latin, European, Asian and African split into level 3 cuisines, such as American > Southwest. Latin and Asian split by country (Colombian, not South American). Dishes and places use the same list; there are no separate item and place categories.
 **Why:** "American" says too little about a dish or a restaurant. A burrito and the restaurant that makes it share a cuisine, so one list lets one interest find both, while the place's type already says what kind of place it is.
 **Detail:** [Category Taxonomy](CATEGORY_TAXONOMY.md#cuisines-have-a-third-level) · [#645](https://github.com/danicajiao/cove/issues/645)
 
