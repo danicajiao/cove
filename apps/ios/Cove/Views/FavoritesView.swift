@@ -37,7 +37,10 @@ struct FavoritesView: View {
                                 .foregroundStyle(Color.Colors.Text.primary)
                                 .padding(Spacing.xxxxl)
                         }
-                        .border(Color.Colors.Strokes.primary, width: 1)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: Radius.lg)
+                                .strokeBorder(Color.Colors.Strokes.primary, lineWidth: 1)
+                        }
                         .frame(height: 300)
                         .padding([.leading, .trailing], Spacing.xl)
                 } else {

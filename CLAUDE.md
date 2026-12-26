@@ -204,7 +204,7 @@ The four rules to remember:
 - `Backgrounds.*` — canvas layers only (outermost `.background()` of a screen)
 - `Fills.*` — component surfaces and non-text foreground elements (icons, shapes)
 - `Text.*` — `.foregroundStyle()` on SwiftUI `Text` views only
-- `Strokes.*` — `.stroke()` and `.border()` on shapes and overlays
+- `Strokes.*` — `.strokeBorder()` on shapes and overlays, so borders stay inside the element (never `.stroke()`)
 
 ### Formatting
 

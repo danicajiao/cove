@@ -10,8 +10,10 @@ import SwiftUI
 
 @MainActor
 class HomeViewModel: ObservableObject {
-    /// How many places, popular items and businesses Home shows.
-    static let sectionLimit = 4
+    /// How many places and businesses Home's scrolling rows show.
+    static let rowLimit = 10
+    /// How many popular items Home's grid shows.
+    static let itemLimit = 4
 
     @Published var items = [DiscoveryItem]()
     @Published var isLoadingItems = false
@@ -146,7 +148,7 @@ class HomeViewModel: ObservableObject {
             places = try await homeRepository.fetchNearbyPlaces(
                 lat: location.latitude,
                 lon: location.longitude,
-                limit: Self.sectionLimit
+                limit: Self.rowLimit
             )
         } catch {
             print("❌ fetchNearbyPlaces failed: \(error)")
@@ -161,7 +163,7 @@ class HomeViewModel: ObservableObject {
             businesses = try await homeRepository.fetchFeaturedBusinesses(
                 lat: location.latitude,
                 lon: location.longitude,
-                limit: Self.sectionLimit
+                limit: Self.rowLimit
             )
         } catch {
             print("❌ fetchFeaturedBusinesses failed: \(error)")
@@ -231,7 +233,7 @@ class HomeViewModel: ObservableObject {
 
         isLoadingItems = true
         defer { isLoadingItems = false }
-        let fetched = try await itemRepository.fetchHome(limit: Self.sectionLimit)
+        let fetched = try await itemRepository.fetchHome(limit: Self.itemLimit)
 
         if fetched.isEmpty {
             print("No items returned from request")

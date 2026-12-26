@@ -37,10 +37,10 @@ private struct StatBox: View {
         }
         .padding(Spacing.md)
         .frame(width: 88)
-        .background(Color.Colors.Fills.inverse)
+        .background(Color.Colors.Fills.inverse, in: RoundedRectangle(cornerRadius: Radius.lg))
         .overlay {
             RoundedRectangle(cornerRadius: Radius.lg)
-                .stroke(Color.Colors.Strokes.primary, lineWidth: 1)
+                .strokeBorder(Color.Colors.Strokes.primary, lineWidth: 1)
         }
     }
 }
