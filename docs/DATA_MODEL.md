@@ -787,7 +787,7 @@ Gender is a first-class category dimension in the apparel tree (`apparel.mens`, 
 
 For other slices that don't warrant their own tree branch (dietary preference, season, flavor such as matcha, meal such as brunch) use JSONB `attributes` (GIN-indexed) as filter facets applied at query time. An item's category is what it is, not where it's eaten: a croissant is `food.baked_goods.pastries` whether boxed or plated.
 
-Cuisine is the exception that became a category: the Eat & Drink level 2 nodes are cuisines (`eat_drink.asian`, `eat_drink.latin`, ...). Dishes are filed under them, and places are tagged with them through `place_categories`.
+Cuisine is the exception that became a category: the Eat & Drink level 2 nodes are cuisines (`eat_drink.asian`, `eat_drink.latin`, ...). Dishes are filed under them, and places are tagged with them through `place_categories`. Five of them are getting a third level, such as American > Southwest & Tex-Mex ([#645](https://github.com/danicajiao/cove/issues/645), not built yet; see [Category Taxonomy](CATEGORY_TAXONOMY.md#cuisines-have-a-third-level)).
 
 The pattern: one category tree for *what an item is*; JSONB `attributes` for filter facets that don't merit their own branch.
 

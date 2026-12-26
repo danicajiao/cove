@@ -21,6 +21,8 @@ Items may only be assigned to **leaf nodes** — the deepest node in a given bra
 
 The v1 taxonomy has **10 top-level categories** and 252 nodes total (10 top-level, 59 level-2, 183 level-3), seeded via `cove-catalog` migration `000003`. `eat_drink` is the newest top-level category; see [Why Eat & Drink is separate from Food](#why-eat--drink-is-separate-from-food). Leaf enforcement is defined in `000002`.
 
+**Planned, not built ([#645](https://github.com/danicajiao/cove/issues/645)):** a third level for five Eat & Drink cuisines and a new `food.prepared`. See [Cuisines have a third level](#cuisines-have-a-third-level) and [Prepared Foods](#prepared-foods).
+
 ### Category images
 
 Category images live in Garage (`cove-media`) in two aspect-ratio variants. Keys mirror the path, with dots as hyphens and underscores kept, and are set at the end of `000003`:
@@ -70,9 +72,49 @@ Alcohol has distinct regulatory, cultural, and discovery contexts. Grouping `foo
 
 > **An item's category is what it is, not where you eat it.**
 
-Eat & Drink covers **dishes and drinks made to order**: a cortado, boba, pad thai, a house cocktail. Food and Alcohol cover **goods**, including the sweets you eat on the spot: a bag of beans, a croissant, a chocolate bar, a pint of gelato, a bottle of gin. A croissant is `food.baked_goods.pastries` whether it comes in a box or on a plate, so no item ever has to choose between two branches.
+Eat & Drink covers **meals and drinks made for you**: a cortado, boba, pad thai, a house cocktail, a burrito rolled at the counter. Taking it to go doesn't change that. Food and Alcohol cover **goods**: a bag of beans, a bottle of cold brew, a wrapped burrito from a fridge, a bottle of gin.
+
+Baked goods and sweets are Food, even when you eat them on the spot. A croissant is `food.baked_goods.pastries` whether it comes in a box or on a plate. The one exception is a plated dessert at a restaurant ([Desserts and bar drinks](#desserts-and-bar-drinks)).
+
+To choose, ask **is it a meal or a drink made for you?** Yes → Eat & Drink. No → Food or Alcohol.
+
+**When a business sells both, they're two items.** Bonfire Burritos makes the Chupacabra Burrito fresh at its restaurants, and also sells it wrapped to coffee shops like Mango Tree:
+
+| Item | Category (planned) | Kind | Where |
+|---|---|---|---|
+| Chupacabra Burrito | `eat_drink.american.southwest_tex_mex` | House-made | Bonfire's restaurants and its market stall |
+| Chupacabra Burrito (Grab & Go) | `food.prepared` | Goods | Bonfire's fridge, Mango Tree, any shop that carries it |
+
+They're different products: the packaged one has its own price, keeps longer and isn't as fresh, so each gets its own rating. The packaged one's name ends in "(Grab & Go)" rather than "To-Go", which reads like a takeout order of the fresh one. Cold brew works the same way: poured at a café it's `eat_drink.cafes`, bottled it's `food.coffee.cold_brew`. [Item kinds](ITEM_AVAILABILITY.md#item-kinds) are planned, not built.
 
 Eat & Drink is organized by **cuisine**, because cuisine is how people choose where to eat and what they tell us at onboarding. A dish nearly always has one cuisine; a restaurant that spans several appears under each of them through the category roll-up from its items. Cafés and bars are not cuisines, so `cafes`, `juices` and `bars` sit alongside the cuisines at level 2.
+
+#### Cuisines have a third level
+
+> **Status:** Planned, not built ([#645](https://github.com/danicajiao/cove/issues/645)). Today every Eat & Drink category is a leaf at level 2.
+
+"American" or "Latin" says too little about a dish or a restaurant, so five cuisines get a third level:
+
+| Level 2 | Level 3 |
+|---|---|
+| American | Burgers & Diners, BBQ, Southern, Southwest & Tex-Mex, Other American |
+| Latin | Mexican, Central American, South American, Caribbean, Other Latin |
+| European | Italian, French, Spanish, Greek, German, Eastern European, Other European |
+| Asian | Chinese, Japanese, Korean, Vietnamese, Thai, Filipino, Indian, Himalayan, Other Asian |
+| African | Ethiopian, West African, North African, Other African |
+
+- **Each split cuisine has an "Other".** Items go in leaves only, so once European is split, a Portuguese dish needs somewhere to go.
+- **Southwest and Tex-Mex are one category, under American.** They overlap too much to choose between. Bonfire's burritos are Southwest, not Mexican.
+- **Mideast stays at level 2.** Falafel, hummus and shawarma belong to several of its cuisines, so a third level would force arbitrary choices. Cafés, juices and bars aren't cuisines and stay as they are.
+- **Onboarding still offers level 2 only**, so the list of interests doesn't get longer.
+
+#### Prepared Foods
+
+> **Status:** Planned, not built ([#645](https://github.com/danicajiao/cove/issues/645)).
+
+`food.prepared` holds packaged meals: wrapped burritos and sandwiches, frozen tamales, take-and-bake pizza. It's a leaf at level 2 and isn't split by cuisine.
+
+#### Desserts and bar drinks
 
 There is no `eat_drink.desserts`: every dessert already has a home in Food (`baked_goods`, `confections`, `dairy.ice_cream`), and a plated dessert at a restaurant takes the restaurant's cuisine (tiramisu → `eat_drink.european`).
 
@@ -84,9 +126,15 @@ A place appears in a level 1 category's Places section through the roll-up of th
 
 - **Item roll-up**: a boba shop appears under `cafes` because it sells boba, which is `eat_drink.cafes`.
 - **Place type**: café, restaurant, bar, bakery and dessert shop always appear in Eat & Drink → Places.
-- **Cuisine tags on the place**: a place can be tagged with cuisines directly, so a patisserie (type bakery) tagged European appears under Eat & Drink → European even though its items are all `food.baked_goods`.
+- **Cuisine tags on the place**: a place can be tagged with cuisines directly, at level 2 or level 3 (a restaurant that cooks from all over Europe is just European), so a patisserie (type bakery) tagged European appears under Eat & Drink → European even though its items are all `food.baked_goods`.
 
 A candy shop is type `shop` and appears under Food only.
+
+**Packaged meals don't give a place a cuisine.** A coffee shop with wrapped burritos in its fridge sells a Food item, so it doesn't appear under American.
+
+### One tree for items and places
+
+Items and places share this tree, rather than each having its own. A burrito is Southwest & Tex-Mex, and so is the restaurant that makes it, so one interest like "American" finds both. Two trees would repeat every cuisine and have to be kept in step. What kind of place it is (café, restaurant, shop) is already separate: that's the place's `type`.
 
 ### Flavors, meals and diets are filters
 

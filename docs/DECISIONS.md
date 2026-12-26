@@ -13,6 +13,18 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Why:** Cove needs to know who sent each change, to review it and stop spam. Shop owners are often regular Cove users too, and a second account would mean two logins.
 **Detail:** [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
 
+## 2026-12 · Categories
+
+### Made for you is Eat & Drink, packaged is Food
+**Decision:** a meal or drink made for you goes in Eat & Drink under its cuisine, and a packaged one goes in Food. A business that sells both lists two items: Bonfire's Chupacabra Burrito, and the wrapped "Chupacabra Burrito (Grab & Go)" that shops like Mango Tree carry. Packaged meals get a new category, Prepared Foods. Baked goods and sweets stay in Food, apart from a restaurant's plated desserts.
+**Why:** the wrapped burrito is a different product, with its own price, shelf life and rating. Filing it as Food also keeps a coffee shop with burritos in its fridge out of the cuisine listings. One item with a "made fresh" or "grab and go" label at each place was considered, but it would mix fresh and reheated in one rating and need a new field.
+**Detail:** [Category Taxonomy](CATEGORY_TAXONOMY.md#why-eat--drink-is-separate-from-food) · [#645](https://github.com/danicajiao/cove/issues/645)
+
+### Cuisines get a third level, shared by items and places
+**Decision:** American, Latin, European, Asian and African split into level 3 cuisines, such as American > Southwest & Tex-Mex. Dishes and places use the same list; there are no separate item and place categories.
+**Why:** "American" says too little about a dish or a restaurant. A burrito and the restaurant that makes it share a cuisine, so one list lets one interest find both, while the place's type already says what kind of place it is.
+**Detail:** [Category Taxonomy](CATEGORY_TAXONOMY.md#cuisines-have-a-third-level) · [#645](https://github.com/danicajiao/cove/issues/645)
+
 ## 2026-12 · Places
 
 ### A place needs a map point, not an address
