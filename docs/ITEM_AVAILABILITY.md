@@ -24,7 +24,7 @@ Every item has a maker (a business) and a set of places that have it, through `c
 | Kind | Meaning | Example |
 |---|---|---|
 | **Goods** (default) | Any place can carry it | Onyx beans, a hemp soda, an art print, a vintage lamp |
-| **House-made** | Only places its maker runs have it | Thump's cold brew, a Call Your Mother bagel |
+| **House-made** | Only places its maker runs, and its own market stalls, have it | Thump's cold brew, a Call Your Mother bagel |
 | **One of a kind** | Only one was ever made, so it's at one place until it sells | An original painting |
 
 The kind decides what Item Details shows: the list of places, the price line, the main button and the community prompt.
@@ -72,7 +72,7 @@ An item is listed in one of two places, and that decides where it shows:
 | | Goods | House-made | One of a kind |
 |---|---|---|---|
 | **Examples** | Onyx espresso blend, hemp soda, almond croissant, an art print, a vintage Toto lamp or 90s Levi's | Thump's cold brew, an Onyx latte, a Call Your Mother bagel | A painting, a one-off handmade chair |
-| **Where it can be** | The maker's own places and any place that carries it, new or secondhand | Only places its maker runs: every location by default, or only some | One place at a time, until it sells |
+| **Where it can be** | The maker's own places and any place that carries it, new or secondhand | Only places its maker runs: every location by default, or only some. Also a market where its maker has a stall. | One place at a time, until it sells |
 | **Place list** | {Maker} locations for the maker's own places, then "Also available at" for the rest. Opened from a place: "Viewing from", then "Also available at". Empty state asks people to add a place. | {Maker} locations, nearest first, summed up as "All 5 Call Your Mother locations". Opened from a place: "Viewing from", then the other locations under "Also available at". No "add a place" prompt. | None. "Where it is" shows the one place and when it was last seen. |
 | **Price line** | "List price", or "$24 at Thump · Denver, CO" when opened from a place or when only one place has it. With no list price and several places, "From $450". | "$5 at Thump · Denver, CO" | "$1,200 at Gallery 12 · Denver, CO", or "Sold" |
 | **Main button** | Add to visit list | Add to visit list | Add to visit list. Once sold: follow the artist. |
@@ -85,11 +85,12 @@ Every kind shows the maker's other things in "More from {maker}", or the place's
 Whoever adds the item answers two questions. The kind defaults to Goods, and a maker who claims the listing can change it.
 
 1. **Was only one ever made?** Yes → One of a kind. Ask about the design, not the copy: a shop might have the only vintage Toto lamp around, but the lamp was made many times.
-2. **Can you buy it anywhere other than the maker's own places?** Yes, or not sure → Goods. No → House-made, which then gets one setting: every location (the default) or only some.
+2. **Can you buy it anywhere other than the maker's own places and market stalls?** Yes, or not sure → Goods. No → House-made, which then gets one setting: every location (the default) or only some.
 
 Edge cases:
 
 - A bakery that sells croissants in its own shop and to Onyx: **Goods**, since it travels.
+- A meal made fresh at the maker's restaurants and also sold wrapped to other shops is two items: **House-made** and **Goods**. They're in different categories too ([Why Eat & Drink is separate from Food](CATEGORY_TAXONOMY.md#why-eat--drink-is-separate-from-food)).
 - An original painting and prints of it are two items: **One of a kind** and **Goods**.
 - A vintage lamp or 90s jeans: **Goods**. Being secondhand is about the copy, so it goes on each shop's availability row (see [Secondhand items and makers](#secondhand-items-and-makers)).
 
@@ -105,6 +106,8 @@ Edge cases:
 | An Onyx latte | Onyx | House-made, every location | All 8 Onyx cafés |
 | Bakery croissants sold at Onyx cafés | The bakery | Goods | The bakery's shop and each Onyx café that carries them |
 | A local CBD soda at Thump | The soda maker | Goods | Thump and any other stockist |
+| Bonfire's Chupacabra Burrito, made at the counter | Bonfire Burritos | House-made, every location | Both Bonfire restaurants |
+| The same burrito wrapped, "Chupacabra Burrito (Grab & Go)" | Bonfire Burritos | Goods | Bonfire's own fridge, its stall at South Pearl Street Market, and any shop that carries it, like Mango Tree |
 | Call Your Mother's everything bagel | Call Your Mother | House-made, every location | All 5 delis |
 | A special only one deli makes | Call Your Mother | House-made, only some | That deli |
 | An original painting at a gallery | The artist | One of a kind | The gallery, until it sells |

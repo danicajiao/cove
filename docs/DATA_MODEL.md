@@ -373,6 +373,8 @@ People should find a place nobody has added to Cove yet, the way a new restauran
 - **Address lookup.** The form for adding a place by hand moves its map to the address someone types, and they adjust the pin. The lookup is the US Census Bureau's geocoder, called from `cove-directory`: its data is public, so Cove may save the point. Apple's and Google's may not be saved, even once a person confirms the pin. An address it doesn't know leaves the map where it is.
 - **Places no provider has** (makers working from home, pop-ups, events) are added by hand, as in [How listings change hands](#how-listings-change-hands).
 
+**Categories are matched, not copied.** Foursquare has 1,279 categories, up to six levels deep. The import keeps each place's own ones with their full paths, and matches them to a Cove place type and Eat & Drink cuisines with a short rules file in the repo. A rule covers everything under a category unless a more specific rule exists. A place that matches no type, like a gas station or a dentist, is left out ([#617](https://github.com/danicajiao/cove/issues/617) has the rules).
+
 A provider ID can go stale, for example when Foursquare drops a place from a release. A stale ID marks its link stale and leaves the place alone.
 
 Schema direction, additive and in `directory`:
@@ -386,7 +388,10 @@ CREATE TABLE directory.catalog_places (
     name              text NOT NULL,
     address           text,
     location          geography(Point,4326) NOT NULL,
-    category_ids      text[] NOT NULL DEFAULT '{}',
+    category_ids      text[] NOT NULL DEFAULT '{}',  -- Foursquare's most specific category IDs
+    category_labels   text[] NOT NULL DEFAULT '{}',  -- the full path of each ("Dining and Drinking > Restaurant > ...")
+    type              text NOT NULL,        -- Cove's place type, from the matching rules
+    cuisines          text[] NOT NULL DEFAULT '{}',  -- Cove category paths, e.g. 'eat_drink.latin.colombian'
     tel               text,
     website           text,
     release           text NOT NULL,        -- the release the row came from
@@ -800,7 +805,7 @@ Gender is a first-class category dimension in the apparel tree (`apparel.mens`, 
 
 For other slices that don't warrant their own tree branch (dietary preference, season, flavor such as matcha, meal such as brunch) use JSONB `attributes` (GIN-indexed) as filter facets applied at query time. An item's category is what it is, not where it's eaten: a croissant is `food.baked_goods.pastries` whether boxed or plated.
 
-Cuisine is the exception that became a category: the Eat & Drink level 2 nodes are cuisines (`eat_drink.asian`, `eat_drink.latin`, ...). Dishes are filed under them, and places are tagged with them through `place_categories`.
+Cuisine is the exception that became a category: the Eat & Drink level 2 nodes are cuisines (`eat_drink.asian`, `eat_drink.latin`, ...). Dishes are filed under them, and places are tagged with them through `place_categories`. Five of them are getting a third level, such as American > Southwest ([#645](https://github.com/danicajiao/cove/issues/645), not built yet; see [Category Taxonomy](CATEGORY_TAXONOMY.md#cuisines-have-a-third-level)).
 
 The pattern: one category tree for *what an item is*; JSONB `attributes` for filter facets that don't merit their own branch.
 
@@ -1453,3 +1458,4 @@ Items still open:
 - **Version 8.19** (December 2026) — **Catalog places are normal places.** Foursquare places are listed from the start at a new starting level, From Foursquare, and Cove creates its own record only when someone acts on one (follows it, saves it, confirms it, adds to it or claims it), keeping the catalog row's `id`. New [Chains](#chains) rule: a chain is listed only with a verified trust signal. Placeholder operators are marked and never shown. [How listings change hands](#how-listings-change-hands) now says which actions need an account. Not built yet.
 - **Version 8.20** (December 2026) — **Places can have no address.** A place needs a map point in the Denver area; its address is optional, as `directory.places.address` already allowed. The form for adding a place by hand looks addresses up with the US Census Bureau's geocoder ([Place sourcing](#place-sourcing)). The form and the lookup aren't built yet.
 - **Version 8.21** (December 2026) — **Reviews (planned for v3).** New [Reviews](#reviews) section: items and places are rated separately, and each person has one review of each that they can edit. An item someone says they got at a place is a sighting of it there, dated by the visit ([Item Availability](ITEM_AVAILABILITY.md#who-confirms-availability)). Reviewing a Foursquare place also records it ([Place sourcing](#place-sourcing)). Items and places people add show right away during TestFlight and are reviewed by hand afterwards ([How listings change hands](#how-listings-change-hands)).
+- **Version 8.22** (December 2026) — **Level 3 cuisines and matched categories.** Five Eat & Drink cuisines get a third level, and packaged meals get `food.prepared` ([Category Taxonomy](CATEGORY_TAXONOMY.md#cuisines-have-a-third-level), [#645](https://github.com/danicajiao/cove/issues/645)). The planned `catalog_places` table gains `category_labels`, `type` and `cuisines`, filled by rules that match Foursquare's categories to Cove's ([Place sourcing](#place-sourcing)). Not built yet.
