@@ -13,16 +13,18 @@ struct SpectrumDivider: View {
     let spectrum: [Color] = [
         .Colors.Brand.coral,
         .Colors.Brand.amber,
-        .Colors.Brand.yellow,
+        .Colors.Brand.lemon,
         .Colors.Brand.sage,
-        .Colors.Brand.blue,
-        .Colors.Brand.violet,
+        .Colors.Brand.sky,
+        .Colors.Brand.iris,
+        .Colors.Brand.lilac,
         .Colors.Brand.coral,
         .Colors.Brand.amber,
-        .Colors.Brand.yellow,
+        .Colors.Brand.lemon,
         .Colors.Brand.sage,
-        .Colors.Brand.blue,
-        .Colors.Brand.violet
+        .Colors.Brand.sky,
+        .Colors.Brand.iris,
+        .Colors.Brand.lilac
     ]
 
     var body: some View {

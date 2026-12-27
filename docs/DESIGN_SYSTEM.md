@@ -122,7 +122,7 @@ Surface colors for UI components (buttons, cards, chips, sheets, overlays) that 
 | `fills/quaternary` | `Color.Colors.Fills.quaternary` | Charcoal 30% opacity |
 | `fills/quinary` | `Color.Colors.Fills.quinary` | Charcoal 10% opacity |
 | `fills/senary` | `Color.Colors.Fills.senary` | Charcoal 5% opacity — Business Logo and Place Card surfaces |
-| `fills/image` | `Color.Colors.Fills.image` | `#F0F6FF` (`blue/50`) — behind item photos on the Item card and the item view, showing through transparent backgrounds and around cutouts shown whole |
+| `fills/image` | `Color.Colors.Fills.image` | `#F0F6FF` (`sky/50`) — behind item photos on the Item card and the item view, showing through transparent backgrounds and around cutouts shown whole |
 
 ### Text
 
@@ -159,10 +159,29 @@ Brand palette colors used for identity, accents, and category expression.
 | `brand/accent` | `Color.Colors.Brand.accent` | `#E29547` — amber, interactive accent |
 | `brand/coral` | `Color.Colors.Brand.coral` | `#FF8181` — coral |
 | `brand/amber` | `Color.Colors.Brand.amber` | `#FFB557` — amber |
-| `brand/yellow` | `Color.Colors.Brand.yellow` | `#FFFAA0` — yellow |
+| `brand/lemon` | `Color.Colors.Brand.lemon` | `#FFFAA0` — pale yellow |
 | `brand/sage` | `Color.Colors.Brand.sage` | `#8BA96A` — sage green |
-| `brand/blue` | `Color.Colors.Brand.blue` | `#6CA8D0` — blue |
-| `brand/violet` | `Color.Colors.Brand.violet` | `#D3C6FF` — violet |
+| `brand/sky` | `Color.Colors.Brand.sky` | `#6CA8D0` — blue |
+| `brand/iris` | `Color.Colors.Brand.iris` | `#7D8BDB` — indigo |
+| `brand/lilac` | `Color.Colors.Brand.lilac` | `#D3C6FF` — pale violet |
+
+The Spectrum divider runs through seven of these in rainbow order: coral, amber, lemon, sage, sky, iris, lilac. The app's `SpectrumDivider` repeats the list so the gradient can move, which also blends lilac back into coral.
+
+### Blend
+
+Supporting colors halfway between two neighboring colors in the spectrum. Use them when a brand color is needed but the seven above don't fit. The Color Map on Figma's Color page shows where each one sits.
+
+| Figma variable | Swift | Value / Meaning |
+|---|---|---|
+| `blend/peach` | `Color.Colors.Blend.peach` | `#FF9B6C` — coral + amber |
+| `blend/gold` | `Color.Colors.Blend.gold` | `#FFD87C` — amber + lemon |
+| `blend/lime` | `Color.Colors.Blend.lime` | `#C5D285` — lemon + sage |
+| `blend/teal` | `Color.Colors.Blend.teal` | `#7BA99D` — sage + sky |
+| `blend/cornflower` | `Color.Colors.Blend.cornflower` | `#759AD5` — sky + iris |
+| `blend/periwinkle` | `Color.Colors.Blend.periwinkle` | `#A8A9ED` — iris + lilac |
+| `blend/pink` | `Color.Colors.Blend.pink` | `#E9A3C0` — lilac + coral |
+
+These are fixed values: each is the average of its two brand colors' red, green and blue. If a brand color changes, recalculate the blends on either side of it in both Figma and the asset catalog.
 
 ### Backgrounds
 

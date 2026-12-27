@@ -13,14 +13,14 @@ enum LevelOneCategories {
     static let styles: [(path: String, color: Color)] = [
         ("eat_drink", Color.Colors.Brand.sage),
         ("food", Color.Colors.Brand.amber),
-        ("apparel", Color.Colors.Brand.blue),
+        ("apparel", Color.Colors.Brand.sky),
         ("beauty", Color.Colors.Brand.coral),
         ("plants", Color.Colors.Brand.sage),
-        ("alcohol", Color.Colors.Brand.yellow),
-        ("home", Color.Colors.Brand.violet),
+        ("alcohol", Color.Colors.Brand.lemon),
+        ("home", Color.Colors.Brand.lilac),
         ("art", Color.Colors.Brand.amber),
         ("pets", Color.Colors.Brand.coral),
-        ("music", Color.Colors.Brand.blue)
+        ("music", Color.Colors.Brand.sky)
     ]
 
     static let fallbackColor = Color.Colors.Fills.tertiary
