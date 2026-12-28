@@ -6,6 +6,18 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ---
 
+## 2026-12 · Contributions
+
+### Unclaimed pages change right away, claimed pages take suggestions
+**Decision:** anyone with an account can add to or change a page no business has claimed, and it shows right away. On a claimed page, everything from anyone but the business is a suggestion. When a contribution touches two pages, one claim is enough to make it a suggestion. Reviews, ratings, visits, sightings and confirmations aren't affected, and Cove still checks claims and trust signals. This is the rule for now, to be looked at again before a public launch. Planned, not built.
+**Why:** a page nobody runs gets better only if people can fix it, and holding each change back would slow that down. A business that claimed its page is looking after it, so others shouldn't change it without a check. One rule, set by the claim, is easy to explain and applies to every kind of contribution.
+**Detail:** [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
+
+### "Add a location" is only on business pages
+**Decision:** a business's page asks for its missing locations; its places' pages don't. The person first picks from places Cove already has with no known operator, and adds a new one only if it isn't there. It follows the rule above and isn't part of epic [#614](https://github.com/danicajiao/cove/issues/614). Drafted in Figma, not built.
+**Why:** a list of locations belongs to the business. Once Foursquare's places are in Cove, a missing location is often already there without its operator, so adding it again would make a duplicate.
+**Detail:** [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
+
 ## 2026-12 · Reviews
 
 ### Items and places are rated separately
@@ -19,7 +31,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 **Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability)
 
 ### New items show right away, like new places
-**Decision:** an item someone adds is listed at once. During TestFlight, Cove reviews added items and places by hand afterwards; a review queue comes before any public launch. Item grids and place lists end with a card asking people to add what's missing. Planned, not built.
+**Decision:** an item someone adds is listed at once, unless its maker or the place is claimed, when it's a suggestion ([Contributions](#unclaimed-pages-change-right-away-claimed-pages-take-suggestions)). During TestFlight, Cove reviews added items and places by hand afterwards; a review queue comes before any public launch. Item grids and place lists end with a card asking people to add what's missing. Planned, not built.
 **Why:** holding items back while places show at once would leave a new place looking empty after someone filled it in. With a small group of testers, reviewing afterwards is enough.
 **Detail:** [Item Availability: Who confirms availability](ITEM_AVAILABILITY.md#who-confirms-availability), [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
 
@@ -121,13 +133,13 @@ Add an entry when a decision changes the model, an API contract, or how things s
 
 ### Planned: "Suggest an edit" is the one flow for a page's facts being wrong
 **Status:** planned, not built.
-**Decision:** "Suggest an edit" is the one flow for saying a page is wrong: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". On a claimed page it's the only prompt, with no Confirm details; unclaimed pages show Confirm details. An accepted edit resets the page's confirmations, the same as an upheld report. Until it's built, the app's "Suggest an edit" link shows a "Coming soon" alert.
-**Why:** every way a page can be wrong ends in the same thing, a change to its facts, so one flow covers them all, claimed or not. An accepted edit means the confirmed facts changed, so earlier confirmations no longer vouch for the page, as with an upheld report.
+**Decision:** "Suggest an edit" is the one flow for saying a page is wrong: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". On a claimed page it's the only prompt, with no Confirm details; unclaimed pages show Confirm details. On an unclaimed page the edit shows right away; on a claimed page Cove checks it first. An edit resets the page's confirmations when it takes effect, the same as an upheld report. Until it's built, the app's "Suggest an edit" link shows a "Coming soon" alert.
+**Why:** every way a page can be wrong ends in the same thing, a change to its facts, so one flow covers them all, claimed or not. An edit means the confirmed facts changed, so earlier confirmations no longer vouch for the page, as with an upheld report.
 **Detail:** [Data Model: Verification levels](DATA_MODEL.md#verification-levels) · epic [#470](https://github.com/danicajiao/cove/issues/470)
 
 ### Planned: Cove reviews suggested edits and reports
 **Status:** planned, not built.
-**Decision:** suggested edits and reports go to Cove's review queue, and Cove decides. When the page is claimed, the business is notified of the outcome.
+**Decision:** suggestions, which only claimed pages get ([Contributions](#unclaimed-pages-change-right-away-claimed-pages-take-suggestions)), and reports on any page go to Cove's review queue, and Cove decides. When the page is claimed, the business is notified of the outcome.
 **Why:** a page's level depends on the outcome, so the decision stays with Cove rather than with whoever suggested it or the business. A claimed business still hears about changes to its page.
 **Detail:** [Data Model: Rollout](DATA_MODEL.md#rollout) · epic [#470](https://github.com/danicajiao/cove/issues/470)
 
