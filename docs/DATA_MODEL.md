@@ -210,18 +210,25 @@ A listing can start with Cove or with the community, and the business can claim 
 
 | Data | Before a claim | After a claim |
 |---|---|---|
-| **Facts:** name, address, hours, type, categories, operating business | Anyone suggests a change; Cove approves it | The business edits directly; the community can flag errors |
-| **Official content:** description, photos, items, events | Cove or the community fills it in | The business controls it |
+| **Facts:** name, address, hours, type, categories, operating business | Anyone adds or changes them, and it shows right away | The business edits directly; anyone else sends a suggestion |
+| **Official content:** description, photos, items, events | Cove or the community fills it in, and it shows right away | The business controls it; anyone else sends a suggestion |
 | **Community voice:** visits, photos, reviews, vouches | Belongs to the community | Stays with the community; the business can reply or report, not delete |
 | **Trust signals** | Verified by Cove | Verified by Cove; the business can submit evidence |
 
 ### How listings change hands
 
-**Adding to Cove needs an account; looking around doesn't.** Adding a place or an item, suggesting an edit (including hours, who runs a place and trust signals), confirming details and claiming a page all need one, and reviews and photos will too. So do favorites, follows and visit lists. Guests are asked to sign up first. They can search, browse, share, get directions and pick interests without an account.
+**The claim decides how a contribution lands.** Anyone with an account can contribute to a page no business has claimed (From Foursquare, Community added or Community verified), and it shows right away. On a claimed page (Business verified), everything from anyone but the business is a suggestion, and nothing changes until it's accepted. This covers adding something missing and changing something already there. This is the rule for now; whether unclaimed pages need a review step before a public launch is still open.
+
+- **When a contribution touches two pages, one claim is enough.** Saying that a business runs a place changes both pages, so it's a suggestion if either is claimed. A new item is one if its maker or the place it's added to is claimed.
+- **Community voice is never a suggestion.** Reviews, ratings, visits, sightings and confirmations post as they do on any page ([Who controls what](#who-controls-what)).
+- **Cove still checks claims and trust signals**, whether or not the page is claimed. Trust signals belong to businesses only; a place shows its operator's ([The trust signal system](#the-trust-signal-system)).
+
+**Adding to Cove needs an account; looking around doesn't.** Adding a place or an item, editing a page or suggesting an edit (including hours, who runs a place and trust signals), confirming details and claiming a page all need one, and reviews and photos will too. So do favorites, follows and visit lists. Guests are asked to sign up first. They can search, browse, share, get directions and pick interests without an account.
 
 - **Adding a place:** places in the Foursquare catalog are already listed, so nobody adds them ([Place sourcing](#place-sourcing)). Anyone can submit one it doesn't have. It needs a map point in the Denver area and a duplicate check. Before any public launch, Cove approves it before it goes live; during TestFlight it shows right away and Cove reviews it by hand afterwards. The address is optional, since a pop-up or a market stall may not have one. Review confirms that the place exists and is local; the trust layer still decides how it surfaces. Confirmations from other users could replace this review as volume grows.
-- **Adding an item:** anyone can add one, from a place or business page or while writing a review. It needs a name and a category, and Cove looks for a match first so the same item isn't listed twice. It shows right away during TestFlight and follows the same review rule as places.
-- **Editing a listing:** people suggest edits, and nobody edits an unclaimed page directly.
+- **Adding an item:** anyone can add one, from a place or business page or while writing a review. It needs a name and a category, and Cove looks for a match first so the same item isn't listed twice. During TestFlight it shows right away on an unclaimed page and follows the same review rule as places. On a claimed page it's a suggestion.
+- **Adding a location to a business:** "Add a location" is only on a business's page, not on its places' pages. The person first picks a place Cove already has with no known operator, or adds a new one if it isn't there. On an unclaimed business the location shows right away. On a claimed one it's a suggestion: a new place still gets its own page, and only its link to the business waits. Drafted in Figma, and not part of epic [#614](https://github.com/danicajiao/cove/issues/614).
+- **Editing a listing:** anyone edits an unclaimed page directly. On a claimed page they suggest an edit.
 - **Adding a business:** anyone can submit an organization, including a brand like Levi's or a band, since every item needs a maker ([Brands and unknown makers](#brands-and-unknown-makers)). An individual creates or claims their own page; until then they appear only as a name attached to a place, because a maker can be one person working from home.
 - **Claiming a listing:** Cove verifies the claim through a contact already tied to the business, such as its public phone number or website domain, never a contact the claimant supplies. A claim proves control of the listing. `tier` and the trust signals stay separate from it.
 - **Running a listing:** the claimant becomes the owner and can add admins and staff. These are normal Cove accounts, not a separate business account, and one person can manage several listings. A guest who claims a page signs up first; then Cove verifies the claim.
@@ -279,7 +286,7 @@ Every confirm prompt ends with "Help others by confirming the details.", so the 
 
 While a confirmation is sending, the link reads "Confirming…". Once the person has confirmed (`confirmed_by_me`), it's replaced by "You confirmed these details". That state has no Figma design yet. "Claim this page" and "Suggest an edit" aren't built, so today they show a "Coming soon" alert.
 
-Planned, not built: "Suggest an edit" is the one flow for a page being wrong: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". Suggested edits go to Cove's review queue, and an accepted edit resets the page's confirmations, like an upheld report ([Decisions](DECISIONS.md)).
+Planned, not built: "Suggest an edit" is the one flow for a page being wrong: a "no" on Confirm details, wrong facts, "It's closed" and "Something else". On an unclaimed page the edit shows right away; on a claimed page it's a suggestion that goes to Cove's review queue ([How listings change hands](#how-listings-change-hands)). An edit resets the page's confirmations when it takes effect, like an upheld report ([Decisions](DECISIONS.md)).
 
 Confirming stays open after a page is Community verified: confirmations are what keep it from falling back after 6 months.
 
@@ -324,7 +331,7 @@ These changes are additive, and all of them live in `directory` so `cove-directo
 - **Provenance on `businesses` and `places`:** `source` (`seed`, `community`, `catalog`, `business`), `created_by` (empty for a catalog place, since nobody added it), and `published_at` so a submission can exist before it goes live. Once people can edit listings, a seed migration must not overwrite those rows.
 - **`claimed_at` on `businesses` and `places`** (built in cove-directory `000015_confirmations`): claim status is tracked apart from `tier`. Nothing sets it yet except by hand. Still to do: `tier` defaults to `individual_lister`, which would wrongly label an unclaimed company, so it needs to become nullable until a tier is established.
 - **Individuals on `businesses`:** a flag recording that the person opted in. Without it, only the name renders, and only on the place it is attached to.
-- **`directory.suggestions`:** proposed new listings and edits, with their status and reviewer.
+- **`directory.suggestions`:** proposed additions and edits to claimed pages, with their status and reviewer.
 - **`directory.claims`:** claim requests, how each was verified, and the outcome.
 - **`directory.confirmations`** (built in `000015_confirmations`): one row per person per page (`user_id`, and exactly one of `business_id`, `place_id` or `item_id`), with `confirmed_at`, how it was confirmed (`method`) and a copy of the account's `created_at`. `directory.upheld_reports` (also built) holds the reports Cove upheld. The [verification level](#verification-levels) is computed from these and the claim. See the [`directory` schema](#directory-schema).
 
@@ -1459,3 +1466,4 @@ Items still open:
 - **Version 8.20** (December 2026) — **Places can have no address.** A place needs a map point in the Denver area; its address is optional, as `directory.places.address` already allowed. The form for adding a place by hand looks addresses up with the US Census Bureau's geocoder ([Place sourcing](#place-sourcing)). The form and the lookup aren't built yet.
 - **Version 8.21** (December 2026) — **Reviews (planned for v3).** New [Reviews](#reviews) section: items and places are rated separately, and each person has one review of each that they can edit. An item someone says they got at a place is a sighting of it there, dated by the visit ([Item Availability](ITEM_AVAILABILITY.md#who-confirms-availability)). Reviewing a Foursquare place also records it ([Place sourcing](#place-sourcing)). Items and places people add show right away during TestFlight and are reviewed by hand afterwards ([How listings change hands](#how-listings-change-hands)).
 - **Version 8.22** (December 2026) — **Level 3 cuisines and matched categories.** Five Eat & Drink cuisines get a third level, and packaged meals get `food.prepared` ([Category Taxonomy](CATEGORY_TAXONOMY.md#cuisines-have-a-third-level), [#645](https://github.com/danicajiao/cove/issues/645)). The planned `catalog_places` table gains `category_labels`, `type` and `cuisines`, filled by rules that match Foursquare's categories to Cove's ([Place sourcing](#place-sourcing)). Not built yet.
+- **Version 8.23** (December 2026) — **The claim decides how a contribution lands.** Anyone can add to or change an unclaimed page, and it shows right away; on a claimed page it's always a suggestion. Replaces "nobody edits an unclaimed page directly". "Add a location" is only on business pages ([How listings change hands](#how-listings-change-hands)). Not built yet.
