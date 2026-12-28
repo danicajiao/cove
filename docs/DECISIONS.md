@@ -9,7 +9,7 @@ Add an entry when a decision changes the model, an API contract, or how things s
 ## 2026-12 · Contributions
 
 ### Unclaimed pages change right away, claimed pages take suggestions
-**Decision:** anyone with an account can add to or change a page no business has claimed, and it shows right away. On a claimed page, everything from anyone but the business is a suggestion. When a contribution touches two pages, one claim is enough to make it a suggestion. Reviews, ratings, visits, sightings and confirmations aren't affected, and Cove still checks claims and trust signals. This is the rule for now, to be looked at again before a public launch. Planned, not built.
+**Decision:** anyone with an account can add to or change a page no business has claimed, and it shows right away. On a claimed page, everything from anyone but the business is a suggestion. When a contribution touches two pages, one claim is enough to make it a suggestion. Reviews, ratings, visits, sightings and confirmations aren't affected. Cove still checks claims and a business's trust signals, claimed or not. This is the rule for now, to be looked at again before a public launch. Planned, not built.
 **Why:** a page nobody runs gets better only if people can fix it, and holding each change back would slow that down. A business that claimed its page is looking after it, so others shouldn't change it without a check. One rule, set by the claim, is easy to explain and applies to every kind of contribution.
 **Detail:** [Data Model: How listings change hands](DATA_MODEL.md#how-listings-change-hands)
 

@@ -221,7 +221,7 @@ A listing can start with Cove or with the community, and the business can claim 
 
 - **When a contribution touches two pages, one claim is enough.** Saying that a business runs a place changes both pages, so it's a suggestion if either is claimed. A new item is one if its maker or the place it's added to is claimed.
 - **Community voice is never a suggestion.** Reviews, ratings, visits, sightings and confirmations post as they do on any page ([Who controls what](#who-controls-what)).
-- **Cove still checks claims and trust signals** on every page.
+- **Cove still checks claims and trust signals**, whether or not the page is claimed. Trust signals belong to businesses only; a place shows its operator's ([The trust signal system](#the-trust-signal-system)).
 
 **Adding to Cove needs an account; looking around doesn't.** Adding a place or an item, editing a page or suggesting an edit (including hours, who runs a place and trust signals), confirming details and claiming a page all need one, and reviews and photos will too. So do favorites, follows and visit lists. Guests are asked to sign up first. They can search, browse, share, get directions and pick interests without an account.
 
